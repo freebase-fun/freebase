@@ -1,6 +1,6 @@
 ***WARNING! EXPERIMENTAL PRE-BETA RELEASE**
 
-> This app was vibe coded in a weekend, without even _pretending_ to look at or review any of the actual code produced. We didn't even "kick the tires" with a solid performance test. Or do feature cleanup. So don't use it in Prod yet... That aside, good luck have fun! :)
+> This app was vibe coded over Thanksgiving, without even _pretending_ to look at or review any of the actual code produced. We didn't even "kick the tires" with a solid performance test. Or do feature cleanup. So don't use it in Prod yet... That aside, good luck have fun! :)
 
 # Backend-in-a-Box
 
@@ -11,19 +11,21 @@ No setup on your database. No code generation. Permissions and settings live as 
 ## What You Can Do
 
 - **Instant REST API for every table.**
-- **Live schema editing:** Add, edit, and link tables over HTTP — auto-indexed, no restarts.
-- **One-trip relations:** Fetch parent and linked rows in a single request and query.
-- **JSON queries & aggregates:** Filter, sort, group, and aggregate across relations, users, and time.
-- **Offset & cursor pagination:** Fast paging for small lists or massive tables.
-- **Atomic writes:** Nested writes and batches in one all-or-nothing transaction.
-- **Row- & column-level permissions:** Deny-by-default rules stored in Postgres, checked on every request.
-- **File storage & streaming:** Local or S3 with audio/video streaming, access rules, and cascade deletes.
-- **Realtime WebSockets:** Permission-filtered live row changes, toggleable globally or per table.
-- **Triggers & automations:** Fire webhooks, Lambda, or Hatchet on DB events, auth, cron, or custom routes.
-- **Reliable email queue:** Postgres-backed retries for Resend, SMTP, or webhooks.
-- **Built-in auth:** Passwords, magic links, Google/GitHub, Clerk/SSO, revocable sessions, and API tokens.
-- **Safe AI over MCP:** Connect Cursor, Claude, and agents under the exact same access rules.
-- **Live OpenAPI docs:** Auto-updating API browser scoped to what the caller can access.
+- **Manage database schema via API.**
+- **Single-request relational queries.**
+- **Universal Filtering Engine.**
+- **Offset & cursor pagination.**
+- **Atomic nested writes & batches.**
+- **Row- & column-level permissions.**
+- **File storage & media streaming.**
+- **Permissioned realtime WebSockets.**
+- **Built-in triggers & automations.**
+- **Transactional email queue.**
+- **Auth, OAuth, SSO & API tokens.**
+- **Permissioned MCP server.**
+- **Self-updating OpenAPI docs.**
+
+_For more stuff see `TODO.md`._
 
 ## How It Works
 
