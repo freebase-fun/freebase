@@ -1,0 +1,258 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.emptyState {
+  display: grid;
+  place-items: center;
+  min-height: 360px;
+  padding: var(--space-2xl);
+}
+
+.emptyBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-sm);
+  max-width: 400px;
+  padding: var(--space-lg);
+}
+
+.emptyIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.titleStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.summaryStrip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.summaryIcon {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+
+.inlineCode {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  color: var(--fg-default);
+}
+
+.matrixWrap {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  overflow-x: auto;
+  box-shadow: var(--shadow-sm);
+}
+
+.matrixTable {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 680px;
+}
+
+.th {
+  padding: var(--space-sm) var(--space-md);
+  text-align: left;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.thAction {
+  width: 165px;
+}
+
+.thDelete {
+  width: 52px;
+  text-align: right;
+}
+
+.tr {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tr:last-child {
+  border-bottom: none;
+}
+
+.tdRole {
+  padding: var(--space-md);
+  vertical-align: middle;
+}
+
+.roleMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.roleTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.tdCell {
+  padding: var(--space-sm) var(--space-md);
+  vertical-align: middle;
+}
+
+.tdDelete {
+  padding: var(--space-sm) var(--space-md);
+  vertical-align: middle;
+  text-align: right;
+}
+
+.cellBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.cellAllRows {
+  background: var(--tint-success);
+  color: var(--tint-success-fg);
+  border-color: var(--border-subtle);
+}
+
+.cellAllRows:hover {
+  border-color: var(--semantic-success);
+}
+
+.cellCustom {
+  background: var(--tint-primary);
+  color: var(--semantic-primary);
+  border-color: var(--border-default);
+}
+
+.cellCustom:hover {
+  border-color: var(--semantic-primary);
+}
+
+.cellCustomDetail {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-weight: var(--font-weight-normal);
+  margin-left: auto;
+}
+
+.cellDenied {
+  background: var(--bg-normal);
+  color: var(--fg-muted);
+  border-color: var(--border-subtle);
+}
+
+.cellDenied:hover {
+  background: var(--bg-hover);
+  color: var(--fg-default);
+  border-color: var(--border-default);
+}
+
+.cellReadOnly {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  background: var(--bg-sidebar);
+  border: 1px dashed var(--border-subtle);
+  cursor: not-allowed;
+}
+
+.emptyRoles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl);
+  text-align: center;
+}
+
+.errorBox {
+  width: 100%;
+  max-width: 560px;
+}
+
+.noticeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.noticeText {
+  margin: 0;
+}

@@ -1,0 +1,61 @@
+.logo {
+  display: inline-flex;
+  align-items: baseline;
+  user-select: none;
+}
+
+.wordmark {
+  font-family: Norwester, var(--font-brand), system-ui, sans-serif;
+  color: var(--fg-default);
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.dotFun {
+  font-family: Sensei-Medium, var(--font-serif), system-ui, sans-serif;
+  color: var(--semantic-primary);
+  line-height: 1;
+}
+
+.monogram {
+  font-family: Norwester, var(--font-brand), system-ui, sans-serif;
+  color: var(--fg-default);
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.sm .wordmark {
+  font-size: 20px;
+}
+
+.sm .dotFun {
+  font-size: 17px;
+}
+
+.sm .monogram {
+  font-size: 20px;
+}
+
+.md .wordmark {
+  font-size: 32px;
+}
+
+.md .dotFun {
+  font-size: 27px;
+}
+
+.md .monogram {
+  font-size: 32px;
+}
+
+.lg .wordmark {
+  font-size: 48px;
+}
+
+.lg .dotFun {
+  font-size: 40px;
+}
+
+.lg .monogram {
+  font-size: 48px;
+}

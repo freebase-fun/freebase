@@ -1,0 +1,38 @@
+.scoreBadge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  border: 1px solid var(--border-default);
+}
+
+.score1 {
+  background: var(--bg-page);
+  color: var(--fg-subdued);
+  border-color: var(--border-default);
+}
+
+.score2 {
+  background: var(--bg-page);
+  color: var(--fg-accent);
+  border-color: var(--border-default);
+}
+
+.score3 {
+  background: var(--bg-page);
+  color: var(--fg-accent);
+  border-color: color-mix(in srgb, var(--fg-accent) 30%, transparent);
+}
+
+.score4 {
+  background: var(--fg-accent);
+  color: var(--bg-page);
+  border-color: var(--fg-accent);
+}
+
+.scoreDefault {
+  background: var(--bg-page);
+  color: var(--fg-subdued);
+  border-color: var(--border-default);
+}

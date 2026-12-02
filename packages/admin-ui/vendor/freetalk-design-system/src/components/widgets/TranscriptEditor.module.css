@@ -1,0 +1,262 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 8px;
+  flex-shrink: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--fg-accent);
+}
+
+.count {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+}
+
+.segment {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.segment:last-child {
+  border-bottom: none;
+}
+
+.timestamp {
+  flex-shrink: 0;
+  width: 44px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  padding-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmentText {
+  flex: 1;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.4;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+  margin: -2px -4px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: border-color 100ms ease, background 100ms ease;
+}
+
+.segmentText:hover {
+  border-color: var(--border-default);
+  background: var(--bg-normal);
+}
+
+.editWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editInput {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border-active);
+  border-radius: var(--radius-sm);
+  background: var(--bg-normal);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  resize: none;
+}
+
+.editInput:focus {
+  outline: none;
+  border-color: var(--border-active);
+}
+
+.editActions {
+  display: flex;
+  gap: 4px;
+}
+
+.editBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--bg-highlight);
+  color: var(--fg-subdued);
+  cursor: pointer;
+}
+
+.editBtn:hover {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  color: var(--fg-subdued);
+  text-align: center;
+  padding: 24px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+/* ── Header controls ───────────────────────────────── */
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modeToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.modeToggle:hover {
+  background: var(--bg-highlight);
+  color: var(--fg-default);
+}
+
+.modeToggle[data-active="true"] {
+  background: var(--bg-highlight);
+  color: var(--fg-accent);
+  border-color: var(--border-active);
+}
+
+/* ── Segment row layout ────────────────────────────── */
+
+.segmentBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.segmentMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Source chips ───────────────────────────────────── */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chipYoutube {
+  composes: chip;
+  background: var(--bg-highlight);
+  color: var(--fg-subdued);
+}
+
+.chipEdited {
+  composes: chip;
+  background: hsl(30 90% 92%);
+  color: hsl(25 80% 40%);
+}
+
+/* ── Inline icon buttons ───────────────────────────── */
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.iconBtn:hover {
+  background: var(--bg-highlight);
+  color: var(--fg-default);
+}
+
+.resetBtn {
+  composes: iconBtn;
+  color: hsl(25 80% 40%);
+}
+
+.resetBtn:hover {
+  background: hsl(30 90% 92%);
+}
+
+/* ── Read-mode text ────────────────────────────────── */
+
+.readText {
+  flex: 1;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.4;
+  cursor: pointer;
+  padding: 2px 0;
+  transition: color 100ms ease;
+}
+
+.readText:hover {
+  color: var(--fg-accent);
+}

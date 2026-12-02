@@ -1,0 +1,83 @@
+.sentence {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-relaxed);
+  color: var(--fg-default);
+}
+
+.word {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 140ms ease, background 140ms ease;
+}
+
+.word:hover {
+  text-decoration-color: currentColor;
+  background: var(--interactive-bg);
+}
+
+.word:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 1px;
+}
+
+.blank {
+  display: inline-block;
+  min-width: 4.5em;
+  vertical-align: baseline;
+  text-align: center;
+  padding: 0 4px 2px;
+  margin: 0 2px;
+  border-bottom: 2px dashed var(--fg-subdued);
+  box-decoration-break: clone;
+}
+
+.blankRevealedCorrect {
+  border-bottom-style: solid;
+  border-bottom-color: var(--semantic-success);
+  color: var(--tint-success-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Revealed answer after a wrong attempt uses neutral grey instead of red. */
+.blankRevealedWrong {
+  border-bottom-style: solid;
+  border-bottom-color: var(--fg-muted);
+  color: var(--fg-muted);
+  font-weight: var(--font-weight-semibold);
+}
+
+.inlineInput {
+  display: inline-block;
+  /* Width is driven inline (in `ch`) to track the typed text — see
+     GapComposition. These are just floor/ceiling guards. */
+  width: 6ch;
+  min-width: 4ch;
+  max-width: 100%;
+  padding: 0 4px 2px;
+  margin: 0 2px;
+  border: none;
+  border-bottom: 2px dashed var(--interactive-border);
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--fg-default);
+  text-align: center;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.inlineInput:focus {
+  border-bottom-style: solid;
+  border-bottom-color: var(--interactive-border);
+}
+
+.inlineInput::placeholder {
+  color: var(--fg-subdued);
+  opacity: 0.5;
+}

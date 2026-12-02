@@ -1,0 +1,183 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-page);
+  flex-shrink: 0;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+}
+
+.leftControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.filterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-muted);
+  background: var(--bg-page);
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.filterBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg-default);
+  border-color: var(--border-accent);
+}
+
+.filterBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.filterBtnActive {
+  composes: filterBtn;
+  border-style: solid;
+  border-color: var(--border-accent);
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.rightControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.sortControl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--fg-muted);
+}
+
+.sortDirBtn {
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  cursor: pointer;
+}
+
+.sortDirBtn:hover {
+  background: var(--bg-hover);
+}
+
+.countSummary {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.builderPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg) var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+}
+
+.rulesList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.ruleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.valueInputWrap {
+  flex: 1;
+  min-width: 160px;
+  max-width: 280px;
+}
+
+.isNullHint {
+  font-size: var(--font-size-xs);
+  font-style: italic;
+  color: var(--fg-subdued);
+  padding: 0 var(--space-xs);
+}
+
+.removeRuleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.removeRuleBtn:hover {
+  background: var(--bg-hover);
+  color: var(--semantic-danger);
+}
+
+.builderFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-top: var(--space-2xs);
+}
+
+.addConditionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: 4px var(--space-xs);
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--semantic-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.addConditionBtn:hover {
+  background: var(--bg-hover);
+}
+
+.builderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.errorText {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-danger);
+}

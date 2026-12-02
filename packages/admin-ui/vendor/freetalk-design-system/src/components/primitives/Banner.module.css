@@ -1,0 +1,59 @@
+.banner {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  background-color: var(--bg-highlight);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.accentBar {
+  width: 4px;
+  flex-shrink: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  padding: 12px 14px;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+
+.icon {
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+
+.textCol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.headline {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+  line-height: var(--line-height-tight);
+}
+
+.subtitle {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  color: var(--fg-muted);
+  line-height: var(--line-height-relaxed);
+}

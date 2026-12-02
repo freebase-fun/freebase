@@ -1,0 +1,32 @@
+.wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 5px;
+  font-size: 8px;
+  font-weight: 800;
+  font-family: var(--font-sans);
+  color: var(--fg-inverted);
+  background-color: var(--semantic-danger);
+  border-radius: 7px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.dot {
+  top: -3px;
+  right: -3px;
+  min-width: 7px;
+  height: 7px;
+  padding: 0;
+}

@@ -1,0 +1,21 @@
+.title {
+  margin: 0 0 4px;
+  padding-right: 28px;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+}
+
+.description {
+  margin: 0 0 20px;
+  font-size: var(--font-size-base);
+  color: var(--fg-subdued);
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}

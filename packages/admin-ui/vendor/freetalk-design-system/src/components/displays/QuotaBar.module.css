@@ -1,0 +1,12 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+  font-family: var(--font-sans);
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}

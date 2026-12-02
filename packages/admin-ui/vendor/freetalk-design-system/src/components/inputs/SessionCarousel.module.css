@@ -1,0 +1,117 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Prev / Next buttons ── */
+
+.navBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.navBtn:hover:not(:disabled) {
+  color: var(--fg-default);
+  background: var(--bg-accent);
+}
+
+.navBtn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.navBtn:focus-visible {
+  outline: 2px solid var(--semantic-primary);
+  outline-offset: 2px;
+}
+
+.navBtnActive {
+  color: var(--semantic-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.navLabel {}
+
+.track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.ellipsis {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  flex-shrink: 0;
+  user-select: none;
+  letter-spacing: 1px;
+}
+
+/* ── Dot base ── */
+
+.dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--border-default);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.dot:hover {
+  border-color: var(--fg-subdued);
+}
+
+.dot:focus-visible {
+  outline: 2px solid var(--semantic-primary);
+  outline-offset: 2px;
+}
+
+/* ── States ── */
+
+.dotUnanswered {
+  border-color: var(--border-default);
+  background: transparent;
+}
+
+.dotCurrent {
+  background: var(--fg-subdued);
+  border-color: var(--fg-subdued);
+  transform: scale(1.3);
+}
+
+.dotCurrentCompleted {
+  background: var(--semantic-primary);
+  border-color: var(--semantic-primary);
+}
+
+.dotCompleted {
+  background: var(--semantic-primary);
+  border-color: var(--semantic-primary);
+}

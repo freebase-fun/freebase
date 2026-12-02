@@ -1,0 +1,115 @@
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 6px 10px 6px 6px;
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  transition: opacity 200ms, transform 200ms;
+}
+
+.chip:hover {
+  border-color: var(--border-hover, var(--border-default));
+}
+
+.friend-request {
+  border-left: 3px solid var(--interactive-primary, var(--bg-inverted));
+}
+
+.acted {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.avatarBtn {
+  all: unset;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.avatarBtn:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.avatarFallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-xs);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nameBtn {
+  all: unset;
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+}
+
+.nameBtn:hover {
+  text-decoration: underline;
+}
+
+.nameBtn:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.msg {
+  color: var(--fg-muted);
+}
+
+.actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dismiss {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--fg-muted);
+  opacity: 0;
+  transition: opacity 150ms, background 150ms;
+  flex-shrink: 0;
+}
+
+.chip:hover .dismiss {
+  opacity: 1;
+}
+
+.dismiss:hover {
+  background: var(--bg-hover);
+  color: var(--fg-default);
+}
+
+.dismiss:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 1px;
+}

@@ -131,12 +131,13 @@ Tested across Postgres 14, 16, and 17 with 305 automated unit and real-Postgres 
 - **WebSockets (`ws://<host>/system/websockets`):** Server-side pub/sub pushing live `create`, `update`, and `delete` events from committed writes with zero Postgres triggers or Redis, governed by global (`system_settings`) and auto-synced per-table (`system_tables`) switches, per-subscriber `read` policies + column masking, fast in-memory scalar filtering with SQL fallback for relation filters, and instant cutoff on toggle-off, token expiry, user suspension, or policy revocation.
 - **Workflows & Triggers (`/system/triggers`, `/system/automations/:idOrSlug`, `/system/jobs`):** Postgres-backed `data`, `auth`, `schedule` (5-field UTC cron), and sync/async `endpoint` triggers with `FOR UPDATE SKIP LOCKED` retries and crash recovery, failed-job replay, outbound read-policy row/column masking, fresh short-lived `actor` or `user` callback JWTs, and three-layer loop protection.
 - **Email Service (`POST /system/email/send`, `/system/emails`, MCP `send_email`):** Postgres-backed outbound email queue and generic provider registry (`log`, `resend`, `smtp`, `webhook`) shared by apps, AI bots, and built-in auth emails (password resets and magic links) — with smart transient retries, crash recovery, and privacy-safe envelope logs that wipe message bodies after delivery or permanent failure.
+- **Admin UI (`packages/admin-ui` / `@baas/admin-ui`):** Self-contained grayscale L1–L5 Admin GUI on React 19, Vite, TanStack Router & Query, Zustand, React Flow (`@xyflow/react`), and `@freetalk/design-system` — covering auth, tabular Data browsing with FK jumps, visual ERD Schema editing, local/S3 File management, Human & AI Users + `baas_...` API tokens, table-first Roles & Permissions matrix, and `system_settings` / WebSocket switches.
 
 ### Planned Next ([`TODO.md`](../TODO.md))
 
 These plug into the existing access gate and post-write hooks without changing how tables or policies work:
 
-- **Admin UI & Docs Site:** Spreadsheet data grid, visual ERD schema editor, browser policy management, and hosted docs site.
+- **Hosted Docs Site:** Public documentation site built from `docs/` Markdown + live OpenAPI explorer.
 
 ## Next Steps
 

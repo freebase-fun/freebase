@@ -1,0 +1,17 @@
+.sheet {
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+  box-sizing: border-box;
+}
+
+.flat {
+  border: 1px solid var(--border-default);
+}
+
+.raised {
+  box-shadow: var(--shadow-sm);
+}
+
+.elevated {
+  box-shadow: var(--shadow-menu);
+}

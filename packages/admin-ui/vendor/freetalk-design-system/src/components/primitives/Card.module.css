@@ -1,0 +1,62 @@
+.card {
+  background: var(--bg-page);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+  overflow: hidden;
+  font-family: var(--font-sans);
+  transition: box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card:hover {
+  box-shadow: var(--shadow-menu);
+}
+
+.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.disabled:hover {
+  box-shadow: var(--shadow-popover);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-accent);
+  padding: 16px 20px 6px;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  padding: 0 20px 12px;
+}
+
+.text {
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--fg-default);
+  line-height: 1.5385;
+  padding: 16px 20px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-default);
+}
+
+.media {
+  width: 100%;
+  overflow: hidden;
+}
+
+.media > img {
+  width: 100%;
+  display: block;
+}

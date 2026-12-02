@@ -1,0 +1,98 @@
+.scroll {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--font-size-sm);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 8px 12px;
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-subdued);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-page);
+  z-index: 1;
+}
+
+.table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg-highlight);
+}
+
+.rowSelected {
+  background: var(--tint-primary);
+}
+
+.colAvatar {
+  width: 40px;
+}
+
+.colKind,
+.colOwner {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.cellAvatar {
+  width: 40px;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.initials {
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-xs);
+}
+
+.cellName {
+  min-width: 200px;
+}
+
+.name {
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.username {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-family: var(--font-mono);
+}
+
+.cellOwner {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+}

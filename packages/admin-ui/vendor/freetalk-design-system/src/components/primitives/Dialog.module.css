@@ -1,0 +1,84 @@
+.overlay {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-scrim-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+}
+
+.card {
+  position: relative;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  padding: 24px;
+  width: 90vw;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  outline: none;
+
+  opacity: 0;
+  transform: scale(0.95);
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
+}
+
+.cardVisible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.close:hover {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.header {
+  padding: 0 0 8px;
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+}
+
+.body {
+  padding: 4px 0 0;
+  font-size: var(--font-size-base);
+  color: var(--fg-muted);
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 0 0;
+}

@@ -1,0 +1,199 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.error {
+  padding: 8px 12px;
+  background: var(--tint-danger);
+  color: var(--tint-danger-fg);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: 280px 320px 1fr;
+  gap: 12px;
+  align-items: stretch;
+  min-height: 60vh;
+}
+
+@media (max-width: 1024px) {
+  .panes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.paneRoles,
+.panePolicies,
+.panePermissions {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  overflow: hidden;
+}
+
+.paneHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-highlight);
+}
+
+.paneTitle {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-subdued);
+}
+
+.paneFooter {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-highlight);
+}
+
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+}
+
+.policyList {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  flex: 1;
+}
+
+.policyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+}
+
+.policyRow:hover {
+  background: var(--bg-highlight);
+}
+
+.policyRowSelected {
+  background: var(--tint-primary);
+  border-color: var(--semantic-primary);
+}
+
+.policyName {
+  font-weight: var(--font-weight-medium);
+  flex: 0 0 auto;
+}
+
+.policySlug {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panePermissions > .empty {
+  margin: auto;
+}
+
+.panePermissions {
+  padding: 0;
+}
+
+.panePermissions > :not(.paneHeader) {
+  padding: 12px;
+  flex: 1;
+}
+
+.cellEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.cellTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  font-family: var(--font-mono);
+}
+
+.cellHelp {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-subdued);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

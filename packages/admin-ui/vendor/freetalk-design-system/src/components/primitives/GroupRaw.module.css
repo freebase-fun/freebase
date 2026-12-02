@@ -1,0 +1,20 @@
+.container {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+}
+
+.solid {
+  border: 2px solid var(--border-default);
+}
+
+.dashed {
+  border: 2px dashed var(--border-default);
+}
+
+.none {
+  border: 2px solid transparent;
+}

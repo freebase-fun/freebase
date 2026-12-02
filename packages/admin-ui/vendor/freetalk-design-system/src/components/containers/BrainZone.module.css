@@ -1,0 +1,111 @@
+.brainIcon {
+  font-size: 15px;
+  filter: grayscale(1);
+}
+
+.closedTrigger {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: inherit;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 150ms ease;
+}
+
+.closedTrigger:hover {
+  background: var(--bg-highlight);
+}
+
+.closedTrigger:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.panel {
+  width: 320px;
+  height: 100%;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-container);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-subdued);
+}
+
+.titleText {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: none;
+  border: none;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.tab:hover {
+  background: var(--bg-highlight);
+  color: var(--fg-default);
+}
+
+.tabActive {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+  font-weight: var(--font-weight-semibold);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chatPanelWrapper {
+  min-height: 0;
+  height: 100%;
+}

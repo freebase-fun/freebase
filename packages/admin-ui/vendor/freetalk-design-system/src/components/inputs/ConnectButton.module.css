@@ -1,0 +1,114 @@
+.root {
+  position: relative;
+  display: inline-block;
+}
+
+/* ── Trigger ── */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.trigger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Trigger tones ── */
+
+.toneConnect {
+  background: var(--bg-inverted);
+  color: var(--fg-inverted);
+}
+
+.toneConnect:hover {
+  filter: brightness(1.1);
+}
+
+.toneFollowing {
+  background: var(--bg-normal);
+  border-color: var(--border-default);
+  color: var(--fg-default);
+}
+
+.toneFollowing:hover {
+  border-color: var(--interactive-border);
+}
+
+.toneRequested {
+  background: var(--tint-warning);
+  border-color: transparent;
+  color: var(--semantic-warning);
+}
+
+.toneRequested:hover {
+  filter: brightness(0.96);
+}
+
+.toneRespond {
+  background: var(--tint-success);
+  border-color: transparent;
+  color: var(--semantic-success);
+}
+
+.toneRespond:hover {
+  filter: brightness(0.96);
+}
+
+.toneFriends {
+  background: var(--tint-info);
+  border-color: transparent;
+  color: var(--semantic-info);
+}
+
+.toneFriends:hover {
+  filter: brightness(0.96);
+}
+
+.toneBlocked {
+  background: var(--tint-danger);
+  border-color: transparent;
+  color: var(--semantic-danger);
+}
+
+.toneBlocked:hover {
+  filter: brightness(0.96);
+}
+
+/* ── Compact variant (content detail author row) ── */
+
+.compact {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--font-size-xs);
+}
+
+/* ── Divider inside DropdownMenu ── */
+
+.divider {
+  height: 1px;
+  background: var(--border-default);
+  margin: 4px 6px;
+}

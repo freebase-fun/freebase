@@ -1,0 +1,50 @@
+.root {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-relaxed);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+}
+
+/* ── Clickable word ── */
+
+.word {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 140ms ease, background 140ms ease;
+}
+
+.word:hover {
+  text-decoration-color: currentColor;
+  background: var(--interactive-bg);
+}
+
+.word:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 1px;
+}
+
+/* ── Emphasis (target word) ── */
+
+.emphasis {
+  font-weight: var(--font-weight-bold);
+  color: var(--interactive-fg);
+}
+
+/* ── Annotated word with dashed underline ── */
+
+.annotated {
+  border-bottom: 1.5px dashed var(--interactive-border);
+  color: var(--fg-accent);
+  text-decoration: none;
+}
+
+.annotated:hover,
+.annotated:focus-visible {
+  background: var(--interactive-bg);
+  outline: none;
+}

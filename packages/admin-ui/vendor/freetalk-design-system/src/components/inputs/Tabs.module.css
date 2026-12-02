@@ -1,0 +1,73 @@
+.tabBar {
+  display: flex;
+}
+
+.tabBar.underline {
+  border-bottom: 2px solid var(--border-default);
+}
+
+.tabBar.pill {
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.tab {
+  padding: 10px 16px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  color: var(--fg-muted);
+  background: none;
+  border: none;
+  font-family: inherit;
+  transition: color 125ms cubic-bezier(0.4, 0, 0.2, 1),
+    background 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Underline variant ── */
+
+.underline .tab {
+  margin-bottom: -2px;
+  border-bottom: 2px solid transparent;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+}
+
+.underline .tab:hover {
+  color: var(--fg-default);
+}
+
+.underline .tab.active {
+  color: var(--fg-accent);
+  font-weight: var(--font-weight-semibold);
+  border-bottom-color: var(--interactive-border);
+}
+
+/* ── Pill variant ── */
+
+.pill .tab {
+  padding: 6px 12px;
+  border-radius: 22px;
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.pill .tab:hover {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.pill .tab.active {
+  background: var(--bg-highlight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+}
+
+.panel {
+  padding: 10px 8px;
+  background: var(--bg-page);
+  flex: 1 1 auto;
+  min-height: 200px;
+}

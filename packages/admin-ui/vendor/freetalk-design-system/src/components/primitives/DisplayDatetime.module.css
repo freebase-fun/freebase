@@ -1,0 +1,6 @@
+.datetime {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  white-space: nowrap;
+}

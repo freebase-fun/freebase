@@ -2,6 +2,20 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### Admin UI MVP (Completed 2026-12-01)
+
+> goal: Ship a clean, grayscale Admin UI MVP in `packages/admin-ui` (`@baas/admin-ui`) on Vite + TanStack Router + TanStack Query + Zustand + React Flow + `@freetalk/design-system` (strict L1–L5, CSS Modules only, zero speculative UI).
+
+- [x] **Foundation (`packages/admin-ui`):** Vite + React 19 + TanStack Router/Query + Zustand + `@xyflow/react`, `@freetalk/design-system` grayscale theme + `eslint-plugin-boundaries` & `stylelint` token guardrails, typed BaaS API client (`401` refresh + cache clear), L1 `AdminAppShell`, and guarded `scripts/mvp-seed.json` + `pnpm seed:mvp` / `pnpm seed:wipe`
+- [x] **Auth (`/login`, `/signup`, `/reset-password`):** Password, magic link, Google/GitHub OAuth, token/code redemption, password reset, admin access gate, and Navigator sign-out
+- [x] **Data (`/data`):** `ModuleSidebar` (`Tables` / `System` tabs, inline `+ Create Table`, rename/drop), tabular grid (`@baas/filters`, sort, `total_count` paging, `unset` nulls, bulk delete), 3-dot cell menu with FK jump, dirty-only row drawer, and minimal-diff column DDL modal
+- [x] **Schema (`/schema`):** React Flow + Dagre ERD canvas (`ErdTableWidget` nodes, FK & polymorphic edges, `View data` jump) + `BrainZone` inspector for columns, FK `onDelete`, polymorphic `allowedTables`, and table drops
+- [x] **Files (`/files`):** Local `./storage` & S3 multipart upload, safe inline quick-view (`%PDF-` verified PDFs, images, audio/video, text/JSON with size caps), and `BrainZone` metadata & actions panel
+- [x] **Users (`/users`):** Browse/create human & AI accounts, self-lockout-safe `is_admin` / `suspended` switches, role & direct policy grants, and one-time `baas_...` API token mint/revoke
+- [x] **Roles & Permissions (`/permissions`):** Table-first `ModuleSidebar` + Roles × CRUD matrix with `@baas/filters`-validated `rowFilter` / `checkFilter` and column allowlists
+- [x] **Settings & Placeholders (`/settings`, `/webhooks`, `/docs`):** `system_settings` singleton, `/system/tables` WebSocket switches, `/system/health`, `POST /system/schema/refresh`, and Coming Soon views (with live `/system/docs` shortcut)
+      Definition of Done: Admins can sign in, browse/edit data, manage tables and links visually, upload/preview local dev files, manage human/AI users + roles/permissions + singleton settings in grayscale L1–L5 UI, and seed/wipe demo data cleanly.
+
 ### Full Schema Management API (Completed 2026-12-01)
 
 > goal: Manage 100% of the schema over HTTP & MCP (ready for the ERD GUI) — full CRUD on user tables, custom columns on core `system_*` tables with built-in columns locked, and clean naming.

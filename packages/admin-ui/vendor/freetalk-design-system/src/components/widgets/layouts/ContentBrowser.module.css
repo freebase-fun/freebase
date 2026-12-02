@@ -1,0 +1,107 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-sans);
+}
+
+/* ── Hero ── */
+
+.hero {
+  padding: 24px 20px 12px;
+  text-align: center;
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-accent);
+  letter-spacing: -0.01em;
+}
+
+.heroSubtitle {
+  margin: 4px 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+/* ── Search ── */
+
+.searchRow {
+  position: relative;
+  z-index: 10;
+  padding: 0 20px 12px;
+  flex-shrink: 0;
+}
+
+/* ── Divider ── */
+
+.divider {
+  height: 1px;
+  background: var(--border-default);
+}
+
+/* ── Content rows ── */
+
+.rowList {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 0 20px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+.sectionLabel {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+}
+
+.scrollStrip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 20px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
+}
+
+.scrollStrip::-webkit-scrollbar {
+  height: 4px;
+}
+
+.scrollStrip::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+
+/* ── Empty state ── */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: var(--fg-subdued);
+  gap: 8px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}

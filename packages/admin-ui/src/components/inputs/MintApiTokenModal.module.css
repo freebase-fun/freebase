@@ -1,0 +1,71 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  color: var(--fg-default);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.tokenSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  color: var(--fg-default);
+}
+
+.tokenBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+}
+
+.tokenValue {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  word-break: break-all;
+  user-select: all;
+  line-height: 1.5;
+}
+
+.copyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.buttonContent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}

@@ -1,0 +1,186 @@
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  font-family: var(--font-sans);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+}
+
+.toolbar:focus-within {
+  border-color: var(--interactive-border);
+}
+
+.toolbarActionsOnly {
+  justify-content: flex-end;
+}
+
+.toolbarActionsOnly .unitButton:first-child {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 5px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-subdued);
+}
+
+.search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.search input::placeholder {
+  color: var(--fg-subdued);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchStatus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.unitButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--fg-subdued);
+  font: inherit;
+  cursor: pointer;
+}
+
+.unitButton:first-child {
+  border-left: 0;
+}
+
+.unitButton:hover,
+.unitButton.active {
+  background: var(--bg-highlight);
+  color: var(--fg-default);
+}
+
+.unitButton:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--semantic-primary);
+  color: var(--on-primary);
+  font-size: 9px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.dropdownPanel {
+  border-radius: var(--radius-lg);
+}
+
+.root .dropdownPanelInline {
+  position: static;
+  margin-top: 4px;
+  overflow: visible;
+  box-shadow: none;
+}
+
+.sortContent {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+
+.menuLabel {
+  padding: 6px 8px 4px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.sortRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 38px;
+  gap: 12px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sortLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sortRow:hover,
+.sortRow:focus-visible {
+  background: var(--bg-highlight);
+  outline: 0;
+}
+
+@media (max-width: 560px) {
+  .search {
+    min-width: 0;
+  }
+
+}
+
+.compact .toolbar {
+  border-radius: var(--radius-sm);
+}

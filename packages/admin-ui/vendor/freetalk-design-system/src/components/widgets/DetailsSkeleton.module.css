@@ -1,0 +1,21 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 16px;
+}
+
+.bar {
+  border-radius: var(--radius-sm);
+  background: var(--bg-normal);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.spacer {
+  height: 8px;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}

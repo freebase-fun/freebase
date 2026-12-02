@@ -1,0 +1,41 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  color: var(--fg-default);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.toggleWrap {
+  padding: var(--space-xs) 0;
+}
+
+.errorText {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-danger);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}

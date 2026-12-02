@@ -1,0 +1,10 @@
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+}

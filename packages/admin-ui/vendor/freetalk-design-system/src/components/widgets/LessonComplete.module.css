@@ -1,0 +1,104 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 24px 32px;
+  gap: 24px;
+  font-family: var(--font-sans);
+  animation: slideUp 350ms ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Checkmark icon ── */
+
+.iconWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--tint-success);
+  color: var(--semantic-success);
+}
+
+/* ── Copy ── */
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 400px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+  line-height: 1.25;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  line-height: 1.5;
+}
+
+/* ── Actions row ── */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background 150ms, color 150ms;
+  text-decoration: none;
+}
+
+.actionBtnSecondary {
+  composes: actionBtn;
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  color: var(--fg-default);
+}
+
+.actionBtnSecondary:hover {
+  background: var(--bg-accent);
+}
+
+.actionBtnPrimary {
+  composes: actionBtn;
+  background: var(--interactive-solid);
+  border: 1px solid var(--interactive-border);
+  color: var(--fg-inverted);
+}
+
+.actionBtnPrimary:hover {
+  background: var(--semantic-primary-accent);
+  border-color: var(--semantic-primary-accent);
+}

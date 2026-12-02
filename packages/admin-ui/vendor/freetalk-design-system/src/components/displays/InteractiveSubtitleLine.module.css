@@ -1,0 +1,63 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.l2Line {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-relaxed);
+  color: var(--fg-default);
+}
+
+.l1Line {
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--fg-subdued);
+  line-height: var(--line-height-normal);
+}
+
+.word {
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--radius-md);
+  transition: background 120ms, color 120ms;
+}
+
+.word:hover,
+.word:focus-visible {
+  background: var(--bg-accent);
+  color: var(--fg-default);
+  outline: none;
+}
+
+.phrase {
+  cursor: pointer;
+  padding: 2px 4px;
+  border-bottom: 1.5px dotted var(--border-accent);
+  border-radius: var(--radius-md);
+  transition: background 120ms, color 120ms;
+}
+
+.phrase:hover,
+.phrase:focus-visible {
+  background: var(--bg-accent);
+  color: var(--fg-default);
+  outline: none;
+}
+
+.punctuation {
+  color: var(--fg-muted);
+}
+
+.l1Hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-style: italic;
+  line-height: var(--line-height-normal);
+}

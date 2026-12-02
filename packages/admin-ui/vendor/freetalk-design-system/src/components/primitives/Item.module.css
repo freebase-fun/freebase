@@ -1,0 +1,24 @@
+.item {
+  padding: 8px 16px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+  background: var(--bg-page);
+  color: var(--fg-default);
+  transition: border-color 125ms ease, background 125ms ease;
+}
+
+.item:hover {
+  border-color: var(--interactive-border);
+  background: var(--bg-highlight);
+}
+
+.selected {
+  border-color: var(--interactive-border);
+  background: var(--interactive-bg);
+  color: var(--interactive-fg);
+}

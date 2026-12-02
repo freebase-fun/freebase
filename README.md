@@ -40,6 +40,7 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 /
 ├── packages/
 │   ├── server/                # HTTP API, auth, access control, query & write engines, MCP, OpenAPI
+│   ├── admin-ui/              # Grayscale L1–L5 Admin GUI (TanStack Router/Query, React Flow, Zustand)
 │   ├── mcp/                   # Standalone stdio MCP bridge for Cursor, Claude Desktop, and CLIs
 │   └── filters/               # Shared JSON filter parser and validator
 ├── testing/
@@ -107,6 +108,9 @@ curl http://localhost:3000/system/health
 | Command              | What It Does                                   |
 | -------------------- | ---------------------------------------------- |
 | `pnpm dev`           | Run server locally with live reload            |
+| `pnpm dev:ui`        | Run Admin UI locally with Vite hot reload      |
+| `pnpm seed:mvp`      | Seed minimal demo tables, rows, roles & files  |
+| `pnpm seed:wipe`     | Drop seeded demo tables, roles, users & files  |
 | `pnpm build`         | Type-check and build all packages              |
 | `pnpm start`         | Run compiled production server                 |
 | `pnpm test`          | Run unit and real-Postgres integration tests   |

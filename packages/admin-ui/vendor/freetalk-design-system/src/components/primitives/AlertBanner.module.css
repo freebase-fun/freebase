@@ -1,0 +1,79 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-normal);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+}
+
+.leadIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: var(--fg-subdued);
+}
+
+.message {
+  min-width: 0;
+  white-space: normal;
+  color: var(--fg-muted);
+}
+
+.action {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  color: var(--fg-inverted);
+  line-height: var(--line-height-normal);
+}
+
+.action:hover {
+  background: var(--fg-accent);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--fg-default);
+  outline-offset: 2px;
+}
+
+.dismiss {
+  flex-shrink: 0;
+  margin: 0 0 0 -2px;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--fg-subdued);
+  border-radius: 50%;
+  line-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dismiss:hover {
+  color: var(--fg-default);
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--fg-default);
+  outline-offset: 2px;
+}

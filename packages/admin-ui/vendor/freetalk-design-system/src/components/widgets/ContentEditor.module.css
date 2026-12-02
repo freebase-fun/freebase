@@ -1,0 +1,88 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-page);
+  position: relative;
+}
+
+.editorArea {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.titleInput {
+  display: block;
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 2rem;
+  font-weight: var(--font-weight-bold);
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+  padding: 0 54px;
+  margin-bottom: 2px;
+  line-height: 1.2;
+}
+
+.titleInput::placeholder {
+  color: var(--fg-subdued);
+  opacity: 0.45;
+}
+
+.previewTitle {
+  font-size: 2rem;
+  font-weight: var(--font-weight-bold);
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+  margin: 0 0 16px;
+  padding: 0 54px;
+  line-height: 1.2;
+}
+
+/* ── Hero image (edit mode) ── */
+
+.heroPreview {
+  position: relative;
+}
+
+.heroImg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+.heroRemove {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--bg-scrim-strong);
+  color: var(--color-white);
+  cursor: pointer;
+  transition: background 80ms ease;
+}
+
+.heroRemove:hover {
+  background: var(--bg-scrim-darker);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-base);
+}

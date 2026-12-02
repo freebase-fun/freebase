@@ -1,0 +1,15 @@
+.backdrop {
+  min-height: 100vh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: var(--space-xl);
+  background: var(--bg-normal);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+}
+
+.container {
+  width: 100%;
+  max-width: 400px;
+}

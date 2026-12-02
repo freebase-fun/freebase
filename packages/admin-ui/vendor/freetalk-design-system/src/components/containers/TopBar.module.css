@@ -1,0 +1,26 @@
+.root {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-container);
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+}
+
+.slot {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.trailing {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}

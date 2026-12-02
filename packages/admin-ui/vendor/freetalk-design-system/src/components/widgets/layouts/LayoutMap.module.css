@@ -1,0 +1,76 @@
+.root {
+  display: flex;
+  font-family: var(--font-sans);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  height: 100%;
+}
+
+.sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  background: var(--bg-page);
+  border-right: 1px solid var(--border-default);
+  overflow-y: auto;
+}
+
+.sidebarTitle {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-subdued);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 12px 14px 8px;
+  margin: 0;
+}
+
+.locationItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background 125ms cubic-bezier(0.4, 0, 0.2, 1);
+  border-left: 3px solid transparent;
+}
+
+.locationItem:hover {
+  background: var(--bg-normal);
+}
+
+.locationItemActive {
+  background: var(--bg-normal);
+  border-left-color: var(--interactive-border);
+}
+
+.locationPin {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.locationInfo {
+  min-width: 0;
+}
+
+.locationName {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.locationAddress {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+}
+
+.mapArea {
+  flex: 1;
+  position: relative;
+  min-height: 200px;
+}

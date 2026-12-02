@@ -1,0 +1,27 @@
+.root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--color-black);
+  overflow: hidden;
+}
+
+.container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.container iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.clickShield {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}

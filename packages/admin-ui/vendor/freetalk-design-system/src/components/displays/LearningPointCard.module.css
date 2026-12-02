@@ -1,0 +1,61 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: var(--font-sans);
+}
+
+/* ── Header ── */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wordRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wordInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headword {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  line-height: var(--line-height-tight);
+}
+
+.wordTranslation {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+  line-height: 1.2;
+}
+
+.posGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.posTranslation {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  line-height: 1.2;
+  padding-left: 8px;
+}
+
+.ipa {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-family: var(--font-mono);
+}

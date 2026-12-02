@@ -1,0 +1,46 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+
+.option {
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  align-items: flex-start;
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+  background: transparent;
+  transition: border-color 125ms ease, background 125ms ease;
+}
+
+.option:hover {
+  border-color: var(--interactive-border);
+  background: var(--bg-highlight);
+}
+
+.selected {
+  border-color: var(--interactive-border);
+  background: var(--interactive-bg);
+}
+
+.optionTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+  line-height: 1.2143;
+}
+
+.optionDesc {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  line-height: 1.4286;
+}

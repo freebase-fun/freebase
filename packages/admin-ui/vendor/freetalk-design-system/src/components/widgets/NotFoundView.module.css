@@ -1,0 +1,169 @@
+.container {
+  min-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1rem;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 3rem;
+}
+
+.fourOhFour {
+  font-size: 6rem;
+  font-weight: 700;
+  color: var(--border-default);
+  margin-bottom: 1rem;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--fg-default);
+  margin-bottom: 0.75rem;
+}
+
+.description {
+  color: var(--fg-muted);
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.ctaSection {
+  width: 100%;
+  max-width: 64rem;
+}
+
+.ctaLabel {
+  text-align: center;
+  color: var(--fg-subdued);
+  margin-bottom: 1.5rem;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.grid {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Card base */
+.cardFeatured,
+.cardDefault,
+.cardDark {
+  display: block;
+  text-decoration: none;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  transition: box-shadow 0.2s, border-color 0.2s, background-color 0.2s;
+}
+
+.cardFeatured {
+  background: linear-gradient(135deg, var(--tint-primary), var(--tint-purple-scrim));
+  border: 1px solid var(--tint-purple-border);
+}
+
+.cardFeatured:hover {
+  box-shadow: var(--shadow-popover);
+  border-color: var(--tint-purple-border-hover);
+}
+
+.cardDefault {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+}
+
+.cardDefault:hover {
+  box-shadow: var(--shadow-popover);
+  border-color: var(--border-muted);
+}
+
+.cardDark {
+  background: var(--bg-inverted);
+  color: var(--fg-inverted);
+}
+
+.cardDark:hover {
+  background: var(--bg-inverted);
+}
+
+.cardIconRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.cardLabel {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.labelPrimary {
+  color: var(--semantic-primary);
+}
+
+.labelMuted {
+  color: var(--fg-subdued);
+}
+
+.cardTitle {
+  font-size: 1.125rem;
+  font-weight: 600;
+  transition: color 0.15s;
+}
+
+.cardTitleDefault {
+  color: var(--fg-default);
+}
+
+.cardFeatured:hover .cardTitleDefault,
+.cardDefault:hover .cardTitleDefault {
+  color: var(--semantic-primary);
+}
+
+.cardTitleCap {
+  text-transform: capitalize;
+}
+
+.cardDesc {
+  font-size: var(--font-size-sm);
+  color: var(--fg-muted);
+  margin-top: 0.25rem;
+}
+
+.cardDescDark {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin-top: 0.25rem;
+}
+
+.homeLink {
+  margin-top: 2.5rem;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  transition: color 0.15s;
+}
+
+.homeLink:hover {
+  color: var(--semantic-primary);
+}

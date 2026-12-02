@@ -1,0 +1,85 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-sans);
+}
+
+.root:focus {
+  outline: none;
+}
+
+/* ── Nav bar ── */
+
+.navBar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.navLeft {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: left;
+  line-height: var(--line-height-tight);
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.backBtn:hover {
+  color: var(--fg-default);
+  background: var(--bg-highlight);
+}
+
+.backBtn:focus-visible {
+  outline: 2px solid var(--semantic-primary);
+  outline-offset: 1px;
+}
+
+/* ── Depth indicator ── */
+
+.depth {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  user-select: none;
+}
+
+/* ── No data state ── */
+
+.noData {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 0;
+}
+
+.noDataWord {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+}
+
+.noDataHint {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}

@@ -1,0 +1,103 @@
+.root {
+  position: relative;
+  display: inline-block;
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background 125ms ease, border-color 125ms ease;
+}
+
+.trigger:hover {
+  background: var(--bg-highlight);
+  border-color: var(--fg-subdued);
+}
+
+.triggerPrefix {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--interactive-fg);
+  line-height: 0;
+}
+
+.triggerLabel {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--fg-subdued);
+  line-height: 0;
+}
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 4px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-default);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.option:hover {
+  background: var(--bg-highlight);
+}
+
+.optionSelected {
+  background: var(--interactive-bg);
+}
+
+.optionName {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.optionDesc {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  line-height: 1.3;
+}

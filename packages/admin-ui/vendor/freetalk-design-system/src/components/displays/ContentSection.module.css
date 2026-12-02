@@ -1,0 +1,40 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section + .section {
+  margin-top: 28px;
+}
+
+.header {
+  padding: 0 24px;
+}
+
+.label {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+}
+
+.scrollRow {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 0 24px 6px;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollRow::-webkit-scrollbar {
+  display: none;
+}
+
+.loading,
+.empty {
+  padding: 0 24px;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin: 0;
+}

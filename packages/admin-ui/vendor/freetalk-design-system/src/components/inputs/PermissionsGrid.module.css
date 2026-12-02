@@ -1,0 +1,84 @@
+.scroll {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--font-size-sm);
+}
+
+.headCollection,
+.headAction {
+  position: sticky;
+  top: 0;
+  background: var(--bg-page);
+  border-bottom: 1px solid var(--border-default);
+  text-align: left;
+  padding: 8px 12px;
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.headCollection {
+  text-align: left;
+  z-index: 1;
+}
+
+.headAction {
+  width: 64px;
+  text-align: center;
+}
+
+.cellCollection {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  color: var(--fg-default);
+}
+
+.cellAction {
+  padding: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.cellBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+}
+
+.cellBtn:hover {
+  border-color: var(--semantic-primary);
+}
+
+.cellEmpty {
+  color: var(--fg-subdued);
+}
+
+.cellWildcard {
+  color: var(--semantic-success);
+  background: var(--tint-success);
+  border-color: var(--semantic-success);
+}
+
+.cellCustom {
+  color: var(--semantic-primary);
+  background: var(--tint-primary);
+  border-color: var(--semantic-primary);
+}

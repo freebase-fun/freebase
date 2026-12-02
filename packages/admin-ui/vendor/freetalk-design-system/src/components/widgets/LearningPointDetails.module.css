@@ -1,0 +1,262 @@
+.ipa {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-style: italic;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-subdued);
+}
+
+.definition {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--fg-default);
+}
+
+.connotation {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-style: italic;
+}
+
+/* Examples */
+.exampleList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-normal);
+  border: 1px solid var(--border-subtle);
+}
+
+.exampleSentence {
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.4;
+}
+
+.exampleSource {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+/* Progress */
+.progressList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progressModality {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  min-width: 72px;
+  text-transform: capitalize;
+}
+
+.progressBar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-normal);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--semantic-primary);
+  transition: width 200ms ease;
+}
+
+.progressPct {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  min-width: 32px;
+  text-align: right;
+}
+
+/* Context sentence */
+.contextSentence {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-normal);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Notes */
+.notesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color 80ms ease, background 80ms ease;
+}
+
+.editButton:hover {
+  color: var(--fg-default);
+  background: var(--bg-hover);
+}
+
+.notesText {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.4;
+}
+
+.notesEmpty {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+
+.notesTextarea {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  resize: vertical;
+  min-height: 60px;
+  box-sizing: border-box;
+  transition: border-color 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.notesTextarea:focus {
+  outline: none;
+  border-color: var(--interactive-focus);
+}
+
+.notesActions {
+  display: flex;
+  gap: 8px;
+}
+
+.notesSave,
+.notesCancel {
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  border: 1px solid var(--border-default);
+  transition: background 80ms ease;
+}
+
+.notesSave {
+  background: var(--interactive-bg);
+  color: var(--interactive-fg);
+  border-color: transparent;
+}
+
+.notesSave:hover {
+  opacity: 0.9;
+}
+
+.notesCancel {
+  background: transparent;
+  color: var(--fg-default);
+}
+
+.notesCancel:hover {
+  background: var(--bg-hover);
+}
+
+/* Sense controls (already-know / remove) */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 4px;
+}
+
+.controlButton,
+.controlButtonDanger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--fg-default);
+  transition: background 80ms ease, color 80ms ease, border-color 80ms ease;
+}
+
+.controlButton:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.controlButtonDanger {
+  color: var(--semantic-danger);
+}
+
+.controlButtonDanger:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--semantic-danger);
+}
+
+.controlButton:disabled,
+.controlButtonDanger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

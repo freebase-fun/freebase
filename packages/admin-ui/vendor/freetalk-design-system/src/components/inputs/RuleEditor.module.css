@@ -1,0 +1,64 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-subdued);
+}
+
+.textarea {
+  width: 100%;
+  min-height: 240px;
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  background: var(--bg-input);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  resize: vertical;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: var(--semantic-primary);
+}
+
+.fieldsRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldsLabel {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.error {
+  padding: 8px 12px;
+  background: var(--tint-danger);
+  color: var(--semantic-danger);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  white-space: pre-wrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.actionsRight {
+  display: flex;
+  gap: 8px;
+}

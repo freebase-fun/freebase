@@ -8,21 +8,12 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 
 # V1: Public Release Checklist
 
-### Admin UI & Docs Site
+### Hosted Docs Site
 
-> goal: Build the Admin UI. Ship a hosted docs site from `docs/`.
+> goal: Ship a hosted docs site from `docs/` + live OpenAPI explorer.
 
-- [ ] Wireframe Admin UI (use AI Canvas)
-- [ ] Build core Admin UI screens
-  - [ ] Login
-  - [ ] Content — table-style data browsing & editing
-  - [ ] File management
-  - [ ] Users
-  - [ ] Roles & policies
-  - [ ] System settings
-  - [ ] Data Schema / ERD Canvas — visual schema editor + data browsing
 - [ ] Build public docs site (our `docs/` Markdown + live OpenAPI explorer)
-      Definition of Done: Admins can browse/edit data, manage tables and links visually, manage users/roles/policies in the browser, and read the hosted docs site.
+      Definition of Done: Readers can browse `docs/` guides and try caller-scoped routes in the hosted docs site.
 
 ### Public Release & Registry Push
 

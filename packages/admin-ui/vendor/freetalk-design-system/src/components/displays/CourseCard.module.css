@@ -1,0 +1,54 @@
+.card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  background: var(--bg-normal);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.coverLabel {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.badgeSlot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.body {
+  padding: 10px 12px 12px;
+}
+
+.title {
+  margin: 0 0 4px;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0 0 8px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  line-height: 1.35;
+}
+
+.progress {
+  width: 100%;
+}

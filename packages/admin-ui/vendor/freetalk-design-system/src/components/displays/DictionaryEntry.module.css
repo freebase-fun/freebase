@@ -1,0 +1,63 @@
+.root {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.word {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  letter-spacing: -0.02em;
+}
+
+.pronunciation {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-style: italic;
+}
+
+.pos {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: lowercase;
+  color: var(--semantic-info);
+  background: var(--bg-accent);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.definition {
+  font-size: var(--font-size-md);
+  line-height: 1.45;
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.example {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--border-default);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-page);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--fg-subdued);
+}
+
+.exampleLabel {
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-muted);
+  margin-right: 6px;
+}

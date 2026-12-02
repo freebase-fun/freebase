@@ -1,0 +1,181 @@
+{
+  "admin": {
+    "email": "admin@baas.local",
+    "password": "admin-dev-password"
+  },
+  "users": [
+    {
+      "email": "ada@acme.dev",
+      "password": "member-dev-password",
+      "kind": "human",
+      "is_admin": false,
+      "roles": ["editor"]
+    },
+    {
+      "email": "triage-bot@acme.dev",
+      "kind": "ai",
+      "is_admin": false,
+      "roles": ["editor"],
+      "mintTokenName": "mvp-seed-mcp-token"
+    }
+  ],
+  "roles": [
+    {
+      "name": "public",
+      "description": "Anonymous read access to active projects"
+    },
+    {
+      "name": "editor",
+      "description": "Create and update projects and tasks"
+    }
+  ],
+  "policies": [
+    {
+      "name": "mvp-public-projects",
+      "description": "Read active workspaces",
+      "attachToRole": "public",
+      "rules": [
+        {
+          "table": "workspaces",
+          "action": "read",
+          "fields": "*",
+          "rowFilter": { "status": { "_equals": "active" } }
+        }
+      ]
+    },
+    {
+      "name": "mvp-editor-workspace",
+      "description": "Full read/write on workspaces, tasks, and tags",
+      "attachToRole": "editor",
+      "rules": [
+        { "table": "workspaces", "action": "read", "fields": "*" },
+        { "table": "workspaces", "action": "create", "fields": "*" },
+        { "table": "workspaces", "action": "update", "fields": "*" },
+        { "table": "tasks", "action": "*", "fields": "*" },
+        { "table": "tags", "action": "read", "fields": "*" },
+        { "table": "system_files", "action": "read", "fields": "*" }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "name": "workspaces",
+      "primaryKey": "uuid",
+      "timestamps": true,
+      "fields": [
+        { "name": "name", "type": "text", "nullable": false },
+        { "name": "slug", "type": "text", "nullable": false, "unique": true },
+        {
+          "name": "status",
+          "type": "enum",
+          "nullable": false,
+          "enumValues": ["active", "paused", "archived"],
+          "defaultValue": "active"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "primaryKey": "bigint",
+      "timestamps": true,
+      "fields": [
+        { "name": "title", "type": "text", "nullable": false },
+        {
+          "name": "status",
+          "type": "enum",
+          "nullable": false,
+          "enumValues": ["todo", "in_progress", "done"],
+          "defaultValue": "todo"
+        },
+        { "name": "priority", "type": "integer", "nullable": false, "defaultValue": 2 },
+        { "name": "notes", "type": "text", "nullable": true }
+      ]
+    },
+    {
+      "name": "tags",
+      "primaryKey": "bigint",
+      "timestamps": false,
+      "fields": [
+        { "name": "label", "type": "text", "nullable": false, "unique": true }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "kind": "many-to-one",
+      "sourceTable": "tasks",
+      "sourceColumn": "workspace_id",
+      "targetTable": "workspaces",
+      "nullable": false,
+      "onDelete": "cascade"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "tasks",
+      "sourceColumn": "assignee_id",
+      "targetTable": "system_users",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "many-to-many",
+      "sourceTable": "tasks",
+      "targetTable": "tags",
+      "junctionTable": "task_tags"
+    }
+  ],
+  "seedData": {
+    "workspaces": [
+      { "name": "Admin GUI MVP", "slug": "admin-gui-mvp", "status": "active" },
+      { "name": "Query Engine v1", "slug": "query-engine-v1", "status": "active" },
+      { "name": "Legacy Importer", "slug": "legacy-importer", "status": "archived" }
+    ],
+    "tags": [
+      { "label": "frontend" },
+      { "label": "postgres" },
+      { "label": "security" }
+    ],
+    "tasks": [
+      {
+        "title": "Wire tabular data grid with FK jump",
+        "status": "in_progress",
+        "priority": 1,
+        "workspaceSlug": "admin-gui-mvp",
+        "assigneeEmail": "ada@acme.dev",
+        "notes": "Keep grayscale tokens strict."
+      },
+      {
+        "title": "Connect React Flow ERD nodes to live DDL",
+        "status": "todo",
+        "priority": 1,
+        "workspaceSlug": "admin-gui-mvp",
+        "assigneeEmail": "admin@baas.local",
+        "notes": null
+      },
+      {
+        "title": "Verify keyset cursor tiebreaker on mixed sorts",
+        "status": "done",
+        "priority": 2,
+        "workspaceSlug": "query-engine-v1",
+        "assigneeEmail": "ada@acme.dev",
+        "notes": "Verified across PG 14 and 17."
+      }
+    ]
+  },
+  "files": [
+    {
+      "filename": "mvp-readme.txt",
+      "mimeType": "text/plain",
+      "title": "MVP Workspace Notes",
+      "encoding": "utf8",
+      "content": "Welcome to BaaS Admin MVP.\nStored on local disk in ./storage for zero-S3 local development.\n"
+    },
+    {
+      "filename": "pixel-dot.png",
+      "mimeType": "image/png",
+      "title": "Sample 1x1 Grayscale PNG",
+      "encoding": "base64",
+      "content": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+  ]
+}

@@ -1,0 +1,275 @@
+/* ── Page layout ─────────────────────────────────────────────── */
+
+.page {
+  width: 100%;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+}
+
+.subtitle {
+  color: var(--fg-subdued);
+  margin-top: 0.25rem;
+}
+
+/* ── Section cards (shared with settings pattern) ────────────── */
+
+.section {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sectionTitle {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.sectionBody {
+  padding: 1.5rem;
+}
+
+.sectionBody > *:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Metric card (compact, clickable) ─────────────────────────── */
+
+.compactCard {
+  width: fit-content;
+  text-align: center;
+}
+
+.metricClickable {
+  cursor: pointer;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.metricClickable:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.sectionFooter {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.metricCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--interactive-fg);
+}
+
+.dueCount {
+  display: block;
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* ── Content grid (ExploreContentCard) ────────────────────────── */
+
+.contentGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+/* ── Table cell renderers ────────────────────────────────────── */
+
+.termCell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.termText {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expandButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+}
+
+.modalityTerm {
+  padding-left: 24px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+}
+
+.srsBadge {
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  padding: 0.125rem 0.375rem;
+  border-radius: 9999px;
+}
+
+.srsBadge[data-state='due'] {
+  background: var(--tint-warning);
+  color: var(--semantic-warning);
+}
+
+.srsBadge[data-state='mastered'] {
+  background: var(--tint-success);
+  color: var(--semantic-success);
+}
+
+.srsInactive {
+  font-size: 10px;
+  color: var(--fg-muted);
+  text-transform: capitalize;
+}
+
+.sourceCell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sourceText {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceLink {
+  flex-shrink: 0;
+  color: var(--border-subtle);
+  transition: color 150ms;
+  display: inline-flex;
+}
+
+.sourceLink:hover {
+  color: var(--fg-subdued);
+}
+
+.timeAgo {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Table footer ────────────────────────────────────────────── */
+
+.ghostButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  font-size: var(--font-size-xs);
+  font-family: var(--font-sans);
+  color: var(--fg-subdued);
+  background: none;
+  border: none;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: color 150ms, background-color 150ms;
+}
+
+.ghostButton:hover {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.ghostButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Loading / empty states ──────────────────────────────────── */
+
+.loadingState {
+  padding: 2rem 0;
+  text-align: center;
+  color: var(--fg-muted);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--border-default);
+  border-top-color: var(--fg-subdued);
+  border-radius: 9999px;
+  animation: spin 1s linear infinite;
+  margin-bottom: 0.75rem;
+}
+
+.loadingText {
+  font-size: var(--font-size-sm);
+}
+
+.emptyFilterState {
+  padding: 2rem 0;
+  text-align: center;
+  color: var(--fg-muted);
+}
+
+.emptyFilterText {
+  font-size: var(--font-size-sm);
+}
+
+.clearFiltersButton {
+  font-size: var(--font-size-xs);
+  font-family: var(--font-sans);
+  color: var(--interactive-fg);
+  background: none;
+  border: none;
+  cursor: pointer;
+  margin-top: 0.5rem;
+}
+
+.clearFiltersButton:hover {
+  text-decoration: underline;
+}

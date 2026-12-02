@@ -1,0 +1,13 @@
+.wrapper {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.filled {
+  color: var(--semantic-warning);
+}
+
+.empty {
+  color: var(--border-default);
+}

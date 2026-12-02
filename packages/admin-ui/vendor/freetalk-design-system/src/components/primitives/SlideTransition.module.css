@@ -1,0 +1,47 @@
+.root {
+  position: relative;
+  overflow: hidden;
+  transition:
+    opacity var(--slide-duration, 280ms) ease,
+    transform var(--slide-duration, 280ms) ease;
+}
+
+.exitLeft {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+.exitRight {
+  opacity: 0;
+  transform: translateX(24px);
+}
+
+.enterRight {
+  animation: slideInRight var(--slide-duration, 280ms) ease forwards;
+}
+
+.enterLeft {
+  animation: slideInLeft var(--slide-duration, 280ms) ease forwards;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

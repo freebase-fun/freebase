@@ -1,0 +1,28 @@
+.wrapper {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  pointer-events: none;
+}
+
+@keyframes dx-spin {
+  from { transform: rotate(-90deg); }
+  to   { transform: rotate(270deg); }
+}
+
+.spinner {
+  animation: dx-spin 1.2s linear infinite;
+  transform-origin: center;
+}

@@ -1,0 +1,17 @@
+.root {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--reveal-duration, 220ms) ease,
+    opacity var(--reveal-duration, 220ms) ease;
+}
+
+.root.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.inner {
+  overflow: hidden;
+}

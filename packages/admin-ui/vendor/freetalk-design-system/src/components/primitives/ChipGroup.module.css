@@ -1,0 +1,16 @@
+.root {
+  display: flex;
+  align-items: center;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+.sm {
+  gap: 6px;
+}
+
+.md {
+  gap: 10px;
+}

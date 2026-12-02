@@ -1,0 +1,116 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+  min-height: 44px;
+  cursor: default;
+  transition: background 150ms ease;
+}
+
+.row[role='button'] {
+  cursor: pointer;
+}
+
+.row[role='button']:hover {
+  background: var(--bg-highlight);
+}
+
+.active,
+.current {
+  background: var(--bg-highlight);
+  border-color: var(--interactive-border);
+  box-shadow: 0 0 0 1px var(--interactive-bg);
+}
+
+.completed {
+  opacity: 0.8;
+}
+
+.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.typeIcon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.index {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.subtitleMeta {
+  color: var(--fg-subdued);
+}
+
+.check {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-sm);
+  color: var(--semantic-success);
+  opacity: 0;
+}
+
+.checkVisible {
+  opacity: 1;
+}
+
+.chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}

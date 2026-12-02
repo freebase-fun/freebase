@@ -1,0 +1,42 @@
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dot.true {
+  background-color: var(--semantic-success);
+}
+
+.dot.false {
+  background-color: var(--semantic-danger);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon.true {
+  color: var(--semantic-success);
+}
+
+.icon.false {
+  color: var(--semantic-danger);
+}
+
+.text {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.text.true {
+  color: var(--semantic-success);
+}
+
+.text.false {
+  color: var(--semantic-danger);
+}

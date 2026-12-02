@@ -1,0 +1,83 @@
+/* ── Row alignment (domain-specific: chat messages are directional) ── */
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.ai { justify-content: flex-start; }
+
+.user { justify-content: flex-end; }
+
+/* ── Bubble column ── */
+
+.wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(100%, 340px);
+}
+
+/* ── Bubble surface (domain-specific shape: asymmetric corners, role tinting) ── */
+
+.bubble {
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--fg-default);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.ai .bubble {
+  background: var(--bg-normal);
+  border: 1px solid var(--border-subtle);
+  border-bottom-left-radius: var(--radius-sm);
+}
+
+.user .bubble {
+  background: var(--tint-primary);
+  border: 1px solid var(--border-subtle);
+  border-bottom-right-radius: var(--radius-sm);
+  order: -1;
+}
+
+.deleted { opacity: 0.6; }
+
+.deletedText { color: var(--fg-subdued); }
+
+/* ── Actions overlay (hover reveal) ── */
+
+.actions {
+  position: absolute;
+  top: -4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  z-index: 1;
+}
+
+.ai .actions { right: 0; }
+.user .actions { left: 0; }
+.row:hover .actions { opacity: 1; pointer-events: auto; }
+
+/* ── Meta line ── */
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.user .meta { justify-content: flex-end; }
+
+.time {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}

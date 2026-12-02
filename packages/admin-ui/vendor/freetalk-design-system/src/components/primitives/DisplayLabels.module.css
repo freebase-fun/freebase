@@ -1,0 +1,35 @@
+.wrapper {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.label {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.info {
+  background-color: var(--interactive-bg);
+  color: var(--interactive-fg);
+}
+
+.success {
+  background-color: var(--tint-success);
+  color: var(--tint-success-fg);
+}
+
+.warning {
+  background-color: var(--tint-warning);
+  color: var(--tint-warning-fg);
+}
+
+.danger {
+  background-color: var(--tint-danger);
+  color: var(--semantic-danger);
+}
