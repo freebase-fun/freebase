@@ -31,10 +31,9 @@ export function ErdFieldRow({
   column,
   active = false,
 }: ErdFieldRowProps) {
-  const displayType =
-    column.keyKind === "fk" && column.fkTarget
-      ? `ref → ${column.fkTarget}`
-      : normalizeErdType(column.type);
+  const displayType = column.fkTarget
+    ? `ref → ${column.fkTarget}`
+    : normalizeErdType(column.type);
 
   return (
     <div

@@ -93,7 +93,13 @@ describe('Admin UI MVP seed & API contract integration', () => {
       schemaRes.body as { data: { tables: Array<{ name: string }> } }
     ).data.tables.map((t) => t.name);
     expect(schemaTables).toEqual(
-      expect.arrayContaining(['workspaces', 'tasks', 'tags', 'task_tags']),
+      expect.arrayContaining([
+        'workspaces',
+        'tasks',
+        'tags',
+        'task_tags',
+        'activity_notes',
+      ]),
     );
 
     // Data Explorer query contract: meta=total_count + @baas/filters
@@ -166,5 +172,6 @@ describe('Admin UI MVP seed & API contract integration', () => {
     expect(postWipeTableNames).not.toContain('tasks');
     expect(postWipeTableNames).not.toContain('tags');
     expect(postWipeTableNames).not.toContain('task_tags');
+    expect(postWipeTableNames).not.toContain('activity_notes');
   });
 });

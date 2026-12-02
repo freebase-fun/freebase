@@ -348,7 +348,7 @@ function SchemaCanvasInner({
         const targetCols = new Set(targetTable.columns.map((c) => c.name));
         const highlighted =
           selectedTable === table.name || selectedTable === targetTable.name;
-        const strokeColor = highlighted ? 'var(--semantic-primary)' : 'var(--fg-subdued)';
+        const strokeColor = highlighted ? 'var(--fg-accent)' : 'var(--fg-muted)';
 
         result.push({
           id: `fk-${table.name}-${fk.constraintName}`,
@@ -360,7 +360,7 @@ function SchemaCanvasInner({
           zIndex: highlighted ? 10 : 1,
           style: {
             stroke: strokeColor,
-            strokeWidth: highlighted ? 2.2 : 1.5,
+            strokeWidth: highlighted ? 2.5 : 1.75,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
@@ -381,9 +381,7 @@ function SchemaCanvasInner({
             const targetCols = new Set(targetTable.columns.map((c) => c.name));
             const highlighted =
               selectedTable === table.name || selectedTable === targetTable.name;
-            const strokeColor = highlighted
-              ? 'var(--semantic-primary)'
-              : 'var(--fg-subdued)';
+            const strokeColor = highlighted ? 'var(--fg-accent)' : 'var(--fg-muted)';
 
             result.push({
               id: `poly-${table.name}-${rel.name}-${targetTable.name}`,
@@ -396,7 +394,7 @@ function SchemaCanvasInner({
               zIndex: highlighted ? 10 : 1,
               style: {
                 stroke: strokeColor,
-                strokeWidth: highlighted ? 2 : 1.4,
+                strokeWidth: highlighted ? 2.25 : 1.6,
                 strokeDasharray: '6 4',
               },
               labelStyle: {

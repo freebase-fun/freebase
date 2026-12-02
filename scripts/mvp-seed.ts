@@ -83,7 +83,13 @@ interface SeedSpec {
   }>;
   tables: Array<Record<string, unknown> & { name: string }>;
   relationships: Array<
-    Record<string, unknown> & { kind: string; junctionTable?: string }
+    Record<string, unknown> & {
+      kind: string;
+      name?: string;
+      sourceTable?: string;
+      sourceColumn?: string;
+      junctionTable?: string;
+    }
   >;
   seedData: {
     workspaces: Array<{ name: string; slug: string; status: string }>;
@@ -94,7 +100,16 @@ interface SeedSpec {
       priority: number;
       workspaceSlug: string;
       assigneeEmail: string;
+      tagLabels?: string[];
       notes: string | null;
+    }>;
+    activityNotes?: Array<{
+      body: string;
+      authorEmail: string;
+      subjectKind: 'workspace' | 'task';
+      workspaceSlug?: string;
+      taskTitle?: string;
+      attachmentFilename?: string;
     }>;
   };
   files: Array<{
@@ -416,6 +431,7 @@ export async function runMvpSeedCommand(
         tables: Array<{
           name: string;
           columns: Array<{ name: string }>;
+          relations: Array<{ name: string; kind: string }>;
         }>;
       };
     }>(baseUrl, '/system/schema');
@@ -430,11 +446,24 @@ export async function runMvpSeedCommand(
           });
         }
       } else if (rel.kind === 'many-to-one') {
-        const srcTable = refreshedTables.get(String(rel.sourceTable));
-        const colExists = srcTable?.columns.some(
-          (c) => c.name === String(rel.sourceColumn),
-        );
+        const srcTable = rel.sourceTable
+          ? refreshedTables.get(rel.sourceTable)
+          : undefined;
+        const colExists = srcTable?.columns.some((c) => c.name === rel.sourceColumn);
         if (!colExists) {
+          await apiJson(baseUrl, '/system/schema/relationships', {
+            method: 'POST',
+            body: rel,
+          });
+        }
+      } else if (rel.kind === 'polymorphic') {
+        const srcTable = rel.sourceTable
+          ? refreshedTables.get(rel.sourceTable)
+          : undefined;
+        const relExists = srcTable?.relations.some(
+          (r) => r.kind === 'polymorphic' && r.name === rel.name,
+        );
+        if (!relExists) {
           await apiJson(baseUrl, '/system/schema/relationships', {
             method: 'POST',
             body: rel,
@@ -485,7 +514,43 @@ export async function runMvpSeedCommand(
       }
     }
 
-    // 5. Seed minimal rows if empty
+    // 5. Seed local dev files in ./storage first so relational attachments can link to them
+    const existingFiles = await apiJson<{
+      data: Array<{ id: string; filename_download: string }>;
+    }>(baseUrl, '/system/files?limit=100');
+    const fileIdByFilename = new Map(
+      existingFiles.data.map((f) => [f.filename_download, f.id]),
+    );
+
+    for (const fileSpec of spec.files) {
+      if (fileIdByFilename.has(fileSpec.filename)) {
+        continue;
+      }
+      const bytes =
+        fileSpec.encoding === 'base64'
+          ? Buffer.from(fileSpec.content, 'base64')
+          : Buffer.from(fileSpec.content, 'utf8');
+      const form = new FormData();
+      form.append(
+        'file',
+        new Blob([bytes], { type: fileSpec.mimeType }),
+        fileSpec.filename,
+      );
+      form.append('title', fileSpec.title);
+
+      const uploadRes = await fetch(`${baseUrl}/system/files/upload`, {
+        method: 'POST',
+        body: form,
+      });
+      if (!uploadRes.ok) {
+        const errText = await uploadRes.text();
+        throw new Error(`File seed upload failed (${uploadRes.status}): ${errText}`);
+      }
+      const uploadedJson = (await uploadRes.json()) as { data: { id: string } };
+      fileIdByFilename.set(fileSpec.filename, uploadedJson.data.id);
+    }
+
+    // 6. Seed minimal relational rows if empty
     const existingWorkspaces = await apiJson<{
       data: Array<{ id: string; slug: string }>;
     }>(baseUrl, '/workspaces?limit=100');
@@ -518,67 +583,113 @@ export async function runMvpSeedCommand(
       }
     }
 
-    const existingTasks = await apiJson<{ data: Array<{ id: string }> }>(
-      baseUrl,
-      '/tasks?limit=10',
-    );
+    const existingTasks = await apiJson<{
+      data: Array<{ id: string; title: string }>;
+    }>(baseUrl, '/tasks?limit=100');
+    const taskIdByTitle = new Map(existingTasks.data.map((t) => [t.title, t.id]));
+
     if (existingTasks.data.length === 0) {
-      const firstTagId = [...tagIdByLabel.values()][0];
+      const fallbackTagId = [...tagIdByLabel.values()][0];
       for (const task of spec.seedData.tasks) {
         const workspaceId = workspaceIdBySlug.get(task.workspaceSlug);
         const assigneeId = userMap.get(task.assigneeEmail.toLowerCase()) ?? null;
         if (!workspaceId) {
           continue;
         }
-        const createdTask = await apiJson<{ data: { id: string } }>(baseUrl, '/tasks', {
-          method: 'POST',
-          body: {
-            title: task.title,
-            status: task.status,
-            priority: task.priority,
-            workspace_id: workspaceId,
-            assignee_id: assigneeId,
-            notes: task.notes,
+        const createdTask = await apiJson<{ data: { id: string; title: string } }>(
+          baseUrl,
+          '/tasks',
+          {
+            method: 'POST',
+            body: {
+              title: task.title,
+              status: task.status,
+              priority: task.priority,
+              workspace_id: workspaceId,
+              assignee_id: assigneeId,
+              notes: task.notes,
+            },
           },
-        });
-        if (firstTagId) {
+        );
+        taskIdByTitle.set(createdTask.data.title, createdTask.data.id);
+
+        const resolvedTagIds =
+          task.tagLabels && task.tagLabels.length > 0
+            ? task.tagLabels
+                .map((lbl) => tagIdByLabel.get(lbl))
+                .filter((id): id is string => Boolean(id))
+            : fallbackTagId
+              ? [fallbackTagId]
+              : [];
+
+        for (const tagId of resolvedTagIds) {
           await apiJson(baseUrl, '/task_tags', {
             method: 'POST',
-            body: { task_id: createdTask.data.id, tag_id: firstTagId },
+            body: { task_id: createdTask.data.id, tag_id: tagId },
           });
+        }
+      }
+    } else {
+      // Backfill richer task_tags links on already-seeded tasks if missing
+      const existingTaskTags = await apiJson<{
+        data: Array<{ task_id: string; tag_id: string }>;
+      }>(baseUrl, '/task_tags?limit=100');
+      const existingPairs = new Set(
+        existingTaskTags.data.map((tt) => `${tt.task_id}:${tt.tag_id}`),
+      );
+
+      for (const task of spec.seedData.tasks) {
+        const taskId = taskIdByTitle.get(task.title);
+        if (!taskId || !task.tagLabels) {
+          continue;
+        }
+        for (const lbl of task.tagLabels) {
+          const tagId = tagIdByLabel.get(lbl);
+          if (tagId && !existingPairs.has(`${taskId}:${tagId}`)) {
+            await apiJson(baseUrl, '/task_tags', {
+              method: 'POST',
+              body: { task_id: taskId, tag_id: tagId },
+            });
+            existingPairs.add(`${taskId}:${tagId}`);
+          }
         }
       }
     }
 
-    // 6. Seed local dev files in ./storage
-    const existingFiles = await apiJson<{
-      data: Array<{ id: string; filename_download: string }>;
-    }>(baseUrl, '/system/files?limit=100');
-    const existingFileNames = new Set(existingFiles.data.map((f) => f.filename_download));
-
-    for (const fileSpec of spec.files) {
-      if (existingFileNames.has(fileSpec.filename)) {
-        continue;
-      }
-      const bytes =
-        fileSpec.encoding === 'base64'
-          ? Buffer.from(fileSpec.content, 'base64')
-          : Buffer.from(fileSpec.content, 'utf8');
-      const form = new FormData();
-      form.append(
-        'file',
-        new Blob([bytes], { type: fileSpec.mimeType }),
-        fileSpec.filename,
+    if (spec.seedData.activityNotes && spec.seedData.activityNotes.length > 0) {
+      const existingNotes = await apiJson<{ data: Array<{ id: string }> }>(
+        baseUrl,
+        '/activity_notes?limit=10',
       );
-      form.append('title', fileSpec.title);
+      if (existingNotes.data.length === 0) {
+        for (const note of spec.seedData.activityNotes) {
+          const authorId = userMap.get(note.authorEmail.toLowerCase()) ?? null;
+          const attachmentId = note.attachmentFilename
+            ? (fileIdByFilename.get(note.attachmentFilename) ?? null)
+            : null;
+          const subjectType = note.subjectKind === 'workspace' ? 'workspaces' : 'tasks';
+          const subjectId =
+            note.subjectKind === 'workspace' && note.workspaceSlug
+              ? workspaceIdBySlug.get(note.workspaceSlug)
+              : note.subjectKind === 'task' && note.taskTitle
+                ? taskIdByTitle.get(note.taskTitle)
+                : undefined;
 
-      const uploadRes = await fetch(`${baseUrl}/system/files/upload`, {
-        method: 'POST',
-        body: form,
-      });
-      if (!uploadRes.ok) {
-        const errText = await uploadRes.text();
-        throw new Error(`File seed upload failed (${uploadRes.status}): ${errText}`);
+          if (!subjectId) {
+            continue;
+          }
+
+          await apiJson(baseUrl, '/activity_notes', {
+            method: 'POST',
+            body: {
+              body: note.body,
+              author_id: authorId,
+              attachment_id: attachmentId,
+              subject_type: subjectType,
+              subject_id: subjectId,
+            },
+          });
+        }
       }
     }
 

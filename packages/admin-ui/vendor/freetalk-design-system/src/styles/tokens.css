@@ -224,10 +224,13 @@
 :where(.ft-base) img,
 :where(.ft-base) picture,
 :where(.ft-base) video,
-:where(.ft-base) canvas,
-:where(.ft-base) svg {
+:where(.ft-base) canvas {
   display: block;
   max-width: 100%;
+}
+
+:where(.ft-base) svg {
+  display: block;
 }
 
 :where(.ft-base) input,

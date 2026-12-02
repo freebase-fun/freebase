@@ -45,7 +45,7 @@
     },
     {
       "name": "mvp-editor-workspace",
-      "description": "Full read/write on workspaces, tasks, and tags",
+      "description": "Full read/write on workspaces, tasks, tags, and activity notes",
       "attachToRole": "editor",
       "rules": [
         { "table": "workspaces", "action": "read", "fields": "*" },
@@ -53,6 +53,8 @@
         { "table": "workspaces", "action": "update", "fields": "*" },
         { "table": "tasks", "action": "*", "fields": "*" },
         { "table": "tags", "action": "read", "fields": "*" },
+        { "table": "task_tags", "action": "*", "fields": "*" },
+        { "table": "activity_notes", "action": "*", "fields": "*" },
         { "table": "system_files", "action": "read", "fields": "*" }
       ]
     }
@@ -95,9 +97,13 @@
       "name": "tags",
       "primaryKey": "bigint",
       "timestamps": false,
-      "fields": [
-        { "name": "label", "type": "text", "nullable": false, "unique": true }
-      ]
+      "fields": [{ "name": "label", "type": "text", "nullable": false, "unique": true }]
+    },
+    {
+      "name": "activity_notes",
+      "primaryKey": "uuid",
+      "timestamps": true,
+      "fields": [{ "name": "body", "type": "text", "nullable": false }]
     }
   ],
   "relationships": [
@@ -122,6 +128,31 @@
       "sourceTable": "tasks",
       "targetTable": "tags",
       "junctionTable": "task_tags"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "activity_notes",
+      "sourceColumn": "author_id",
+      "targetTable": "system_users",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "activity_notes",
+      "sourceColumn": "attachment_id",
+      "targetTable": "system_files",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "polymorphic",
+      "name": "subject",
+      "sourceTable": "activity_notes",
+      "typeColumn": "subject_type",
+      "keyColumn": "subject_id",
+      "allowedTables": ["workspaces", "tasks"],
+      "nullable": false
     }
   ],
   "seedData": {
@@ -130,11 +161,7 @@
       { "name": "Query Engine v1", "slug": "query-engine-v1", "status": "active" },
       { "name": "Legacy Importer", "slug": "legacy-importer", "status": "archived" }
     ],
-    "tags": [
-      { "label": "frontend" },
-      { "label": "postgres" },
-      { "label": "security" }
-    ],
+    "tags": [{ "label": "frontend" }, { "label": "postgres" }, { "label": "security" }],
     "tasks": [
       {
         "title": "Wire tabular data grid with FK jump",
@@ -142,6 +169,7 @@
         "priority": 1,
         "workspaceSlug": "admin-gui-mvp",
         "assigneeEmail": "ada@acme.dev",
+        "tagLabels": ["frontend", "security"],
         "notes": "Keep grayscale tokens strict."
       },
       {
@@ -150,6 +178,7 @@
         "priority": 1,
         "workspaceSlug": "admin-gui-mvp",
         "assigneeEmail": "admin@baas.local",
+        "tagLabels": ["frontend", "postgres"],
         "notes": null
       },
       {
@@ -158,7 +187,24 @@
         "priority": 2,
         "workspaceSlug": "query-engine-v1",
         "assigneeEmail": "ada@acme.dev",
+        "tagLabels": ["postgres", "security"],
         "notes": "Verified across PG 14 and 17."
+      }
+    ],
+    "activityNotes": [
+      {
+        "body": "Kicked off grayscale ERD canvas & permissions matrix polish.",
+        "authorEmail": "admin@baas.local",
+        "subjectKind": "workspace",
+        "workspaceSlug": "admin-gui-mvp",
+        "attachmentFilename": "mvp-readme.txt"
+      },
+      {
+        "body": "Verified FK jump links and polymorphic edges across PG 14 and PG 17.",
+        "authorEmail": "triage-bot@acme.dev",
+        "subjectKind": "task",
+        "taskTitle": "Wire tabular data grid with FK jump",
+        "attachmentFilename": "pixel-dot.png"
       }
     ]
   },
