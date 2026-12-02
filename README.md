@@ -10,20 +10,20 @@ No setup on your database. No code generation. Permissions and settings live as 
 
 ## What You Can Do
 
-- **Read and write any table:** Instant REST API for every table.
-- **Change tables live:** Add, edit, and link tables over HTTP. Indexes happen automatically, non-empty tables won't drop by accident, no restarts.
-- **Pull related rows in one trip:** Parent and linked rows back in one request, one query.
-- **Filter, sort, and group:** Plain JSON filters across columns, linked tables, who's signed in, or time. Counts, sums, averages, and group-bys built in.
-- **Page small or huge tables:** Simple offsets for small lists, bookmarks when tables get big.
-- **Save multi-step work all-or-nothing:** Nested writes and batches in one transaction. One step fails, the whole thing rolls back.
-- **Lock down rows and columns:** Closed by default. Rules live as rows in Postgres, checked on every request.
-- **Upload and stream files:** Local disk or S3, same access rules. Streams video and audio, deletes the file when the row is deleted.
-- **Push live changes over WebSockets:** Row creates, updates, and deletes sent live. Users only get what they're allowed to see. Turn on globally or per table.
-- **Triggers and automations:** Catch row changes, sign-ins, cron schedules, or custom endpoints in Postgres, and hand off work to Lambda, Hatchet, or any URL with retries and short-lived user tokens.
-- **Send reliable emails:** Queue emails in Postgres (`POST /system/email/send` and MCP `send_email`) through a generic provider registry (`log`, `resend`, `smtp`, `webhook`) with smart retries and privacy-safe envelope logs.
-- **Sign in people and scripts:** Email/password, magic links, Google/GitHub sign-in, Clerk & company SSO tokens, password resets, and sessions or API tokens you can cut off anytime.
-- **Plug in AI tools safely:** Cursor, Claude Desktop, and CLI agents connect over MCP under the same row and column rules.
-- **Docs that update themselves:** Built-in API browser and OpenAPI docs update when tables change, and only show what you have access to.
+- **Instant REST API for every table.**
+- **Live schema editing:** Add, edit, and link tables over HTTP — auto-indexed, no restarts.
+- **One-trip relations:** Fetch parent and linked rows in a single request and query.
+- **JSON queries & aggregates:** Filter, sort, group, and aggregate across relations, users, and time.
+- **Offset & cursor pagination:** Fast paging for small lists or massive tables.
+- **Atomic writes:** Nested writes and batches in one all-or-nothing transaction.
+- **Row- & column-level permissions:** Deny-by-default rules stored in Postgres, checked on every request.
+- **File storage & streaming:** Local or S3 with audio/video streaming, access rules, and cascade deletes.
+- **Realtime WebSockets:** Permission-filtered live row changes, toggleable globally or per table.
+- **Triggers & automations:** Fire webhooks, Lambda, or Hatchet on DB events, auth, cron, or custom routes.
+- **Reliable email queue:** Postgres-backed retries for Resend, SMTP, or webhooks.
+- **Built-in auth:** Passwords, magic links, Google/GitHub, Clerk/SSO, revocable sessions, and API tokens.
+- **Safe AI over MCP:** Connect Cursor, Claude, and agents under the exact same access rules.
+- **Live OpenAPI docs:** Auto-updating API browser scoped to what the caller can access.
 
 ## How It Works
 
