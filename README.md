@@ -1,3 +1,7 @@
+***WARNING! EXPERIMENTAL PRE-BETA RELEASE**
+
+> This app was vibe coded in a weekend, without even _pretending_ to look at or review any of the actual code produced. We didn't even "kick the tires" with a solid performance test. Or do feature cleanup. So don't use it in Prod yet... That aside, good luck have fun! :)
+
 # Backend-in-a-Box
 
 Point at an existing Postgres 14+ database. Get a working, access-controlled backend right away.
@@ -6,7 +10,7 @@ No setup on your database. No code generation. Permissions and settings live as 
 
 ## What You Can Do
 
-- **Read and write any table:** Instant HTTP API for every table. Views stay read-only.
+- **Read and write any table:** Instant REST API for every table.
 - **Change tables live:** Add, edit, and link tables over HTTP. Indexes happen automatically, non-empty tables won't drop by accident, no restarts.
 - **Pull related rows in one trip:** Parent and linked rows back in one request, one query.
 - **Filter, sort, and group:** Plain JSON filters across columns, linked tables, who's signed in, or time. Counts, sums, averages, and group-bys built in.
