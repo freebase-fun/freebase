@@ -7,9 +7,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './query-client';
 import { router } from './router';
-import { useUiStore } from './state/ui-store';
+import './state/ui-store';
 
-applyTheme(useUiStore.getState().theme);
+applyTheme('grayscale');
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

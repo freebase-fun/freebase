@@ -4,9 +4,10 @@ import { Chip } from '@ds/components/primitives/Chip';
 import { DropZone } from '@ds/components/primitives/DropZone';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Notice } from '@ds/components/primitives/Notice';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Text } from '@ds/components/primitives/Text';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { uploadFile } from '../../api/files';
 import { queryKeys } from '../../api/query-keys';
 import type { SystemFileRecord } from '../../api/types';
@@ -40,6 +41,20 @@ export function FilesWorkspaceWidget({
 }: FilesWorkspaceWidgetProps) {
   const queryClient = useQueryClient();
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastLoadError, setLastLoadError] = useState('');
+  const [lastUploadError, setLastUploadError] = useState('');
+
+  useEffect(() => {
+    if (loadError) {
+      setLastLoadError(loadError);
+    }
+  }, [loadError]);
+
+  useEffect(() => {
+    if (uploadError) {
+      setLastUploadError(uploadError);
+    }
+  }, [uploadError]);
 
   const uploadMutation = useMutation({
     mutationFn: async (incomingFiles: File[]) => {
@@ -121,24 +136,26 @@ export function FilesWorkspaceWidget({
         </div>
       </div>
 
-      {loadError ? (
+      <Reveal open={Boolean(loadError)} spaced="lg">
         <Notice type="danger" title="Failed to load files">
           <div className={styles.summaryRow}>
-            <Text preset="body-sm">{loadError}</Text>
+            <Text preset="body-sm">{loadError ?? lastLoadError}</Text>
             <Button type="button" outlined small onClick={onRetryLoad}>
               Retry
             </Button>
           </div>
         </Notice>
-      ) : null}
+      </Reveal>
 
-      {showDropZone ? (
+      <Reveal open={showDropZone} spaced="lg">
         <div className={styles.uploadSection}>
-          {uploadError ? (
-            <Notice type="danger" title="Upload failed">
-              <Text preset="body-sm">{uploadError}</Text>
-            </Notice>
-          ) : null}
+          <Reveal open={Boolean(uploadError)}>
+            <div className={styles.uploadErrorWrap}>
+              <Notice type="danger" title="Upload failed">
+                <Text preset="body-sm">{uploadError ?? lastUploadError}</Text>
+              </Notice>
+            </div>
+          </Reveal>
           <DropZone
             multiple
             disabled={uploadMutation.isPending}
@@ -153,28 +170,34 @@ export function FilesWorkspaceWidget({
             }}
           />
         </div>
-      ) : null}
+      </Reveal>
 
       {isLoading ? (
-        <Card>
-          <div className={styles.emptySelection}>
-            <Icon name="loader" size={22} color="var(--fg-muted)" />
-            <Text preset="body-sm" color="muted">
-              Loading files…
-            </Text>
-          </div>
-        </Card>
+        <div className={styles.mainStage}>
+          <Card>
+            <div className={styles.emptySelection}>
+              <Icon name="loader" size={22} color="var(--fg-muted)" />
+              <Text preset="body-sm" color="muted">
+                Loading files…
+              </Text>
+            </div>
+          </Card>
+        </div>
       ) : activeFile ? (
-        <FileQuickPreview file={activeFile} />
+        <div className={styles.mainStage}>
+          <FileQuickPreview file={activeFile} />
+        </div>
       ) : files.length > 0 ? (
-        <Card>
-          <div className={styles.emptySelection}>
-            <Icon name="folder" size={22} color="var(--fg-muted)" />
-            <Text preset="body-sm" color="muted">
-              Select a file from the sidebar to inspect its preview and metadata.
-            </Text>
-          </div>
-        </Card>
+        <div className={styles.mainStage}>
+          <Card>
+            <div className={styles.emptySelection}>
+              <Icon name="folder" size={22} color="var(--fg-muted)" />
+              <Text preset="body-sm" color="muted">
+                Select a file from the sidebar to inspect its preview and metadata.
+              </Text>
+            </div>
+          </Card>
+        </div>
       ) : null}
     </div>
   );

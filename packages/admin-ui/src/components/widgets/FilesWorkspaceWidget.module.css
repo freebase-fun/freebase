@@ -1,7 +1,6 @@
 .workspace {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
   padding: var(--space-xl);
   min-height: 100%;
 }
@@ -42,7 +41,14 @@
 .uploadSection {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+}
+
+.uploadErrorWrap {
+  padding-bottom: var(--space-sm);
+}
+
+.mainStage {
+  margin-top: var(--space-lg);
 }
 
 .emptySelection {

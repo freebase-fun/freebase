@@ -1,28 +1,21 @@
-.stack {
+.root {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  max-width: 680px;
 }
 
-.cardBody {
+.header {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-}
-
-.cardHeader {
-  display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
   flex-wrap: wrap;
 }
 
-.headerText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .buttonInner {
@@ -31,55 +24,33 @@
   gap: var(--space-xs);
 }
 
-.metricsGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-md);
+.section {
+  margin-top: var(--space-lg);
 }
 
-.metricTile {
+.warningsCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-normal);
+  gap: var(--space-md);
+  padding: var(--space-lg);
 }
 
-.metricValueRow {
+.warningList {
   display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--space-sm);
 }
 
-.monoText {
+.warningRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mono {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--fg-default);
-  word-break: break-all;
-}
-
-.warningsSection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.warningItem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-md);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-normal);
-}
-
-.warningHeader {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
 }

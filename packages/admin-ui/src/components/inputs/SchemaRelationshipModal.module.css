@@ -25,6 +25,11 @@
   font-weight: var(--font-weight-medium);
   cursor: pointer;
   text-align: center;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .kindTab:hover {
@@ -61,6 +66,7 @@
 
 .hint {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
   color: var(--fg-subdued);
   margin: 0;
 }

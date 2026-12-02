@@ -6,10 +6,7 @@ import { useMemo, useState } from 'react';
 import { listFiles } from '../api/files';
 import { queryKeys } from '../api/query-keys';
 import type { SystemFileRecord } from '../api/types';
-import {
-  FileMetadataForm,
-  formatHumanBytes,
-} from '../components/inputs/FileMetadataForm';
+import { FileMetadataForm } from '../components/inputs/FileMetadataForm';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { FilesWorkspaceWidget } from '../components/widgets/FilesWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
@@ -111,7 +108,6 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
           id: file.id,
           icon: <Icon name={getSidebarMimeIcon(file.mime_type)} size={14} />,
           label: displayLabel,
-          meta: formatHumanBytes(Number(file.size_bytes)),
           active: file.id === activeFile?.id,
           onClick: () => {
             onSelectFile(file.id);

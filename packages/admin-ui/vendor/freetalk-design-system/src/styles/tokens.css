@@ -17,47 +17,47 @@
 /* ── Design tokens as CSS custom properties ── */
 
 :root {
-  /* Palette */
-  --color-purple: #6644FF;
-  --color-pink: #D4A5C7;
-  --color-blue: #2E7CF6;
-  --color-cyan: #3DD8D8;
-  --color-green: #2ECDA7;
-  --color-red: #D9536B;
-  --color-white: #fff;
-  --color-black: #0e1219;
+  /* Palette (strict WCAG AA grayscale defaults) */
+  --color-purple: #374151;
+  --color-pink: #6b7280;
+  --color-blue: #374151;
+  --color-cyan: #4b5563;
+  --color-green: #374151;
+  --color-red: #1f2937;
+  --color-white: #ffffff;
+  --color-black: #111827;
 
   /* Semantic */
-  --semantic-primary: #6644FF;
-  --semantic-primary-accent: #7c5cff;
-  --semantic-info: #2E7CF6;
-  --semantic-success: #2ECDA7;
-  --semantic-warning: #C4956A;
-  --semantic-danger: #D9536B;
+  --semantic-primary: #1f2937;
+  --semantic-primary-accent: #374151;
+  --semantic-info: #374151;
+  --semantic-success: #374151;
+  --semantic-warning: #4b5563;
+  --semantic-danger: #111827;
 
   /* Foreground */
-  --fg-default: #172940;
-  --fg-accent: #0e1726;
-  --fg-subdued: #8196b1;
-  --fg-muted: #60778a;
-  --fg-inverted: #fff;
+  --fg-default: #1f2937;
+  --fg-accent: #111827;
+  --fg-subdued: #6b7280;
+  --fg-muted: #4b5563;
+  --fg-inverted: #ffffff;
 
   /* Background */
-  --bg-page: #fff;
-  --bg-normal: #f0f4f9;
-  --bg-secondary: #f0f4f9; /* alias of --bg-normal */
-  --bg-accent: #e4eaf1;
-  --bg-accent-hover: #d6deea;
-  --bg-tertiary: #e4eaf1; /* alias of --bg-accent */
-  --bg-highlight: #f7f9fd;
-  --bg-input: #fff;
-  --bg-inverted: #263238;
-  --bg-sidebar: #f8fafc;
-  --bg-surface: #fff;
-  --bg-hover: #f0f4f9;
+  --bg-page: #ffffff;
+  --bg-normal: #f3f4f6;
+  --bg-secondary: #f3f4f6; /* alias of --bg-normal */
+  --bg-accent: #e5e7eb;
+  --bg-accent-hover: #d1d5db;
+  --bg-tertiary: #e5e7eb; /* alias of --bg-accent */
+  --bg-highlight: #f9fafb;
+  --bg-input: #ffffff;
+  --bg-inverted: #1f2937;
+  --bg-sidebar: #f9fafb;
+  --bg-surface: #ffffff;
+  --bg-hover: #f3f4f6;
   --bg-subtle: rgba(0, 0, 0, 0.04);
   --bg-video: #0f0f0f;
-  --bg-video-strong: #000;
+  --bg-video-strong: #000000;
 
   /* Scrim / Overlay */
   --bg-scrim-soft: rgba(0, 0, 0, 0.30);
@@ -72,22 +72,22 @@
   --border-translucent-light: rgba(255, 255, 255, 0.35);
 
   /* Tints */
-  --tint-primary: #f0ecff;
-  --tint-success: #d6f5eb;
-  --tint-success-fg: #0d7c54;
-  --tint-warning: #f5efe6;
-  --tint-warning-fg: #7a6040;
-  --tint-danger: #fde8ec;
-  --tint-danger-fg: #b03a4f;
-  --tint-info: #dbeafe;
-  --tint-info-fg: #2563eb;
-  --tint-cyan: #ccfbf1;
-  --tint-cyan-fg: #0d9488;
-  --tint-error-fg: #ef4444;
-  --tint-purple-scrim: rgba(102, 68, 255, 0.05);
-  --tint-purple-border: rgba(102, 68, 255, 0.20);
-  --tint-purple-border-hover: rgba(102, 68, 255, 0.40);
-  --tint-purple-soft: #ede9fe;
+  --tint-primary: #f3f4f6;
+  --tint-success: #f3f4f6;
+  --tint-success-fg: #1f2937;
+  --tint-warning: #f3f4f6;
+  --tint-warning-fg: #374151;
+  --tint-danger: #f3f4f6;
+  --tint-danger-fg: #111827;
+  --tint-info: #f3f4f6;
+  --tint-info-fg: #374151;
+  --tint-cyan: #f3f4f6;
+  --tint-cyan-fg: #374151;
+  --tint-error-fg: #1f2937;
+  --tint-purple-scrim: rgba(0, 0, 0, 0.04);
+  --tint-purple-border: rgba(0, 0, 0, 0.16);
+  --tint-purple-border-hover: rgba(0, 0, 0, 0.30);
+  --tint-purple-soft: #f3f4f6;
 
   /* Progress visualization */
   --progress-not-started: var(--bg-accent);
@@ -99,30 +99,31 @@
   --progress-mastered: var(--semantic-primary);
 
   /* Interactive (neutral chrome) */
-  --interactive-bg: #e4eaf1;
-  --interactive-fg: #172940;
-  --interactive-border: #8196b1;
-  --interactive-focus: #8196b1;
-  --interactive-solid: #60778a;
+  --interactive-bg: #e5e7eb;
+  --interactive-fg: #1f2937;
+  --interactive-border: #6b7280;
+  --interactive-focus: #374151;
+  --interactive-solid: #374151;
 
   /* On-token foregrounds (use when bg is a colored semantic var) */
-  --on-primary: #fff;
-  --on-success: #fff;
-  --on-danger: #fff;
-  --on-warning: #fff;
+  --on-primary: #ffffff;
+  --on-success: #ffffff;
+  --on-danger: #ffffff;
+  --on-warning: #ffffff;
   --color-primary: var(--semantic-primary); /* legacy alias */
 
   /* Border */
-  --border-default: #e4e9f0;
-  --border-subtle: #f0f4f9;
-  --border-accent: #8196b1; /* alias of interactive-border */
-  --border-muted: #cbd5e1;
+  --border-default: #d1d5db;
+  --border-subtle: #e5e7eb;
+  --border-accent: #6b7280; /* alias of interactive-border */
+  --border-muted: #d1d5db;
 
-  /* Shadow scale (light theme defaults) */
+  /* Shadow scale */
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
   --shadow-xl: 0 8px 32px rgba(0, 0, 0, 0.18);
+  --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.10);
   --shadow-ring: 0 0 0 1px rgba(0, 0, 0, 0.04);
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
   --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.12);
@@ -145,6 +146,7 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 10px;
+  --radius-pill: 22px;
   --radius-full: 9999px;
 
   /* Spacing scale */
@@ -156,6 +158,17 @@
   --space-xl: 24px;
   --space-2xl: 32px;
   --space-3xl: 48px;
+
+  /* Input dimensions */
+  --input-height: 44px;
+  --input-border-width: 2px;
+
+  /* Transitions & Reveal */
+  --transition-fast: 125ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-medium: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-toggle: 500ms cubic-bezier(0.4, 0, 0.2, 1);
+  --reveal-duration: 500ms;
 
   /* Font Family */
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -203,7 +216,7 @@
   color: var(--fg-default);
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
-  line-height: 1.5;
+  line-height: var(--line-height-relaxed);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

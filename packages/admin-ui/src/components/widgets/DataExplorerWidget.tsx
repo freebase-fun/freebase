@@ -6,6 +6,7 @@ import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Spinner } from '@ds/components/primitives/Spinner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -181,6 +182,33 @@ export function DataExplorerWidget({
   });
 
   const rows = rowsQuery.data?.data ?? [];
+  const rowsErrorMessage = rowsQuery.error
+    ? rowsQuery.error instanceof Error
+      ? rowsQuery.error.message
+      : 'Failed to load table rows.'
+    : null;
+
+  const [lastActionError, setLastActionError] = useState('');
+  const [lastFilterParseError, setLastFilterParseError] = useState('');
+  const [lastRowsError, setLastRowsError] = useState('');
+
+  useEffect(() => {
+    if (actionError) {
+      setLastActionError(actionError);
+    }
+  }, [actionError]);
+
+  useEffect(() => {
+    if (filterParseError) {
+      setLastFilterParseError(filterParseError);
+    }
+  }, [filterParseError]);
+
+  useEffect(() => {
+    if (rowsErrorMessage) {
+      setLastRowsError(rowsErrorMessage);
+    }
+  }, [rowsErrorMessage]);
   const rawTotal = rowsQuery.data?.meta?.total_count;
   const totalCount =
     typeof rawTotal === 'number'
@@ -442,15 +470,15 @@ export function DataExplorerWidget({
         />
       ) : null}
 
-      {actionError ? (
+      <Reveal open={Boolean(actionError)}>
         <div className={styles.bannerWrap}>
           <AlertBanner variant="warning" onDismiss={() => setActionError(null)}>
-            {actionError}
+            {actionError ?? lastActionError}
           </AlertBanner>
         </div>
-      ) : null}
+      </Reveal>
 
-      {filterParseError ? (
+      <Reveal open={Boolean(filterParseError)}>
         <div className={styles.bannerWrap}>
           <AlertBanner
             variant="warning"
@@ -459,12 +487,12 @@ export function DataExplorerWidget({
               onClick: () => onChangeFilter(undefined),
             }}
           >
-            Invalid filter in URL: {filterParseError}
+            Invalid filter in URL: {filterParseError ?? lastFilterParseError}
           </AlertBanner>
         </div>
-      ) : null}
+      </Reveal>
 
-      {rowsQuery.error ? (
+      <Reveal open={Boolean(rowsErrorMessage)}>
         <div className={styles.bannerWrap}>
           <AlertBanner
             variant="warning"
@@ -475,12 +503,10 @@ export function DataExplorerWidget({
               },
             }}
           >
-            {rowsQuery.error instanceof Error
-              ? rowsQuery.error.message
-              : 'Failed to load table rows.'}
+            {rowsErrorMessage ?? lastRowsError}
           </AlertBanner>
         </div>
-      ) : null}
+      </Reveal>
 
       <div className={styles.gridViewport}>
         {rowsQuery.isLoading ? (

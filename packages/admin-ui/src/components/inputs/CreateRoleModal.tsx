@@ -2,6 +2,7 @@ import { Button } from '@ds/components/primitives/Button';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Textarea } from '@ds/components/primitives/Textarea';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type SyntheticEvent } from 'react';
@@ -14,6 +15,12 @@ export interface CreateRoleModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (role: SystemRoleRecord) => void;
+}
+
+const RESERVED_ADMIN_ROLE_NAMES = new Set(['admin', 'administrator']);
+
+export function isReservedAdminRoleName(value: string): boolean {
+  return RESERVED_ADMIN_ROLE_NAMES.has(value.trim().toLowerCase());
 }
 
 export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleModalProps) {
@@ -32,10 +39,12 @@ export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleMod
     }
   }, [open]);
 
+  const trimmedName = name.trim();
+  const reservedAdminCollision = isReservedAdminRoleName(trimmedName);
+
   const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName || submitting) {
+    if (!trimmedName || reservedAdminCollision || submitting) {
       return;
     }
 
@@ -78,6 +87,14 @@ export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleMod
             disabled={submitting}
             onChange={(e) => setName(e.target.value)}
           />
+          <Reveal open={reservedAdminCollision}>
+            {reservedAdminCollision ? (
+              <span className={styles.reservedError}>
+                &quot;admin&quot; is reserved and locked — toggle Administrator on
+                individual accounts in Users instead.
+              </span>
+            ) : null}
+          </Reveal>
           <span className={styles.hint}>
             Tip: A role named &quot;public&quot; applies automatically to both anonymous
             and signed-in callers.
@@ -98,11 +115,13 @@ export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleMod
           />
         </div>
 
-        {error ? (
-          <Notice type="danger" title="Could not create role">
-            <p>{error}</p>
-          </Notice>
-        ) : null}
+        <Reveal open={Boolean(error)}>
+          {error ? (
+            <Notice type="danger" title="Could not create role">
+              <p>{error}</p>
+            </Notice>
+          ) : null}
+        </Reveal>
 
         <div className={styles.actions}>
           <Button
@@ -117,7 +136,7 @@ export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleMod
           <Button
             type="submit"
             kind="primary"
-            disabled={submitting || name.trim().length === 0}
+            disabled={submitting || trimmedName.length === 0 || reservedAdminCollision}
           >
             {submitting ? 'Creating…' : 'Create role'}
           </Button>

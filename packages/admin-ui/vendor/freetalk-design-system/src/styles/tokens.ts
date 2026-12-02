@@ -92,6 +92,7 @@ export const defaults = {
   "shadow-md": "0 4px 12px rgba(0, 0, 0, 0.08)",
   "shadow-lg": "0 4px 16px rgba(0, 0, 0, 0.12)",
   "shadow-xl": "0 8px 32px rgba(0, 0, 0, 0.18)",
+  "shadow-overlay": "0 4px 12px rgba(0, 0, 0, 0.10)",
   "shadow-ring": "0 0 0 1px rgba(0, 0, 0, 0.04)",
   "shadow-card": "0 2px 8px rgba(0, 0, 0, 0.06)",
   "shadow-card-hover": "0 4px 16px rgba(0, 0, 0, 0.12)",
@@ -113,6 +114,7 @@ export const defaults = {
   "radius-md": "6px",
   "radius-lg": "8px",
   "radius-xl": "10px",
+  "radius-pill": "22px",
   "radius-full": "9999px",
 
   "space-2xs": "2px",
@@ -123,6 +125,15 @@ export const defaults = {
   "space-xl": "24px",
   "space-2xl": "32px",
   "space-3xl": "48px",
+
+  "input-height": "44px",
+  "input-border-width": "2px",
+
+  "transition-fast": "125ms cubic-bezier(0.4, 0, 0.2, 1)",
+  "transition-medium": "200ms cubic-bezier(0.4, 0, 0.2, 1)",
+  "transition-slow": "300ms cubic-bezier(0.4, 0, 0.2, 1)",
+  "transition-toggle": "500ms cubic-bezier(0.4, 0, 0.2, 1)",
+  "reveal-duration": "500ms",
 
   "font-sans": 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   "font-mono": 'Fira Mono, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
@@ -199,18 +210,30 @@ export const tint = {
   warning: v("tint-warning"),
   warningFg: v("tint-warning-fg"),
   danger: v("tint-danger"),
+  dangerFg: v("tint-danger-fg"),
+  info: v("tint-info"),
+  infoFg: v("tint-info-fg"),
+  cyan: v("tint-cyan"),
+  cyanFg: v("tint-cyan-fg"),
+  errorFg: v("tint-error-fg"),
+  purpleScrim: v("tint-purple-scrim"),
+  purpleBorder: v("tint-purple-border"),
+  purpleBorderHover: v("tint-purple-border-hover"),
+  purpleSoft: v("tint-purple-soft"),
 } as const;
 
 export const border = {
   default: v("border-default"),
   subtle: v("border-subtle"),
+  accent: v("border-accent"),
+  muted: v("border-muted"),
 } as const;
 
 export const shadow = {
-  sm: "0 1px 4px rgba(0,0,0,0.06)",
-  md: "0 4px 12px rgba(0,0,0,0.08)",
-  lg: "0 8px 24px rgba(0,0,0,0.12)",
-  overlay: "0 4px 12px rgba(38,50,56,0.1)",
+  sm: v("shadow-sm"),
+  md: v("shadow-md"),
+  lg: v("shadow-lg"),
+  overlay: v("shadow-overlay"),
 } as const;
 
 // ── Typography ──
@@ -279,6 +302,7 @@ export const transition = {
   fast: "125ms cubic-bezier(0.4, 0, 0.2, 1)",
   medium: "200ms cubic-bezier(0.4, 0, 0.2, 1)",
   slow: "300ms cubic-bezier(0.4, 0, 0.2, 1)",
+  toggle: "500ms cubic-bezier(0.4, 0, 0.2, 1)",
 } as const;
 
 // ── Input dimensions ──

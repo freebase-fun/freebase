@@ -161,7 +161,8 @@ export function AdminAppShell({
             items={navItems}
             bottomItems={bottomItems}
             hideLanguageSelector
-            theme={theme}
+            hideThemeSelector
+            theme={theme === 'grayscale' ? theme : 'grayscale'}
             onThemeChange={onThemeChange}
             userSlot={
               <UserNavTrigger

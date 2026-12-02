@@ -48,14 +48,14 @@
 }
 
 .unsetPill {
-  padding: 6px var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-md);
   border: 1px dashed var(--border-default);
   background: var(--bg-sidebar);
   font-family: var(--font-sans);
   font-size: var(--font-size-xs);
   font-style: italic;
-  color: var(--fg-subdued);
+  color: var(--fg-muted);
 }
 
 .errorText {

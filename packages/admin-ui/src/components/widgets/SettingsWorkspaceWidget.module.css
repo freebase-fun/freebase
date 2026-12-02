@@ -2,7 +2,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  padding: var(--space-xl);
+  padding: var(--space-xl) var(--space-2xl);
+  max-width: 860px;
+  width: 100%;
   min-height: 100%;
 }
 
@@ -18,29 +20,64 @@
   gap: var(--space-lg);
 }
 
+/* Zero flex gap on cardBody so collapsed <Reveal open={false}> siblings never add phantom gaps */
 .cardBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
   padding: var(--space-lg);
 }
 
-.singletonRow {
+.cardTitleBar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.smoothReveal {
+  transition:
+    grid-template-rows var(--transition-toggle),
+    opacity var(--transition-toggle);
+}
+
+.revealSlot {
+  padding-top: var(--space-md);
+}
+
+.noticeActionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-top: var(--space-xs);
+}
+
+.masterGateBox {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-lg);
-  padding: var(--space-md);
+  margin-top: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
-  background: var(--bg-normal);
+  background: var(--bg-highlight);
+  transition:
+    background-color var(--transition-toggle),
+    border-color var(--transition-toggle);
+}
+
+.masterSwitchControl {
+  flex-shrink: 0;
 }
 
 .singletonInfo {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  max-width: 620px;
+  max-width: 640px;
 }
 
 .singletonTitleRow {
@@ -50,10 +87,32 @@
   flex-wrap: wrap;
 }
 
-.monoCode {
+.mutedDot {
+  display: inline-block;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  border-radius: var(--radius-full);
+  background: var(--border-accent);
+  flex-shrink: 0;
+}
+
+.monoBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-normal);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  color: var(--fg-default);
+  color: var(--fg-muted);
+  line-height: var(--line-height-normal);
+}
+
+.endpointHint {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
 }
 
 .tableHeader {
@@ -67,8 +126,119 @@
 .tableHeaderMeta {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   flex-wrap: wrap;
+}
+
+.gateLockedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-default);
+  background: var(--bg-normal);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-top: var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.toolbarFilters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+.segmentedControl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-normal);
+}
+
+.segmentBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-medium),
+    color var(--transition-medium),
+    box-shadow var(--transition-medium);
+}
+
+.segmentBtn:hover {
+  color: var(--fg-default);
+}
+
+.segmentBtnActive {
+  background: var(--bg-page);
+  color: var(--fg-accent);
+  box-shadow: var(--shadow-row);
+}
+
+.segmentCount {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.searchWrap {
+  min-width: 200px;
+  max-width: 280px;
+  flex: 1 1 200px;
+}
+
+.bulkActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  transition: opacity var(--transition-toggle);
+}
+
+.bulkActionsHidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tableSection {
+  margin-top: var(--space-md);
+  transition: opacity var(--transition-toggle);
+}
+
+.tableSectionLocked {
+  opacity: 0.88;
+}
+
+.tableNameWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .tableNameCell {
@@ -77,9 +247,30 @@
   color: var(--fg-default);
 }
 
+.switchCell {
+  display: inline-flex;
+  align-items: center;
+}
+
+.switchCellLocked {
+  cursor: not-allowed;
+}
+
 .loadingBox {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-md) 0;
+  padding: var(--space-lg) 0;
+}
+
+.emptyBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-highlight);
 }

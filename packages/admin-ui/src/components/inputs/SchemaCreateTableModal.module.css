@@ -25,6 +25,7 @@
 
 .hint {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
   color: var(--fg-subdued);
   margin: 0;
 }
@@ -71,7 +72,7 @@
 
 .columnDraftRow {
   display: grid;
-  grid-template-columns: minmax(120px, 1.2fr) minmax(110px, 1fr) auto 28px;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(110px, 1fr) auto auto;
   gap: var(--space-sm);
   align-items: center;
 }
@@ -96,7 +97,8 @@
 
 .emptyColumns {
   font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
+  line-height: var(--line-height-normal);
+  color: var(--fg-muted);
   padding: var(--space-sm) var(--space-md);
   background: var(--bg-normal);
   border: 1px dashed var(--border-default);

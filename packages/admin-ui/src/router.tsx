@@ -313,21 +313,42 @@ const usersRoute = createRoute({
 const permissionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/permissions',
-  validateSearch: (search: Record<string, unknown>): { table?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { role?: string; table?: string } => {
+    const role = optionalString(search.role);
     const table = optionalString(search.table);
-    return table ? { table } : {};
+    return {
+      ...(role ? { role } : {}),
+      ...(table ? { table } : {}),
+    };
   },
   component: function PermissionsRouteComponent() {
     const navigate = useNavigate();
-    const { table } = permissionsRoute.useSearch();
+    const { role, table } = permissionsRoute.useSearch();
     return (
       <RequireAuth>
         <PermissionsPage
+          role={role}
           table={table}
+          onSelectRole={(nextRole, options) => {
+            void navigate({
+              to: '/permissions',
+              replace: options?.replace,
+              search: {
+                ...(nextRole ? { role: nextRole } : {}),
+                ...(table ? { table } : {}),
+              },
+            });
+          }}
           onSelectTable={(nextTable) => {
             void navigate({
               to: '/permissions',
-              search: nextTable ? { table: nextTable } : {},
+              replace: true,
+              search: {
+                ...(role ? { role } : {}),
+                ...(nextTable ? { table: nextTable } : {}),
+              },
             });
           }}
         />

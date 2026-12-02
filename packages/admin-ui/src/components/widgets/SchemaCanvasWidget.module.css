@@ -40,6 +40,9 @@
   color: var(--fg-subdued);
   cursor: pointer;
   border-radius: var(--radius-sm);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .clearSearchBtn:hover {
@@ -76,6 +79,7 @@
 
 .bannerText {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
   color: var(--fg-default);
   margin: 0;
 }
@@ -124,6 +128,7 @@
 
 .emptyDesc {
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
   color: var(--fg-muted);
   margin: 0;
 }
@@ -139,11 +144,14 @@
 }
 
 .rowHandle {
-  width: 9px;
-  height: 9px;
+  width: var(--space-sm);
+  height: var(--space-sm);
   background: var(--bg-surface);
-  border: 1.5px solid var(--border-accent);
+  border: var(--input-border-width) solid var(--border-accent);
   border-radius: var(--radius-full);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .rowHandle:hover {

@@ -22,9 +22,9 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       theme: 'grayscale',
       erdPositions: {},
-      setTheme: (theme) => {
-        applyTheme(theme);
-        set({ theme });
+      setTheme: () => {
+        applyTheme('grayscale');
+        set({ theme: 'grayscale' });
       },
       setErdPosition: (tableName, pos) =>
         set((state) => ({
@@ -61,8 +61,15 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'baas-admin-ui',
-      onRehydrateStorage: () => (state) => {
-        applyTheme(state?.theme ?? 'grayscale');
+      merge: (persistedState, currentState) => ({
+        ...currentState,
+        ...(typeof persistedState === 'object' && persistedState !== null
+          ? (persistedState as Partial<UiState>)
+          : {}),
+        theme: 'grayscale',
+      }),
+      onRehydrateStorage: () => () => {
+        applyTheme('grayscale');
       },
     },
   ),

@@ -5,6 +5,7 @@ import { Divider } from '@ds/components/primitives/Divider';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Text } from '@ds/components/primitives/Text';
 import { Textarea } from '@ds/components/primitives/Textarea';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -194,61 +195,80 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
   const saveErrorMessage =
     validationError ?? (saveMutation.error ? saveMutation.error.message : null);
 
+  const [lastActionError, setLastActionError] = useState('');
+  const [lastSaveError, setLastSaveError] = useState('');
+
+  useEffect(() => {
+    if (actionError) {
+      setLastActionError(actionError);
+    }
+  }, [actionError]);
+
+  useEffect(() => {
+    if (saveErrorMessage) {
+      setLastSaveError(saveErrorMessage);
+    }
+  }, [saveErrorMessage]);
+
+  const showSavedNotice = savedBanner && !isDirty;
+
   return (
     <div className={styles.inspectorRoot}>
       <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <Text preset="label-lg" weight="semibold">
-            Metadata & Actions
-          </Text>
-          <div className={styles.actionRow}>
-            <Button
-              type="button"
-              outlined
-              small
-              disabled={downloading}
-              onClick={() => {
-                void handleDownload();
-              }}
-            >
-              <span className={styles.buttonInner}>
-                <Icon name="download" size={14} />
-                <span>{downloading ? 'Downloading…' : 'Download'}</span>
-              </span>
-            </Button>
-            <Button
-              type="button"
-              kind="danger"
-              outlined
-              small
-              disabled={deleteMutation.isPending}
-              onClick={() => setConfirmDeleteOpen(true)}
-            >
-              <span className={styles.buttonInner}>
-                <Icon name="trash-2" size={14} />
-                <span>Delete</span>
-              </span>
-            </Button>
+        <div className={styles.headerWithNotices}>
+          <div className={styles.sectionHeader}>
+            <Text preset="label-lg" weight="semibold">
+              Metadata & Actions
+            </Text>
+            <div className={styles.actionRow}>
+              <Button
+                type="button"
+                outlined
+                small
+                disabled={downloading}
+                onClick={() => {
+                  void handleDownload();
+                }}
+              >
+                <span className={styles.buttonInner}>
+                  <Icon name="download" size={14} />
+                  <span>{downloading ? 'Downloading…' : 'Download'}</span>
+                </span>
+              </Button>
+              <Button
+                type="button"
+                kind="danger"
+                outlined
+                small
+                disabled={deleteMutation.isPending}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                <span className={styles.buttonInner}>
+                  <Icon name="trash-2" size={14} />
+                  <span>Delete</span>
+                </span>
+              </Button>
+            </div>
           </div>
+
+          <Reveal open={Boolean(actionError)} spaced="md">
+            <Notice type="danger" title="File action failed">
+              <Text preset="body-sm">{actionError ?? lastActionError}</Text>
+            </Notice>
+          </Reveal>
+
+          <Reveal open={Boolean(saveErrorMessage)} spaced="md">
+            <Notice type="danger" title="Unable to save metadata">
+              <Text preset="body-sm">{saveErrorMessage ?? lastSaveError}</Text>
+            </Notice>
+          </Reveal>
+
+          <Reveal open={showSavedNotice} spaced="md">
+            <Notice type="success" title="Metadata saved">
+              <Text preset="body-sm">Updated metadata for {file.filename_download}.</Text>
+            </Notice>
+          </Reveal>
         </div>
-
-        {actionError ? (
-          <Notice type="danger" title="File action failed">
-            <Text preset="body-sm">{actionError}</Text>
-          </Notice>
-        ) : null}
-
-        {saveErrorMessage ? (
-          <Notice type="danger" title="Unable to save metadata">
-            <Text preset="body-sm">{saveErrorMessage}</Text>
-          </Notice>
-        ) : null}
-
-        {savedBanner && !isDirty ? (
-          <Notice type="success" title="Metadata saved">
-            <Text preset="body-sm">Updated metadata for {file.filename_download}.</Text>
-          </Notice>
-        ) : null}
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.field}>

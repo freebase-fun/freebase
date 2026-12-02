@@ -95,8 +95,8 @@
 }
 
 .iconCircle {
-  width: 48px;
-  height: 48px;
+  width: var(--space-3xl);
+  height: var(--space-3xl);
   border-radius: var(--radius-full);
   display: grid;
   place-items: center;
@@ -108,7 +108,7 @@
 .checksum {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
+  color: var(--fg-muted);
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);

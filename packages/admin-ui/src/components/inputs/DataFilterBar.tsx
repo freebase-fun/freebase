@@ -4,6 +4,7 @@ import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Select } from '@ds/components/primitives/Select';
 import { useEffect, useState } from 'react';
 import type { ManagedColumnMetadata } from '../../api/types';
@@ -266,6 +267,13 @@ export function DataFilterBar({
   const [draftRules, setDraftRules] = useState<FilterDraftRule[]>([]);
   const [isCustomJson, setIsCustomJson] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
+  const [lastFilterError, setLastFilterError] = useState('');
+
+  useEffect(() => {
+    if (filterError) {
+      setLastFilterError(filterError);
+    }
+  }, [filterError]);
 
   useEffect(() => {
     const parsed = parseUrlFilterToRules(filterJson);
@@ -474,117 +482,126 @@ export function DataFilterBar({
         </div>
       </div>
 
-      {builderOpen ? (
+      <Reveal open={builderOpen}>
         <div className={styles.builderPanel}>
-          <div className={styles.rulesList}>
-            {draftRules.map((rule) => {
-              const colMeta = columns.find((c) => c.name === rule.column);
-              return (
-                <div key={rule.id} className={styles.ruleRow}>
-                  <Select
-                    small
-                    value={rule.column}
-                    options={columns.map((c) => ({ label: c.name, value: c.name }))}
-                    onChange={(nextCol) => {
-                      const nextColMeta = columns.find((c) => c.name === nextCol);
-                      handleUpdateDraftRule(rule.id, {
-                        column: nextCol,
-                        value: getDefaultRuleValue(nextColMeta, rule.operator),
-                      });
-                    }}
-                    ariaLabel="Filter column"
-                  />
-                  <Select
-                    small
-                    value={rule.operator}
-                    options={OPERATOR_OPTIONS}
-                    onChange={(nextOp) => {
-                      if (isSupportedOperator(nextOp)) {
-                        const nextVal = isNullaryOperator(nextOp)
-                          ? 'true'
-                          : isNullaryOperator(rule.operator) ||
-                              ((nextOp === '_equals' || nextOp === '_notEquals') &&
-                                rule.value.trim().length === 0)
-                            ? getDefaultRuleValue(colMeta, nextOp)
-                            : rule.value;
+          <div className={styles.rulesBlock}>
+            <div className={styles.rulesList}>
+              {draftRules.map((rule) => {
+                const colMeta = columns.find((c) => c.name === rule.column);
+                return (
+                  <div key={rule.id} className={styles.ruleRow}>
+                    <Select
+                      small
+                      value={rule.column}
+                      options={columns.map((c) => ({ label: c.name, value: c.name }))}
+                      onChange={(nextCol) => {
+                        const nextColMeta = columns.find((c) => c.name === nextCol);
                         handleUpdateDraftRule(rule.id, {
-                          operator: nextOp,
-                          value: nextVal,
+                          column: nextCol,
+                          value: getDefaultRuleValue(nextColMeta, rule.operator),
                         });
-                      }
-                    }}
-                    ariaLabel="Filter operator"
-                  />
-                  {!isNullaryOperator(rule.operator) ? (
-                    colMeta?.jsonType === 'boolean' &&
-                    (rule.operator === '_equals' || rule.operator === '_notEquals') ? (
-                      <Select
-                        small
-                        value={rule.value || 'true'}
-                        options={[
-                          { label: 'true', value: 'true' },
-                          { label: 'false', value: 'false' },
-                        ]}
-                        onChange={(val) => handleUpdateDraftRule(rule.id, { value: val })}
-                        ariaLabel="Boolean value"
-                      />
-                    ) : colMeta?.isEnum &&
-                      colMeta.enumValues &&
-                      colMeta.enumValues.length > 0 &&
+                      }}
+                      ariaLabel="Filter column"
+                    />
+                    <Select
+                      small
+                      value={rule.operator}
+                      options={OPERATOR_OPTIONS}
+                      onChange={(nextOp) => {
+                        if (isSupportedOperator(nextOp)) {
+                          const nextVal = isNullaryOperator(nextOp)
+                            ? 'true'
+                            : isNullaryOperator(rule.operator) ||
+                                ((nextOp === '_equals' || nextOp === '_notEquals') &&
+                                  rule.value.trim().length === 0)
+                              ? getDefaultRuleValue(colMeta, nextOp)
+                              : rule.value;
+                          handleUpdateDraftRule(rule.id, {
+                            operator: nextOp,
+                            value: nextVal,
+                          });
+                        }
+                      }}
+                      ariaLabel="Filter operator"
+                    />
+                    {!isNullaryOperator(rule.operator) ? (
+                      colMeta?.jsonType === 'boolean' &&
                       (rule.operator === '_equals' || rule.operator === '_notEquals') ? (
-                      <Select
-                        small
-                        value={rule.value || (colMeta.enumValues[0] ?? '')}
-                        options={colMeta.enumValues.map((ev) => ({
-                          label: ev,
-                          value: ev,
-                        }))}
-                        onChange={(val) => handleUpdateDraftRule(rule.id, { value: val })}
-                        ariaLabel="Enum value"
-                      />
-                    ) : (
-                      <div className={styles.valueInputWrap}>
-                        <Input
+                        <Select
                           small
-                          value={rule.value}
-                          placeholder="Value…"
-                          aria-label="Filter value"
-                          onChange={(e) =>
-                            handleUpdateDraftRule(rule.id, { value: e.target.value })
+                          value={rule.value || 'true'}
+                          options={[
+                            { label: 'true', value: 'true' },
+                            { label: 'false', value: 'false' },
+                          ]}
+                          onChange={(val) =>
+                            handleUpdateDraftRule(rule.id, { value: val })
                           }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleApplyRules();
-                            }
-                          }}
+                          ariaLabel="Boolean value"
                         />
-                      </div>
-                    )
-                  ) : (
-                    <span className={styles.isNullHint}>
-                      {rule.operator === '_isNull'
-                        ? 'matches null / unset cells'
-                        : 'matches non-null / set cells'}
-                    </span>
-                  )}
+                      ) : colMeta?.isEnum &&
+                        colMeta.enumValues &&
+                        colMeta.enumValues.length > 0 &&
+                        (rule.operator === '_equals' ||
+                          rule.operator === '_notEquals') ? (
+                        <Select
+                          small
+                          value={rule.value || (colMeta.enumValues[0] ?? '')}
+                          options={colMeta.enumValues.map((ev) => ({
+                            label: ev,
+                            value: ev,
+                          }))}
+                          onChange={(val) =>
+                            handleUpdateDraftRule(rule.id, { value: val })
+                          }
+                          ariaLabel="Enum value"
+                        />
+                      ) : (
+                        <div className={styles.valueInputWrap}>
+                          <Input
+                            small
+                            value={rule.value}
+                            placeholder="Value…"
+                            aria-label="Filter value"
+                            onChange={(e) =>
+                              handleUpdateDraftRule(rule.id, { value: e.target.value })
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleApplyRules();
+                              }
+                            }}
+                          />
+                        </div>
+                      )
+                    ) : (
+                      <span className={styles.isNullHint}>
+                        {rule.operator === '_isNull'
+                          ? 'matches null / unset cells'
+                          : 'matches non-null / set cells'}
+                      </span>
+                    )}
 
-                  <button
-                    type="button"
-                    className={styles.removeRuleBtn}
-                    aria-label="Remove condition"
-                    onClick={() =>
-                      setDraftRules((prev) => prev.filter((r) => r.id !== rule.id))
-                    }
-                  >
-                    <Icon name="x" size={14} />
-                  </button>
-                </div>
-              );
-            })}
+                    <button
+                      type="button"
+                      className={styles.removeRuleBtn}
+                      aria-label="Remove condition"
+                      onClick={() =>
+                        setDraftRules((prev) => prev.filter((r) => r.id !== rule.id))
+                      }
+                    >
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <Reveal open={Boolean(filterError)} spaced="xs">
+              <p className={styles.errorText}>{filterError ?? lastFilterError}</p>
+            </Reveal>
           </div>
-
-          {filterError ? <p className={styles.errorText}>{filterError}</p> : null}
 
           <div className={styles.builderFooter}>
             <button
@@ -611,7 +628,7 @@ export function DataFilterBar({
             </div>
           </div>
         </div>
-      ) : null}
+      </Reveal>
     </div>
   );
 }

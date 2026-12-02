@@ -56,12 +56,13 @@
 
 .enumBadge {
   display: inline-block;
-  padding: 1px var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
   border-radius: var(--radius-sm);
   background: var(--bg-normal);
   border: 1px solid var(--border-default);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
   color: var(--fg-default);
   max-width: 100%;
   overflow: hidden;

@@ -16,8 +16,8 @@
 }
 
 .iconCircle {
-  width: 48px;
-  height: 48px;
+  width: var(--space-3xl);
+  height: var(--space-3xl);
   border-radius: var(--radius-full);
   display: grid;
   place-items: center;

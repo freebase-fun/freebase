@@ -58,12 +58,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--space-2xl);
+  height: var(--space-2xl);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--fg-muted);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .moreMenuBtn:hover {
@@ -148,7 +151,7 @@
   gap: var(--space-xs);
   background: transparent;
   border: none;
-  padding: 2px 0;
+  padding: var(--space-2xs) 0;
   cursor: pointer;
   text-align: left;
   color: var(--fg-default);
@@ -166,23 +169,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--transition-fast);
 }
 
 .colRoleBadge {
   flex-shrink: 0;
-  padding: 0 4px;
+  padding: 0 var(--space-xs);
   border-radius: var(--radius-sm);
   background: var(--bg-accent);
   color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
 }
 
 .colTypeTag {
   flex-shrink: 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   color: var(--fg-subdued);
 }
 
@@ -197,7 +201,7 @@
 .colMenuWrap {
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--transition-fast);
 }
 
 .th:hover .colMenuWrap,
@@ -210,10 +214,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: var(--space-xl);
+  height: var(--space-xl);
   border-radius: var(--radius-sm);
   color: var(--fg-muted);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .colMenuTrigger:hover {
@@ -227,6 +234,7 @@
 
 .tr {
   background: var(--bg-page);
+  transition: background var(--transition-fast);
 }
 
 .tr:hover {
@@ -235,13 +243,14 @@
 
 .trSelected {
   background: var(--bg-normal);
+  transition: background var(--transition-fast);
 }
 
 .checkboxTd {
   width: 40px;
   min-width: 40px;
   max-width: 40px;
-  padding: 6px var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border-subtle);
   border-right: 1px solid var(--border-subtle);
   text-align: center;
@@ -252,7 +261,7 @@
   width: 210px;
   min-width: 150px;
   max-width: 280px;
-  padding: 5px var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--border-subtle);
   border-right: 1px solid var(--border-subtle);
   vertical-align: middle;
@@ -263,7 +272,7 @@
 .td:focus,
 .td:focus-within,
 .td:has([aria-expanded='true']) {
-  box-shadow: inset 0 0 0 1.5px var(--interactive-border);
+  box-shadow: inset 0 0 0 var(--input-border-width) var(--interactive-border);
   background: var(--bg-highlight);
 }
 
@@ -285,7 +294,7 @@
   flex-shrink: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.1s ease;
+  transition: opacity var(--transition-fast);
 }
 
 .td:hover .cellMenuSlot,

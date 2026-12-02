@@ -54,6 +54,7 @@
 
 .noticeText {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
   color: var(--fg-default);
   margin: 0;
 }
@@ -260,7 +261,8 @@
 
 .emptyText {
   font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
+  line-height: var(--line-height-normal);
+  color: var(--fg-muted);
   margin: 0;
   padding: var(--space-sm);
   background: var(--bg-normal);
@@ -289,6 +291,7 @@
 
 .dangerDesc {
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
   color: var(--fg-default);
   margin: 0;
 }
@@ -301,6 +304,7 @@
 
 .dialogDesc {
   font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
   color: var(--fg-muted);
   margin: 0;
 }

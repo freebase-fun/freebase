@@ -125,7 +125,6 @@ export function SchemaPage({
       id: t.name,
       label: t.name,
       icon: <Icon name={t.isView ? 'eye' : t.isSystem ? 'shield' : 'table'} size={14} />,
-      badge: t.columns.length,
       active: t.name === selectedTableName,
       sortable: false,
       onClick: () => {
