@@ -667,14 +667,14 @@ function SchemaCanvasInner({
           >
             <span className={styles.btnInline}>
               <Icon name="link-2" size={13} />
-              <span>+ Link Tables</span>
+              <span>Link Tables</span>
             </span>
           </Button>
 
           <Button kind="primary" small onClick={onOpenCreateTableModal}>
             <span className={styles.btnInline}>
               <Icon name="plus" size={13} />
-              <span>+ New Table</span>
+              <span>New Table</span>
             </span>
           </Button>
         </div>
@@ -749,7 +749,7 @@ function SchemaCanvasInner({
                 <Button kind="primary" small onClick={onOpenCreateTableModal}>
                   <span className={styles.btnInline}>
                     <Icon name="plus" size={13} />
-                    <span>+ New Table</span>
+                    <span>New Table</span>
                   </span>
                 </Button>
               ) : null}

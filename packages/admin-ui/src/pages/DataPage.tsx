@@ -334,7 +334,7 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
       ) : (
         <ComingSoonWidget
           title="No Tables Yet"
-          description='Click "+ Create Table" in the sidebar to create your first Postgres table.'
+          description='Click "Create Table" in the sidebar to create your first Postgres table.'
           icon="table"
         />
       )}

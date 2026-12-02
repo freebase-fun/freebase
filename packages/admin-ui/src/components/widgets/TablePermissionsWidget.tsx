@@ -357,11 +357,17 @@ export function TablePermissionsWidget({
                   disabled={creatingPublic}
                   onClick={() => void handleQuickCreatePublic()}
                 >
-                  {creatingPublic ? 'Creating…' : '+ Create "public" role'}
+                  <span className={styles.dropdownRow}>
+                    <Icon name="plus" size={13} />
+                    <span>{creatingPublic ? 'Creating…' : 'Create "public" role'}</span>
+                  </span>
                 </Button>
               ) : null}
               <Button type="button" kind="primary" small onClick={onOpenCreateRole}>
-                + New Role
+                <span className={styles.dropdownRow}>
+                  <Icon name="plus" size={13} />
+                  <span>New Role</span>
+                </span>
               </Button>
             </div>
           </div>
@@ -687,12 +693,18 @@ export function TablePermissionsWidget({
               disabled={creatingPublic}
               onClick={() => void handleQuickCreatePublic()}
             >
-              {creatingPublic ? 'Creating…' : '+ Create "public"'}
+              <span className={styles.dropdownRow}>
+                <Icon name="plus" size={13} />
+                <span>{creatingPublic ? 'Creating…' : 'Create "public"'}</span>
+              </span>
             </Button>
           ) : null}
 
           <Button type="button" kind="primary" small onClick={onOpenCreateRole}>
-            + New Role
+            <span className={styles.dropdownRow}>
+              <Icon name="plus" size={13} />
+              <span>New Role</span>
+            </span>
           </Button>
 
           {!isVirtualAdmin && !isPublicRole && selectedRole ? (
@@ -829,34 +841,6 @@ export function TablePermissionsWidget({
             </div>
           ) : null}
         </div>
-      </div>
-
-      <div className={styles.legendBar}>
-        <div className={styles.legendItems}>
-          <span className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.statusAll}`}>
-              <Icon name="check" size={11} />
-            </span>
-            <span>All Access</span>
-          </span>
-          <span className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.statusCustom}`}>
-              <Icon name="sliders" size={11} />
-            </span>
-            <span>Custom Access</span>
-          </span>
-          <span className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.statusDenied}`}>
-              <Icon name="x" size={11} />
-            </span>
-            <span>No Access</span>
-          </span>
-        </div>
-        <span>
-          {isVirtualAdmin
-            ? 'Administrator permissions are locked — assign admin status per user in Users.'
-            : 'Click any cell to grant All Access, No Access, or Use Custom…'}
-        </span>
       </div>
 
       <ConfirmDialog

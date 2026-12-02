@@ -1114,7 +1114,7 @@ function FilterStepEditor({
                       onClick={() => handleAddCondition(true)}
                     >
                       <Icon name="user" size={12} />
-                      <span>+ $CURRENT_USER</span>
+                      <span>$CURRENT_USER</span>
                     </button>
                   ) : null}
                 </div>

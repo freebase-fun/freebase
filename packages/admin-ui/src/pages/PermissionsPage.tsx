@@ -173,8 +173,8 @@ export function PermissionsPage({
     ) {
       rows.push({
         id: '__quick_create_public__',
-        icon: <Icon name="globe" size={14} />,
-        label: creatingPublic ? 'Creating public…' : '+ Create "public" role',
+        icon: <Icon name="plus" size={14} />,
+        label: creatingPublic ? 'Creating public…' : 'Create "public" role',
         sortable: false,
         onClick: () => void handleQuickCreatePublic(),
       });

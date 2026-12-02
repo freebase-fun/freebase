@@ -620,7 +620,7 @@ export function DataExplorerWidget({
                         {filter
                           ? 'No rows matched the active filter criteria.'
                           : canCreateRow
-                            ? 'Click "+ Add Row" to insert the first record.'
+                            ? 'Click "Add Row" to insert the first record.'
                             : 'This table currently has zero rows.'}
                       </p>
                       {filter ? (
