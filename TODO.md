@@ -36,40 +36,22 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 
 --- ## Backlog ## ---
 
-### Email Advanced
+### Email Pro Integrations
 
-> goal: Decide what's worth building to turn basic email into a full email service.
-> Guiding principle: Don't reinvent SES, SendGrid, Postmark, Mailgun, etc. We should provide minimal services to have 1st class emailing.
+> goal: Plug into pro email services (Resend, Postmark, SendGrid, Mailgun, SES, or your own relay) in 2 minutes via `.env` — don't reinvent email.
 
-- [ ] Reusable templates
-  - [ ] fill-in-the-blank vs full logic, stored in Postgres
-  - [ ] let admins customize auth emails without breaking reset links
-- [ ] More providers & config
-  - [ ] SES, SendGrid, Postmark, Mailgun, etc.
-  - [ ] harden custom `webhook` forwarding
-  - [ ] code + `.env` vs `system_` table so admins can configure providers in the UI
-- [ ] Bounce & spam webhooks
-  - [ ] auto-block bad addresses
-  - [ ] decide if bounces should fire Triggers
-- [ ] Anti-spam & rate limits
-  - [ ] send caps and bot guardrails (approved templates, domains, or existing users only)
-  - [ ] plug into platform-wide rate limiting
-- [ ] Nice-to-haves
-  - [ ] custom `from`/`replyTo`, CC/BCC, `system_files` attachments, idempotency keys
-        Definition of Done: Clear call on what to build next and what to skip.
-
-### API & Naming Cleanup
-
-> goal: Clean up awkward names so the API reads like plain English and matches Postgres 1-to-1.
-
-- [ ] Rename "fields" to "columns" everywhere to match Postgres
-- [ ] Swap jargon (`filename_download` -> `original_filename`, etc.)
-- [ ] Pick one style for system routes (no more mixing `api-tokens` and `api_tokens`)
-- [ ] Simplify nested queries (swap `deep` + underscores for a clean `include` style)
-- [ ] Tidy up polymorphic selection and pagination flags (`count` / `cursor`)
-- [ ] Align filter placeholders and nested write verbs with our docs
-- [ ] Keep README and specs focused on our core strengths (AI + MCP, single-query engine, Postgres as source of truth)
-      Definition of Done: Names and query params feel clean and consistent across the API, MCP, OpenAPI, and tests.
+- [ ] Plug-and-play pro providers
+  - [ ] add Postmark, SendGrid, Mailgun, and AWS SES alongside Resend, SMTP, and webhook
+  - [ ] save the provider's message ID so you can look up delivery and bounces in their dashboard
+- [ ] Sign custom email webhooks
+  - [ ] add an optional secret so forwarding to your own relay or worker is safe in production
+- [ ] Standard pro email options
+  - [ ] reply-to, custom sender, CC/BCC, multiple recipients, and duplicate-send protection
+  - [ ] pass through your provider's hosted templates + variables (no built-in template engine)
+  - [ ] attach files straight from `system_files`
+- [ ] Branded auth emails
+  - [ ] point password reset and magic-link emails at your provider's template, or swap in custom text/HTML without breaking the link
+        Definition of Done: Plugging in any major email service takes a few env vars, supports hosted templates and standard email options, brands auth emails cleanly, and leaves bounces and template design to the email service.
 
 ### Post-V1 Roadmap
 

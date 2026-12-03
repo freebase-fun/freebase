@@ -1247,3 +1247,18 @@ describe('createMcpServer programmatic AI actor boundary', () => {
     });
   });
 });
+
+describe('loadServerConfig MAX_COLUMNS_PER_REQUEST', () => {
+  const baseEnv = { DATABASE_URL: 'postgres://localhost:5432/test' };
+
+  it('defaults maxColumnsPerRequest to 100 and parses MAX_COLUMNS_PER_REQUEST from env', () => {
+    const defaults = loadServerConfig(baseEnv);
+    expect(defaults.maxColumnsPerRequest).toBe(100);
+
+    const custom = loadServerConfig({
+      ...baseEnv,
+      MAX_COLUMNS_PER_REQUEST: '250',
+    });
+    expect(custom.maxColumnsPerRequest).toBe(250);
+  });
+});

@@ -433,7 +433,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         name: 'orders',
         primaryKey: 'bigint',
         timestamps: true,
-        fields: [
+        columns: [
           { name: 'title', type: 'text', nullable: false },
           { name: 'status', type: 'text', nullable: false, defaultValue: 'pending' },
           { name: 'notes', type: 'text', nullable: true },
@@ -449,7 +449,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         name: 'projects',
         primaryKey: 'bigint',
         timestamps: false,
-        fields: [
+        columns: [
           { name: 'name', type: 'text', nullable: false },
           { name: 'is_public', type: 'boolean', nullable: false, defaultValue: true },
         ],
@@ -463,7 +463,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         name: 'tasks',
         primaryKey: 'bigint',
         timestamps: false,
-        fields: [
+        columns: [
           {
             name: 'project_id',
             type: 'bigint',
@@ -515,7 +515,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
     aiBotUserId = readBody<ApiItemResponse<{ id: string }>>(aiUserRes).data.id;
 
     const aiMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiBotUserId,
@@ -538,7 +538,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
     adminAiUserId = readBody<ApiItemResponse<{ id: string }>>(adminAiRes).data.id;
 
     const adminAiMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: adminAiUserId,
@@ -584,6 +584,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
 
       const created = readBody<ApiItemResponse>(createRes).data;
       const triggerId = String(created.id);
+      expect(created.token_ttl_seconds).toBe(600);
       expect(created).not.toHaveProperty('signing_secret');
       expect(created).not.toHaveProperty('webhook_secret_hash');
       expect(created).not.toHaveProperty('webhook_secret');
@@ -884,6 +885,30 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             signing_secret: SIGNING_SECRET,
           },
         },
+        {
+          label: 'token_ttl_seconds below minimum (5)',
+          body: {
+            name: 'Too Short Token TTL',
+            kind: 'endpoint',
+            endpoint_auth: 'public',
+            run_as: 'none',
+            token_ttl_seconds: 5,
+            target_url: receiverUrl('/hooks/invalid'),
+            signing_secret: SIGNING_SECRET,
+          },
+        },
+        {
+          label: 'token_ttl_seconds above maximum (90000)',
+          body: {
+            name: 'Too Long Token TTL',
+            kind: 'endpoint',
+            endpoint_auth: 'public',
+            run_as: 'none',
+            token_ttl_seconds: 90000,
+            target_url: receiverUrl('/hooks/invalid'),
+            signing_secret: SIGNING_SECRET,
+          },
+        },
       ];
 
       for (const testCase of invalidCreatePayloads) {
@@ -916,6 +941,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         { last_scheduled_at: '2026-12-01T03:00:00.000Z' },
         { created_at: '2025-01-01T00:00:00.000Z' },
         { webhook_secret_hash: 'deadbeef' },
+        { token_ttl_seconds: 5 },
+        { token_ttl_seconds: 90000 },
       ]) {
         const mutRes = await request(server.app)
           .patch(`/system/triggers/${validId}`)
@@ -1175,13 +1202,13 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'orders',
               action: 'create',
-              fields: ['title', 'status', 'amount'],
+              columns: ['title', 'status', 'amount'],
               checkFilter: { amount: { _lessThanOrEquals: 1000 } },
             },
             {
               table: 'orders',
               action: 'read',
-              fields: '*',
+              columns: '*',
             },
           ],
         })
@@ -1366,18 +1393,18 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'name', 'is_public'],
+              columns: ['id', 'name', 'is_public'],
             },
             {
               table: 'tasks',
               action: 'read',
-              fields: ['id', 'project_id', 'title', 'status', 'notes'],
+              columns: ['id', 'project_id', 'title', 'status', 'notes'],
               rowFilter: { project: { is_public: { _equals: true } } },
             },
             {
               table: 'tasks',
               action: 'read',
-              fields: ['internal_estimate'],
+              columns: ['internal_estimate'],
               rowFilter: {
                 _and: [
                   { project: { is_public: { _equals: true } } },
@@ -1388,7 +1415,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'tasks',
               action: 'update',
-              fields: ['notes', 'status'],
+              columns: ['notes', 'status'],
               rowFilter: { project: { is_public: { _equals: true } } },
               checkFilter: { status: { _in: ['open', 'triaged', 'approved'] } },
             },
@@ -1404,7 +1431,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .expect(201);
 
       // Configure human user policy for run_as: 'actor' test:
-      // - Can create/read/update own tasks (owner_id == $CURRENT_USER), concealing secret_audit_code
+      // - Can create/read/update own tasks (owner_id == $USER_ID), concealing secret_audit_code
       const humanPolRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1414,20 +1441,20 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'tasks',
               action: 'create',
-              fields: ['project_id', 'title', 'status', 'notes', 'owner_id'],
-              checkFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+              columns: ['project_id', 'title', 'status', 'notes', 'owner_id'],
+              checkFilter: { owner_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'tasks',
               action: 'read',
-              fields: ['id', 'project_id', 'title', 'status', 'notes', 'owner_id'],
-              rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'project_id', 'title', 'status', 'notes', 'owner_id'],
+              rowFilter: { owner_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'tasks',
               action: 'update',
-              fields: ['notes'],
-              rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+              columns: ['notes'],
+              rowFilter: { owner_id: { _equals: '$USER_ID' } },
             },
           ],
         })
@@ -1441,7 +1468,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .send({ user_id: humanUserId, policy_id: humanPolicyId })
         .expect(201);
 
-      // Create AI bot trigger (run_as: 'user' -> aiBotUserId)
+      // Create AI bot trigger (run_as: 'user' -> aiBotUserId); verify default token_ttl_seconds=600 then patch to 120
       const aiTrigRes = await request(server.app)
         .post('/system/triggers')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1456,9 +1483,24 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           signing_secret: SIGNING_SECRET,
         })
         .expect(201);
-      const aiTriggerId = readBody<ApiItemResponse<{ id: string }>>(aiTrigRes).data.id;
+      const aiTrigCreated =
+        readBody<ApiItemResponse<{ id: string; token_ttl_seconds: number }>>(
+          aiTrigRes,
+        ).data;
+      expect(aiTrigCreated.token_ttl_seconds).toBe(600);
+      const aiTriggerId = aiTrigCreated.id;
 
-      // Create Actor trigger (run_as: 'actor')
+      const patchAiTrigRes = await request(server.app)
+        .patch(`/system/triggers/${aiTriggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ token_ttl_seconds: 120 })
+        .expect(200);
+      expect(
+        readBody<ApiItemResponse<{ token_ttl_seconds: number }>>(patchAiTrigRes).data
+          .token_ttl_seconds,
+      ).toBe(120);
+
+      // Create Actor trigger (run_as: 'actor') with custom token_ttl_seconds=120 on create
       const actorTrigRes = await request(server.app)
         .post('/system/triggers')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1468,12 +1510,17 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           table_name: 'tasks',
           actions: ['create'],
           run_as: 'actor',
+          token_ttl_seconds: 120,
           target_url: receiverUrl('/hooks/actor-tasks'),
           signing_secret: SIGNING_SECRET,
         })
         .expect(201);
-      const actorTriggerId =
-        readBody<ApiItemResponse<{ id: string }>>(actorTrigRes).data.id;
+      const actorTrigCreated =
+        readBody<ApiItemResponse<{ id: string; token_ttl_seconds: number }>>(
+          actorTrigRes,
+        ).data;
+      expect(actorTrigCreated.token_ttl_seconds).toBe(120);
+      const actorTriggerId = actorTrigCreated.id;
 
       // Receiver callback for AI Bot: uses envelope.auth.token over POST /system/mcp (tools/call update_record)
       const mcpCallbackResults: Array<{
@@ -1635,6 +1682,13 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(aiCreateRecord.internal_estimate).toBeNull();
       expect(aiCreateRecord.title).toBe('Ship Triggers');
       expect(aiCreateDelivery.envelope.auth?.user_id).toBe(aiBotUserId);
+      const aiCallbackJwtPayload = JSON.parse(
+        Buffer.from(
+          (aiCreateDelivery.envelope.auth?.token ?? '').split('.')[1] ?? '',
+          'base64url',
+        ).toString('utf8'),
+      ) as { iat?: number; exp?: number };
+      expect((aiCallbackJwtPayload.exp ?? 0) - (aiCallbackJwtPayload.iat ?? 0)).toBe(120);
 
       expect(mcpCallbackResults).toEqual([
         { allowedCallError: false, deniedFieldCallError: true },
@@ -1726,6 +1780,15 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         kind: 'human',
       });
       expect(actorDelivery.envelope.auth?.user_id).toBe(humanUserId);
+      const actorCallbackJwtPayload = JSON.parse(
+        Buffer.from(
+          (actorDelivery.envelope.auth?.token ?? '').split('.')[1] ?? '',
+          'base64url',
+        ).toString('utf8'),
+      ) as { iat?: number; exp?: number };
+      expect(
+        (actorCallbackJwtPayload.exp ?? 0) - (actorCallbackJwtPayload.iat ?? 0),
+      ).toBe(120);
       expect(restCallbackStatuses).toEqual([{ allowedStatus: 200, deniedStatus: 422 }]);
 
       const verifyHumanTask = await request(server.app)
@@ -1874,7 +1937,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
               name: tbl,
               primaryKey: 'bigint',
               timestamps: false,
-              fields: [{ name: 'label', type: 'text', nullable: false }],
+              columns: [{ name: 'label', type: 'text', nullable: false }],
             })
             .expect(201);
         }
@@ -2082,7 +2145,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       // 3. Password reset request + confirm -> fires auth.password_reset
       sentEmails.length = 0;
       await request(server.app)
-        .post('/system/password-reset/request')
+        .post('/system/password_reset/request')
         .send({ email: authUserEmail })
         .expect(200);
       expect(sentEmails).toHaveLength(1);
@@ -2091,7 +2154,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(rawResetToken.length).toBeGreaterThan(10);
 
       await request(server.app)
-        .post('/system/password-reset/confirm')
+        .post('/system/password_reset/confirm')
         .send({ token: rawResetToken, new_password: updatedPassword })
         .expect(200);
 
@@ -2408,7 +2471,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'system_automations',
               action: 'create',
-              fields: '*',
+              columns: '*',
               rowFilter: { slug: { _equals: 'refund-order' } },
             },
           ],
@@ -2642,7 +2705,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           .set('Authorization', `Bearer ${adminAccessToken}`)
           .expect(200);
         const job = readBody<ApiItemResponse<SystemJobRow>>(check).data;
-        if (job.status === 'pending' && job.attempt === 1) {
+        if (job.status === 'pending' && job.attempts === 1) {
           break;
         }
         await waitMs(20);
@@ -2658,7 +2721,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       await runServerTickNow();
 
       const completedJob = await waitForJobStatus(jobId, 'completed');
-      expect(completedJob.attempt).toBe(2);
+      expect(completedJob.attempts).toBe(2);
       expect(completedJob.last_status_code).toBe(200);
       expect(completedJob.last_error).toBeNull();
       expect(completedJob.response_body).toEqual({ recovered: true });
@@ -2719,7 +2782,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             .set('Authorization', `Bearer ${adminAccessToken}`)
             .expect(200);
           const j = readBody<ApiItemResponse<SystemJobRow>>(check).data;
-          if (j.attempt >= 1 && j.status === 'pending') {
+          if (j.attempts >= 1 && j.status === 'pending') {
             return;
           }
           await waitMs(20);
@@ -2735,7 +2798,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       await runServerTickNow();
 
       const failedJob1 = await waitForJobStatus(job1Id, 'failed');
-      expect(failedJob1.attempt).toBe(2);
+      expect(failedJob1.attempts).toBe(2);
       expect(failedJob1.last_status_code).toBe(500);
 
       // Enqueue Job 2 (for MCP retry_job) while receiver still returns 500
@@ -2761,10 +2824,10 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .post(`/system/jobs/${job1Id}/retry`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(200);
-      expect(readBody<ApiItemResponse<SystemJobRow>>(retry1Res).data.attempt).toBe(0);
+      expect(readBody<ApiItemResponse<SystemJobRow>>(retry1Res).data.attempts).toBe(0);
 
       const replayedJob1 = await waitForJobStatus(job1Id, 'completed');
-      expect(replayedJob1.attempt).toBe(1);
+      expect(replayedJob1.attempts).toBe(1);
       expect(replayedJob1.response_body).toEqual({ replayed: true });
 
       // Calling /retry on a 'completed' job returns 409 CONFLICT
@@ -2781,8 +2844,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .send({
           name: 'ai-bot-jobs-retry-policy',
           rules: [
-            { table: 'system_jobs', action: 'read', fields: '*' },
-            { table: 'system_jobs', action: 'update', fields: '*' },
+            { table: 'system_jobs', action: 'read', columns: '*' },
+            { table: 'system_jobs', action: 'update', columns: '*' },
           ],
         })
         .expect(201);
@@ -2868,7 +2931,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           trigger_depth,
           trigger_chain,
           payload,
-          attempt,
+          attempts,
           max_attempts,
           next_run_at,
           locked_at
@@ -2899,7 +2962,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         query: {},
       });
       const recoveredJob = await waitForJobStatus(staleJobId, 'completed');
-      expect(recoveredJob.attempt).toBe(2);
+      expect(recoveredJob.attempts).toBe(2);
 
       // 2. Suspending run_as_user_id before delivery marks job 'failed' without calling target_url
       const tempUserRes = await request(server.app)
@@ -3208,7 +3271,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'system_automations',
               action: 'create',
-              fields: '*',
+              columns: '*',
               rowFilter: { slug: { _equals: 'privacy-policy-ep' } },
             },
           ],
@@ -3293,7 +3356,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       // 2) allowedCheckFailJob (max_attempts = 10 -> fails checkFilter <= 5!)
       // 3) otherFailedJob & otherCompletedJob (belong to otherTrigId -> outside rowFilter -> MUST return 404, never 409!)
       const seeded = await sql<{ id: string; label: string }>`
-        INSERT INTO system_jobs (trigger_id, status, event_type, payload, response_body, max_attempts, attempt, completed_at)
+        INSERT INTO system_jobs (trigger_id, status, event_type, payload, response_body, max_attempts, attempts, completed_at)
         VALUES
           (${allowedTrigId}::uuid, 'failed', 'endpoint.invoke', '{"secretCustomerPii":"ssn-123"}'::jsonb, '{"err":"fail"}'::jsonb, 3, 3, now()),
           (${allowedTrigId}::uuid, 'failed', 'endpoint.invoke', '{"secretCustomerPii":"ssn-456"}'::jsonb, NULL, 10, 10, now()),
@@ -3309,7 +3372,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
 
       // Grant humanUserId:
       // - update on system_jobs ONLY when trigger_id == allowedTrigId AND checkFilter max_attempts <= 5
-      // - read on system_jobs ONLY for ['id', 'trigger_id', 'status', 'attempt'] (concealing payload & response_body!)
+      // - read on system_jobs ONLY for ['id', 'trigger_id', 'status', 'attempts'] (concealing payload & response_body!)
       const scopedJobsPolRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -3319,14 +3382,14 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             {
               table: 'system_jobs',
               action: 'update',
-              fields: '*',
+              columns: '*',
               rowFilter: { trigger_id: { _equals: allowedTrigId } },
               checkFilter: { max_attempts: { _lessThanOrEquals: 5 } },
             },
             {
               table: 'system_jobs',
               action: 'read',
-              fields: ['id', 'trigger_id', 'status', 'attempt'],
+              columns: ['id', 'trigger_id', 'status', 'attempts'],
               rowFilter: { trigger_id: { _equals: allowedTrigId } },
             },
           ],
@@ -3368,7 +3431,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         id: allowedOkJobId,
         trigger_id: allowedTrigId,
         status: 'pending',
-        attempt: 0,
+        attempts: 0,
       });
       expect(retryData).not.toHaveProperty('payload');
       expect(retryData).not.toHaveProperty('response_body');
@@ -3396,7 +3459,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           name: 'temp_events',
           primaryKey: 'bigint',
           timestamps: false,
-          fields: [{ name: 'stage', type: 'text', nullable: false }],
+          columns: [{ name: 'stage', type: 'text', nullable: false }],
         })
         .expect(201);
 
@@ -3416,9 +3479,9 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .expect(201);
       const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
 
-      // 1. Rename field 'stage' -> 'lifecycle_stage' AND rename table 'temp_events' -> 'lifecycle_events'
+      // 1. Rename column 'stage' -> 'lifecycle_stage' AND rename table 'temp_events' -> 'lifecycle_events'
       await request(server.app)
-        .patch('/system/schema/tables/temp_events/fields/stage')
+        .patch('/system/schema/tables/temp_events/columns/stage')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({ newName: 'lifecycle_stage' })
         .expect(200);
@@ -3483,7 +3546,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           name: 'raw_dropped_items',
           primaryKey: 'bigint',
           timestamps: false,
-          fields: [{ name: 'label', type: 'text', nullable: false }],
+          columns: [{ name: 'label', type: 'text', nullable: false }],
         })
         .expect(201);
 

@@ -1246,7 +1246,7 @@ describe('createEmailService unit behavior', () => {
       return { rows: [] };
     });
 
-    // 1. Policy with fields: ['to_address'] rejects missing 'subject' writability
+    // 1. Policy with columns: ['to_address'] rejects missing 'subject' writability
     const partialFieldGate: AccessGate = {
       authorizeTableAction: () =>
         Promise.resolve({
@@ -1255,7 +1255,7 @@ describe('createEmailService unit behavior', () => {
           rowFilter: null,
           checkFilter: null,
           rules: [
-            { fields: new Set(['to_address']), rowFilter: null, checkFilter: null },
+            { columns: new Set(['to_address']), rowFilter: null, checkFilter: null },
           ],
         }),
       authorizeSystemAction: () => Promise.resolve(false),
@@ -1296,7 +1296,7 @@ describe('createEmailService unit behavior', () => {
           checkFilter: null,
           rules: [
             {
-              fields: new Set(['to_address', 'subject', 'text_body']),
+              columns: new Set(['to_address', 'subject', 'text_body']),
               rowFilter: null,
               checkFilter: {
                 kind: 'comparison',
@@ -1306,7 +1306,7 @@ describe('createEmailService unit behavior', () => {
               },
             },
             {
-              fields: '*',
+              columns: '*',
               rowFilter: null,
               checkFilter: {
                 kind: 'comparison',

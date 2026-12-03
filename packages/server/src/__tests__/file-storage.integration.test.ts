@@ -528,7 +528,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'create',
-              fields: ['title', 'metadata'],
+              columns: ['title', 'metadata'],
               checkFilter: {
                 _and: [
                   { size_bytes: { _lessThanOrEquals: 2048 } },
@@ -546,20 +546,20 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'read',
-              fields: '*',
-              rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+              columns: '*',
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
             {
               table: 'system_files',
               action: 'update',
-              fields: ['title', 'filename_download', 'metadata'],
-              rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+              columns: ['title', 'original_filename', 'metadata'],
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
             {
               table: 'system_files',
               action: 'delete',
-              fields: '*',
-              rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+              columns: '*',
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -594,7 +594,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(multipartRes.status).toBe(201);
       const uploadedPng = readBody<ApiItemResponse<SystemFileRow>>(multipartRes).data;
       expect(uploadedPng.storage).toBe('local');
-      expect(uploadedPng.filename_download).toBe('My Avatar (2026).png');
+      expect(uploadedPng.original_filename).toBe('My Avatar (2026).png');
       expect(uploadedPng.storage_key).toBe(`${uploadedPng.id}/My_Avatar_2026_.png`);
       expect(uploadedPng.title).toBe('Alice Profile Avatar');
       expect(uploadedPng.mime_type).toBe('image/png');
@@ -629,7 +629,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
       expect(binaryRes.status).toBe(201);
       const uploadedPdf = readBody<ApiItemResponse<SystemFileRow>>(binaryRes).data;
-      expect(uploadedPdf.filename_download).toBe('invoice-2026.pdf');
+      expect(uploadedPdf.original_filename).toBe('invoice-2026.pdf');
       expect(uploadedPdf.title).toBe('Invoice 2026');
       expect(uploadedPdf.mime_type).toBe('application/pdf');
       expect(uploadedPdf.size_bytes).toBe(String(pdfBytes.length));
@@ -665,7 +665,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .set('Authorization', `Bearer ${aliceToken}`);
       expect(badUuidRes.status).toBe(404);
 
-      // Attach a public read policy (deliberately omitting storage_key from fields!) to "public" role
+      // Attach a public read policy (deliberately omitting storage_key from columns!) to "public" role
       const pubPolicyRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -675,7 +675,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'read',
-              fields: ['id', 'filename_download', 'mime_type', 'size_bytes'],
+              columns: ['id', 'original_filename', 'mime_type', 'size_bytes'],
               rowFilter: { title: { _equals: 'Alice Profile Avatar' } },
             },
           ],
@@ -852,7 +852,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send(Buffer.from('<script>alert(1)</script>'));
       expect(htmlUpload.status).toBe(201);
       const htmlFile = readBody<ApiItemResponse<SystemFileRow>>(htmlUpload).data;
-      expect(htmlFile.filename_download).toBe('evil"quote.html');
+      expect(htmlFile.original_filename).toBe('evil"quote.html');
 
       const htmlGet = await request(server.app)
         .get(`/system/files/${htmlFile.id}/content`)
@@ -896,7 +896,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           storage: 'local',
           storage_key: 'fake/passwd',
-          filename_download: 'passwd',
+          original_filename: 'passwd',
           mime_type: 'text/plain',
           size_bytes: 10,
           checksum_sha256: 'deadbeef',
@@ -916,7 +916,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               action: 'create',
               table: 'system_files',
-              data: { filename_download: 'fake.txt' },
+              data: { original_filename: 'fake.txt' },
             },
           ],
         });
@@ -933,19 +933,19 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(upRes.status).toBe(201);
       const file = readBody<ApiItemResponse<SystemFileRow>>(upRes).data;
 
-      // PATCH title, filename_download, and metadata succeeds and bumps updated_at
+      // PATCH title, original_filename, and metadata succeeds and bumps updated_at
       const patchOkRes = await request(server.app)
         .patch(`/system/files/${file.id}`)
         .set('Authorization', `Bearer ${aliceToken}`)
         .send({
           title: 'Final Notes',
-          filename_download: 'final-notes.txt',
+          original_filename: 'final-notes.txt',
           metadata: { reviewed: true },
         });
       expect(patchOkRes.status).toBe(200);
       const patched = readBody<ApiItemResponse<SystemFileRow>>(patchOkRes).data;
       expect(patched.title).toBe('Final Notes');
-      expect(patched.filename_download).toBe('final-notes.txt');
+      expect(patched.original_filename).toBe('final-notes.txt');
       expect(patched.metadata).toEqual({ reviewed: true });
       expect(new Date(patched.updated_at).getTime()).toBeGreaterThanOrEqual(
         new Date(file.updated_at).getTime(),
@@ -961,7 +961,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         { uploaded_by: null },
         { created_at: '2020-01-01T00:00:00.000Z' },
         { updated_at: '2020-01-01T00:00:00.000Z' },
-        { filename_download: '../../evil.txt' },
+        { original_filename: '../../evil.txt' },
       ]) {
         const badPatch = await request(server.app)
           .patch(`/system/files/${file.id}`)
@@ -979,7 +979,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'profiles',
           primaryKey: 'uuid',
-          fields: [{ name: 'name', type: 'text', nullable: false }],
+          columns: [{ name: 'name', type: 'text', nullable: false }],
         });
       expect(createProfilesRes.status).toBe(201);
 
@@ -1035,7 +1035,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
       const joinedRes = await request(server.app)
         .get(
-          '/profiles?fields=id,name,avatar.id,avatar.filename_download,avatar.mime_type',
+          '/profiles?select=id,name,avatar.id,avatar.original_filename,avatar.mime_type',
         )
         .set('Authorization', `Bearer ${adminToken}`);
       expect(joinedRes.status).toBe(200);
@@ -1043,14 +1043,14 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         ApiListResponse<{
           id: string;
           name: string;
-          avatar: { id: string; filename_download: string; mime_type: string } | null;
+          avatar: { id: string; original_filename: string; mime_type: string } | null;
         }>
       >(joinedRes).data;
       expect(profiles).toHaveLength(1);
       expect(profiles[0]?.name).toBe('Ada Lovelace');
       expect(profiles[0]?.avatar).toEqual({
         id: avatarFile.id,
-        filename_download: 'ada-avatar.png',
+        original_filename: 'ada-avatar.png',
         mime_type: 'image/png',
       });
 
@@ -1079,7 +1079,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       await expect(stat(avatarDiskPath)).rejects.toThrow();
 
       const profileAfterDel = await request(server.app)
-        .get('/profiles?fields=id,name,avatar_id')
+        .get('/profiles?select=id,name,avatar_id')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(
         readBody<ApiListResponse<{ avatar_id: string | null }>>(profileAfterDel).data[0]
@@ -1128,7 +1128,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'delete',
-              fields: ['id'],
+              columns: ['id'],
               rowFilter: { title: { _equals: 'blind-delete' } },
             },
           ],
@@ -1176,7 +1176,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       await expect(stat(f2Path)).rejects.toThrow();
     });
 
-    it('enforces multi-rule create checkFilters, blocks nested creates while allowing nested connect/update/delete, and preserves files on batch rollback', async () => {
+    it('enforces multi-rule create checkFilters, blocks nested creates while allowing nested link/update/delete, and preserves files on batch rollback', async () => {
       // 1. Multi-rule create policy: Rule 1 allows ['title'] for image/*; Rule 2 allows ['metadata'] for size_bytes <= 64
       const carolRes = await request(server.app)
         .post('/system/users')
@@ -1194,20 +1194,20 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'create',
-              fields: ['title'],
+              columns: ['title'],
               checkFilter: { mime_type: { _startsWith: 'image/' } },
             },
             {
               table: 'system_files',
               action: 'create',
-              fields: ['metadata'],
+              columns: ['metadata'],
               checkFilter: { size_bytes: { _lessThanOrEquals: 64 } },
             },
             {
               table: 'system_files',
               action: 'read',
-              fields: '*',
-              rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+              columns: '*',
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1286,7 +1286,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .field('metadata', JSON.stringify({ tag: 'small' }));
       expect(bothOk.status).toBe(201);
 
-      // 2. Nested M2O writes on `profiles.avatar`: nested create blocked (400), nested connect & update allowed!
+      // 2. Nested M2O writes on `profiles.avatar`: nested create blocked (400), nested link & update allowed!
       const nestedFakeCreate = await request(server.app)
         .post('/profiles')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -1295,7 +1295,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
           avatar: {
             storage: 'local',
             storage_key: '../../etc/passwd',
-            filename_download: 'passwd',
+            original_filename: 'passwd',
             mime_type: 'text/plain',
             size_bytes: 12,
             checksum_sha256: 'aa'.repeat(32),
@@ -1313,7 +1313,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         });
       const realAvatar = readBody<ApiItemResponse<SystemFileRow>>(realAvatarRes).data;
 
-      // Nested connect (`avatar: { id }`)
+      // Nested link (`avatar: { id }`)
       const graceProfileRes = await request(server.app)
         .post('/profiles')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -1375,7 +1375,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'projects',
           primaryKey: 'uuid',
-          fields: [{ name: 'title', type: 'text', nullable: false }],
+          columns: [{ name: 'title', type: 'text', nullable: false }],
         });
       const m2mRelRes = await request(server.app)
         .post('/system/schema/relationships')
@@ -1392,7 +1392,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           title: 'Apollo',
-          system_files: { connect: [batchFile.id] },
+          system_files: { link: [batchFile.id] },
         });
       expect(projCreate.status).toBe(201);
       const projId = readBody<ApiItemResponse<{ id: string }>>(projCreate).data.id;
@@ -1416,7 +1416,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'posts',
           primaryKey: 'bigint',
-          fields: [{ name: 'headline', type: 'text', nullable: false }],
+          columns: [{ name: 'headline', type: 'text', nullable: false }],
         });
       expect(postsTblRes.status).toBe(201);
 
@@ -1426,11 +1426,11 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'messages',
           primaryKey: 'bigint',
-          fields: [{ name: 'body', type: 'text', nullable: false }],
+          columns: [{ name: 'body', type: 'text', nullable: false }],
         });
       expect(messagesTblRes.status).toBe(201);
 
-      const m2aRes = await request(server.app)
+      const polyRes = await request(server.app)
         .post('/system/schema/relationships')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
@@ -1440,7 +1440,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
           allowedTables: ['posts', 'system_files'],
           nullable: true,
         });
-      expect(m2aRes.status).toBe(201);
+      expect(polyRes.status).toBe(201);
 
       // Grant Bob read access to `posts` and `messages`, while Bob only sees public `system_files`
       const bobMsgPolRes = await request(server.app)
@@ -1449,8 +1449,8 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'bob-read-posts-messages',
           rules: [
-            { table: 'posts', action: 'read', fields: '*' },
-            { table: 'messages', action: 'read', fields: '*' },
+            { table: 'posts', action: 'read', columns: '*' },
+            { table: 'messages', action: 'read', columns: '*' },
           ],
         });
       expect(bobMsgPolRes.status).toBe(201);
@@ -1507,7 +1507,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       // Admin resolves both the uuid system_files row and bigint posts row in one SQL query
       const adminMsgsRes = await request(server.app)
         .get(
-          '/messages?sort=id&fields=id,body,attachment:posts.id,attachment:posts.headline,attachment:system_files.id,attachment:system_files.filename_download,attachment:system_files.mime_type',
+          '/messages?sort=id&select=id,body,attachment:posts.id,attachment:posts.headline,attachment:system_files.id,attachment:system_files.original_filename,attachment:system_files.mime_type',
         )
         .set('Authorization', `Bearer ${adminToken}`);
       expect(adminMsgsRes.status).toBe(200);
@@ -1521,7 +1521,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(adminMsgs[0]?.attachment).toEqual({
         _table: 'system_files',
         id: privFile.id,
-        filename_download: 'arch-diagram.png',
+        original_filename: 'arch-diagram.png',
         mime_type: 'image/png',
       });
       expect(adminMsgs[1]?.attachment).toEqual({
@@ -1548,7 +1548,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
       // Bob sees the post attachment, while the private system_files attachment resolves to null!
       const bobMsgsRes = await request(server.app)
-        .get('/messages?sort=id&fields=id,body,attachment')
+        .get('/messages?sort=id&select=id,body,attachment')
         .set('Authorization', `Bearer ${bobToken}`);
       expect(bobMsgsRes.status).toBe(200);
       const bobMsgs =
@@ -1576,12 +1576,12 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         .send({
           name: 'dan-upload',
           rules: [
-            { table: 'system_files', action: 'create', fields: '*' },
+            { table: 'system_files', action: 'create', columns: '*' },
             {
               table: 'system_files',
               action: 'read',
-              fields: '*',
-              rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+              columns: '*',
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1951,7 +1951,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
             {
               table: 'system_files',
               action: 'create',
-              fields: '*',
+              columns: '*',
               checkFilter: { size_bytes: { _lessThanOrEquals: 512 } },
             },
           ],

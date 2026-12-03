@@ -2,6 +2,38 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### API & Naming Cleanup (Completed 2026-12-02)
+
+> goal: Clean up awkward names so the API reads like plain English and matches Postgres 1-to-1.
+
+- [x] Rename "fields" -> `columns` (nouns) and `select` (reads)
+  - [x] `?fields=...` -> `?select=...` (REST `GET` & MCP `query_records` / `get_record`)
+  - [x] policy rule `fields` -> `columns`
+  - [x] `POST /system/schema/tables` body `fields` -> `columns`
+  - [x] `/system/schema/tables/:table/fields[/:field]` -> `/system/schema/tables/:table/columns[/:column]`
+  - [x] MCP `add_field` / `update_field` / `delete_field` (`field`) -> `add_column` / `update_column` / `delete_column` (`column`)
+  - [x] WebSocket `subscribe.fields` -> `subscribe.columns`
+  - [x] `UNKNOWN_FIELD` -> `UNKNOWN_COLUMN`; `MAX_FIELDS_PER_REQUEST` -> `MAX_COLUMNS_PER_REQUEST`
+- [x] Swap jargon for plain English
+  - [x] `system_files.filename_download` -> `original_filename`
+  - [x] `system_jobs.attempt` -> `attempts` (match `system_emails.attempts`)
+  - [x] `system_triggers.token_ttl_sec` -> `token_ttl_seconds` (match `expires_in_seconds` & `*_TTL_SECONDS`)
+  - [x] leftover `m2a` internal/test names -> `polymorphic`
+- [x] Unify system routes to `snake_case` + plural resource slugs
+  - [x] `POST /system/api-tokens` -> `POST /system/api_tokens`
+  - [x] `POST /system/email/send` -> `POST /system/emails/send`
+  - [x] `POST /system/password-reset/request|confirm` -> `POST /system/password_reset/request|confirm`
+  - [x] `POST /system/magic-link/request` -> `POST /system/magic_link/request`
+- [x] Simplify nested queries (`deep` -> `include`)
+  - [x] `?deep={"comments":{"_sort":"...","_limit":3,"_filter":{...}}}` -> `?include={"comments":{"sort":"...","limit":3,"filter":{...}}}` (REST & MCP; keep dot-paths and `subject:posts.title` inside `select`)
+- [x] Simplify pagination flags
+  - [x] `?meta=total_count,cursor` -> always return `meta.next_cursor` on list queries; opt in to `?count=true` only
+- [x] Align filter placeholders and nested write verbs with our docs
+  - [x] `$CURRENT_USER` -> `$USER_ID` (covers both `human` and `ai` `system_users`; keep `$NOW` and camelCase `_equals` operators)
+  - [x] nested write `connect` / `disconnect` -> `link` / `unlink` (and shorthand `_disconnect` -> `_unlink`)
+- [x] Update `README.md` and `docs/` to match the renamed routes, columns, and params (no copy rewrites)
+      Definition of Done: Names and query params feel clean and consistent across the API, MCP, OpenAPI, docs, and tests.
+
 ### Full Schema Management API (Completed 2026-12-01)
 
 > goal: Manage 100% of the schema over HTTP & MCP (ready for the ERD GUI) — full CRUD on user tables, custom columns on core `system_*` tables with built-in columns locked, and clean naming.

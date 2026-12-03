@@ -179,7 +179,7 @@ export function evaluateRowForSubscriptionInMemory(
       if (
         rule &&
         ruleMatches[i] === true &&
-        (rule.fields === '*' || rule.fields.has(colName))
+        (rule.columns === '*' || rule.columns.has(colName))
       ) {
         return true;
       }
@@ -193,7 +193,7 @@ export function evaluateRowForSubscriptionInMemory(
     }
     let grantingCount = 0;
     for (const rule of rules) {
-      if (rule.fields === '*' || rule.fields.has(colName)) {
+      if (rule.columns === '*' || rule.columns.has(colName)) {
         if (rule.rowFilter === null) {
           return false;
         }
@@ -303,7 +303,7 @@ function evaluateComparisonNode(
 
   let rawOperand = node.value;
   if (actor.userId === null) {
-    if (rawOperand === '$CURRENT_USER') {
+    if (rawOperand === '$USER_ID') {
       if (
         node.operator !== '_in' &&
         node.operator !== '_notIn' &&
@@ -313,7 +313,7 @@ function evaluateComparisonNode(
         return false;
       }
     } else if (Array.isArray(rawOperand)) {
-      rawOperand = rawOperand.filter((item) => item !== '$CURRENT_USER');
+      rawOperand = rawOperand.filter((item) => item !== '$USER_ID');
     }
   }
 

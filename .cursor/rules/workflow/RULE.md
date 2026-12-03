@@ -48,9 +48,11 @@ alwaysApply: true
 **4. Implement:**
 - Follow TodoWrite checkpoints
 - Mark in_progress → completed as you go
+- **Delegate bulk edits, multi-file refactors, and test/doc sweeps to subagents** (`Task` tool) — oversee, verify, and keep the main context window clean
 - PAUSE after each increment for user testing
 
 **5. Document & Commit:**
+- **Never commit or push directly to `main`** — we have collaborators now. Always create a feature branch (e.g. `git checkout -b <branch>`) and open a PR.
 - Update `TODO.md` (mark completed, add new tasks)
 - Add notable user-facing changes to `CHANGELOG.md` under `## [Unreleased]`
 - Update docs, remove cruft

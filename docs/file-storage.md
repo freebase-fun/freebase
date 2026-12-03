@@ -2,7 +2,7 @@
 
 Upload images, PDFs, audio, video, and binary files to local disk (default in dev) or any S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Tigris, Supabase Storage) with no extra SDKs to install.
 
-Every uploaded file is tracked as a normal row in `system_files` (`/system/files`), using the **exact same** roles, row filters, field masking, and after-save `checkFilter` rollbacks as the rest of your database.
+Every uploaded file is tracked as a normal row in `system_files` (`/system/files`), using the **exact same** roles, row filters, column masking, and after-save `checkFilter` rollbacks as the rest of your database.
 
 ---
 
@@ -24,7 +24,7 @@ POST /system/files/upload → Access Check → Bounded Stream to Disk/S3 → Ins
 | `id`                | `uuid`        | No                   | Primary key (`gen_random_uuid()`)                         |
 | `storage`           | `text`        | No                   | Storage driver (`"local"` or `"s3"`)                      |
 | `storage_key`       | `text`        | No                   | Internal key (`<id>/<sanitized_filename>`, unique)        |
-| `filename_download` | `text`        | Yes                  | Safe display/download filename                            |
+| `original_filename` | `text`        | Yes                  | Safe display/download filename                            |
 | `title`             | `text` (null) | Yes                  | Optional human-friendly label                             |
 | `mime_type`         | `text`        | No                   | Normalized MIME type (e.g. `"image/png"`)                 |
 | `size_bytes`        | `bigint`      | No                   | Exact byte count serialized as a string (e.g. `"184320"`) |
@@ -34,7 +34,7 @@ POST /system/files/upload → Access Check → Bounded Stream to Disk/S3 → Ins
 | `created_at`        | `timestamptz` | No                   | Upload timestamp (UTC ISO 8601)                           |
 | `updated_at`        | `timestamptz` | Auto-bumped          | Last metadata update timestamp                            |
 
-> **Integrity guardrails:** Direct or nested JSON creates on `system_files` are blocked (`400 BAD_REQUEST` — always use `POST /system/files/upload` so callers can never register fake rows pointing at arbitrary `storage_key` paths). `PATCH /system/files/:id` allows updating `title`, `filename_download`, `metadata`, and any custom columns added via `/system/schema/tables/system_files/fields`, while rejecting edits to server-managed fields (`size_bytes`, `storage_key`, `mime_type`, `checksum_sha256`, `storage`, `uploaded_by`, `created_at`, `updated_at`) with `422 VALIDATION_ERROR`.
+> **Integrity guardrails:** Direct or nested JSON creates on `system_files` are blocked (`400 BAD_REQUEST` — always use `POST /system/files/upload` so callers can never register fake rows pointing at arbitrary `storage_key` paths). `PATCH /system/files/:id` allows updating `title`, `original_filename`, `metadata`, and any custom columns added via `/system/schema/tables/system_files/columns`, while rejecting edits to server-managed columns (`size_bytes`, `storage_key`, `mime_type`, `checksum_sha256`, `storage`, `uploaded_by`, `created_at`, `updated_at`) with `422 VALIDATION_ERROR`.
 
 ---
 
@@ -58,7 +58,7 @@ curl -s -X POST http://localhost:3000/system/files/upload \
     "id": "6c84fb90-12c4-41e1-840d-7b25c5ee775a",
     "storage": "local",
     "storage_key": "6c84fb90-12c4-41e1-840d-7b25c5ee775a/avatar.png",
-    "filename_download": "avatar.png",
+    "original_filename": "avatar.png",
     "title": "Team Avatar",
     "mime_type": "image/png",
     "size_bytes": "48210",
@@ -127,7 +127,7 @@ curl -s -X POST http://localhost:3000/system/policies \
       {
         "table": "system_files",
         "action": "create",
-        "fields": ["title", "metadata"],
+        "columns": ["title", "metadata"],
         "checkFilter": {
           "_and": [
             { "mime_type": { "_startsWith": "image/" } },
@@ -138,20 +138,20 @@ curl -s -X POST http://localhost:3000/system/policies \
       {
         "table": "system_files",
         "action": "read",
-        "fields": ["id", "filename_download", "title", "mime_type", "size_bytes", "metadata", "created_at"],
-        "rowFilter": { "uploaded_by": { "_equals": "$CURRENT_USER" } }
+        "columns": ["id", "original_filename", "title", "mime_type", "size_bytes", "metadata", "created_at"],
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       },
       {
         "table": "system_files",
         "action": "update",
-        "fields": ["title", "filename_download", "metadata"],
-        "rowFilter": { "uploaded_by": { "_equals": "$CURRENT_USER" } }
+        "columns": ["title", "original_filename", "metadata"],
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       },
       {
         "table": "system_files",
         "action": "delete",
-        "fields": "*",
-        "rowFilter": { "uploaded_by": { "_equals": "$CURRENT_USER" } }
+        "columns": "*",
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       }
     ]
   }'
@@ -185,7 +185,7 @@ curl -s -X POST http://localhost:3000/system/schema/relationships \
 Fetch a profile and its nested `avatar` metadata in a single SQL query:
 
 ```bash
-curl -s "http://localhost:3000/profiles?fields=id,display_name,avatar.id,avatar.filename_download,avatar.mime_type" \
+curl -s "http://localhost:3000/profiles?select=id,display_name,avatar.id,avatar.original_filename,avatar.mime_type" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

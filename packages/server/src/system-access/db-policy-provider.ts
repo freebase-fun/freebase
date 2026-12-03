@@ -260,18 +260,18 @@ function toMatchingPolicyRule(
     return null;
   }
 
-  let fields: '*' | string[];
-  if (candidate.fields === '*') {
-    fields = '*';
-  } else if (Array.isArray(candidate.fields)) {
-    fields = candidate.fields.filter(
+  let columns: '*' | string[];
+  if (candidate.columns === '*') {
+    columns = '*';
+  } else if (Array.isArray(candidate.columns)) {
+    columns = candidate.columns.filter(
       (item): item is string => typeof item === 'string' && item.length > 0,
     );
   } else {
     return null;
   }
 
-  if (Array.isArray(fields) && fields.length === 0) {
+  if (Array.isArray(columns) && columns.length === 0) {
     return null;
   }
 
@@ -308,7 +308,7 @@ function toMatchingPolicyRule(
   return {
     table: targetTable,
     action: targetAction,
-    fields,
+    columns,
     ...(rowFilter !== undefined ? { rowFilter } : {}),
     ...(checkFilter !== undefined ? { checkFilter } : {}),
   };

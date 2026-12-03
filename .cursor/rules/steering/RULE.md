@@ -24,9 +24,9 @@ Fully open-source backend in a box: point it at an existing Postgres, get an ins
 2. **Nothing to set up on the user's database.** We read the live schema. The DB user needs create rights only for `system_` tables.
 3. **Platform tables are `system_*` in the same schema.** Users can't create, rename, or drop `system_` tables; admins can add custom columns and links to `system_users`, `system_files`, and `system_roles` while built-in columns and links stay locked.
 4. **Config is data, not code.** Policies, flows, settings, polymorphic links (`system_relations`), and synced table switches (`system_tables`) live in `system_` tables while Postgres stays the physical source of truth for schema structure.
-5. **Permissions allow-only.** Policy = rules per table + action; role = group of policies; users get several roles plus direct policies. Rules = allowed fields + row filter + after-save check. Enforced by the server at every nesting level. No database roles, no RLS.
+5. **Permissions allow-only.** Policy = rules per table + action; role = group of policies; users get several roles plus direct policies. Rules = allowed columns + row filter + after-save check. Enforced by the server at every nesting level. No database roles, no RLS.
 6. **"Not allowed" and "not found" look the same** to the caller.
-7. **One filter format everywhere** — full-word camelCase JSON filters (like `_equals` and `_lessThanOrEquals`) for API queries, permissions, AI tools, and the grid. Placeholders like `$CURRENT_USER` are filled on the server and bound as SQL parameters — never pasted into SQL.
+7. **One filter format everywhere** — full-word camelCase JSON filters (like `_equals` and `_lessThanOrEquals`) for API queries, permissions, AI tools, and the grid. Placeholders like `$USER_ID` are filled on the server and bound as SQL parameters — never pasted into SQL.
 8. **Nested reads are a single query** of nested subqueries, with per-link sort/limit and guaranteed order.
 9. **One core write function**; batches and nested writes reuse it. Batches are all-or-nothing.
 10. **Pluggable sign-in, uniform after.** Every method returns the same verified user. Short JWT (15 min default, user ID only) + DB-stored rotating refresh token (30 days default). Policies looked up per request.
@@ -38,7 +38,7 @@ Fully open-source backend in a box: point it at an existing Postgres, get an ins
 
 - User tables at the root: `posts` → `/posts`
 - Platform tables and actions under `/system`, `system_` prefix stripped, underscores kept: `system_user_roles` → `/system/user_roles`
-- Platform actions built in V1: `/system/health`, `/system/docs`, `/system/openapi.json`, `/system/schema`, `/system/schema/*`, `/system/schema/refresh`, `/system/settings`, `/system/tables`, `/system/websockets`, `/system/triggers`, `/system/jobs`, `/system/jobs/:id/retry`, `/system/automations/:idOrSlug`, `/system/email/send`, `/system/emails`, `/system/batch`, `/system/files/upload`, `/system/files/:id/content`, `/system/api-tokens`, `/system/mcp`, `/system/login`, `/system/magic-link/request`, `/system/oauth/:provider`, `/system/oauth/:provider/callback`, `/system/refresh`, `/system/logout`, `/system/password-reset/request`, `/system/password-reset/confirm`
+- Platform actions built in V1: `/system/health`, `/system/docs`, `/system/openapi.json`, `/system/schema`, `/system/schema/*`, `/system/schema/refresh`, `/system/settings`, `/system/tables`, `/system/websockets`, `/system/triggers`, `/system/jobs`, `/system/jobs/:id/retry`, `/system/automations/:idOrSlug`, `/system/emails/send`, `/system/emails`, `/system/batch`, `/system/files/upload`, `/system/files/:id/content`, `/system/api_tokens`, `/system/mcp`, `/system/login`, `/system/magic_link/request`, `/system/oauth/:provider`, `/system/oauth/:provider/callback`, `/system/refresh`, `/system/logout`, `/system/password_reset/request`, `/system/password_reset/confirm`
 - Internal tables with no route: `system_sessions`, `system_password_resets`, `system_identities`, `system_auth_codes`, `system_relations`
 - Exact system tables per future feature are picked when that feature is built
 

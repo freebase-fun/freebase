@@ -339,9 +339,9 @@ export function buildCursorWhereExpression(
     const col = table.columns.get(spec.field);
     if (!col) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown sort field "${spec.field}" on table "${table.name}"`,
-        { table: table.name, field: spec.field },
+        'UNKNOWN_COLUMN',
+        `Unknown sort column "${spec.field}" on table "${table.name}"`,
+        { table: table.name, column: spec.field },
       );
     }
     return col;

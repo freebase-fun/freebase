@@ -2,7 +2,7 @@
 
 Give Cursor, Claude Desktop, or your own agent live access to your backend without handing over a database password or admin keys.
 
-Every AI agent signs in as an `"ai"` user in `system_users` with its own revocable `baas_...` API token. It runs through the **exact same** roles, row filters, field masks, and after-save `checkFilter` rollbacks as any human user — plus extra safety brakes so a confused prompt can't wipe tables by mistake.
+Every AI agent signs in as an `"ai"` user in `system_users` with its own revocable `baas_...` API token. It runs through the **exact same** roles, row filters, column masks, and after-save `checkFilter` rollbacks as any human user — plus extra safety brakes so a confused prompt can't wipe tables by mistake.
 
 ```text
 Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (@baas/mcp) → Token Check ("ai" user) → Access Gate → Query / Write / Schema → Postgres
@@ -18,7 +18,7 @@ Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (@baas/mcp) → Token Ch
 
 ### Step 1: Create an `"ai"` User (`POST /system/users`)
 
-Create a dedicated account for each agent or workflow with `"kind": "ai"`. AI users don't have passwords and can't use `/system/login` — they exist so every read, write, and `$CURRENT_USER` filter knows which bot is acting:
+Create a dedicated account for each agent or workflow with `"kind": "ai"`. AI users don't have passwords and can't use `/system/login` — they exist so every read, write, and `$USER_ID` filter knows which bot is acting:
 
 ```bash
 curl -s -X POST http://localhost:3000/system/users \
@@ -51,7 +51,7 @@ curl -s -X POST http://localhost:3000/system/users \
 
 ### Step 2: Create a Policy & Assign It to Your AI User
 
-A fresh `"ai"` user starts with zero access (outside any `"public"` role you've configured). Open up only the tables, rows, and fields this agent needs to do its job.
+A fresh `"ai"` user starts with zero access (outside any `"public"` role you've configured). Open up only the tables, rows, and columns this agent needs to do its job.
 
 Suppose your support triage bot needs to read open tickets (without seeing internal billing notes) and draft replies tagged with its own user ID:
 
@@ -68,16 +68,16 @@ curl -s -X POST http://localhost:3000/system/policies \
       {
         "table": "tickets",
         "action": "read",
-        "fields": ["id", "subject", "body", "status", "priority", "created_at"],
+        "columns": ["id", "subject", "body", "status", "priority", "created_at"],
         "rowFilter": { "status": { "_in": ["open", "pending"] } }
       },
       {
         "table": "ticket_replies",
         "action": "create",
-        "fields": ["ticket_id", "body", "author_id", "is_draft"],
+        "columns": ["ticket_id", "body", "author_id", "is_draft"],
         "checkFilter": {
           "_and": [
-            { "author_id": { "_equals": "$CURRENT_USER" } },
+            { "author_id": { "_equals": "$USER_ID" } },
             { "is_draft": { "_equals": true } }
           ]
         }
@@ -118,12 +118,12 @@ Because permissions combine additively, you can give a role baseline read access
 
 ---
 
-### Step 3: Mint a Revocable `baas_...` API Token (`POST /system/api-tokens`)
+### Step 3: Mint a Revocable `baas_...` API Token (`POST /system/api_tokens`)
 
 Mint a long-lived Bearer token for your AI user (with an optional TTL via `expires_in_seconds` or an exact `expires_at` timestamp):
 
 ```bash
-curl -s -X POST http://localhost:3000/system/api-tokens \
+curl -s -X POST http://localhost:3000/system/api_tokens \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -206,20 +206,20 @@ _(Once published to npm, `"command": "npx", "args": ["-y", "@baas/mcp"]` works t
 
 When an MCP client calls `tools/list`, the server checks the AI user's live policies and **only advertises tools that user can use**:
 
-| Tool                                                                                                                                                                                                | Shown When                           | Safety Hint              | What It Does                                                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_tables`                                                                                                                                                                                       | Always (for `"ai"` users)            | `readOnlyHint: true`     | Lists **only** tables/views where this AI user has >= 1 allowed action, plus allowed actions, readable/writable columns (never write-only secrets like `password_hash` or `token_hash`), primary keys, and permitted relations. |
-| `query_records`                                                                                                                                                                                     | Can `read` >= 1 table                | `readOnlyHint: true`     | Lists, filters (`@baas/filters` camelCase JSON), sorts, pages (`limit`/`offset`/`after`), joins (`fields`/`deep`), or summarizes (`aggregate`/`groupBy`) permitted rows.                                                        |
-| `get_record`                                                                                                                                                                                        | Can `read` >= 1 table                | `readOnlyHint: true`     | Fetches one permitted record by `id` (with optional `fields` and `deep`).                                                                                                                                                       |
-| `create_record`                                                                                                                                                                                     | Can `create` >= 1 writable table     | `destructiveHint: false` | Inserts a record (including transactional nested writes) and enforces `checkFilter`.                                                                                                                                            |
-| `update_record`                                                                                                                                                                                     | Can `update` >= 1 table              | `destructiveHint: false` | Updates a permitted record by `id` (including nested writes) and enforces `checkFilter`.                                                                                                                                        |
-| `delete_record`                                                                                                                                                                                     | Can `delete` >= 1 table              | `destructiveHint: true`  | Deletes one permitted record by `id` — **requires `confirmDelete: true`**.                                                                                                                                                      |
-| `delete_records_by_filter`                                                                                                                                                                          | Can `delete` >= 1 table              | `destructiveHint: true`  | Bulk-deletes permitted rows matching a required filter — **requires `confirmDelete: true`**.                                                                                                                                    |
-| `run_batch`                                                                                                                                                                                         | `batch` action allowed               | `destructiveHint: false` | Runs multi-step `$ref` writes in one transaction — **requires `confirmDelete: true`** if any step or nested payload deletes rows.                                                                                               |
-| `invoke_automation`                                                                                                                                                                                 | Can `create` on `system_automations` | `destructiveHint: false` | Calls an enabled `endpoint` trigger (`POST /system/automations/:idOrSlug`) by UUID or slug with an optional JSON `payload` (also shown to admin AI users).                                                                      |
-| `retry_job`                                                                                                                                                                                         | Can `update` `system_jobs`           | `destructiveHint: false` | Replays a `"failed"` trigger delivery job in `system_jobs` right away.                                                                                                                                                          |
-| `send_email`                                                                                                                                                                                        | Can `create` on `system_emails`      | `destructiveHint: false` | Queues an outbound email (`POST /system/email/send` parity) enforced by `system_emails` `create` policy and `checkFilter` rules.                                                                                                |
-| `inspect_schema`, `inspect_table`, `create_table`, `rename_table`, `delete_table`, `add_field`, `update_field`, `delete_field`, `create_relationship`, `update_relationship`, `delete_relationship` | Admin AI only (`schema:manage`)      | Scoped per tool          | Inspects and alters user tables, fields, and relationships (plus custom fields and links on `system_users`, `system_files`, and `system_roles`) live over MCP.                                                                  |
+| Tool                                                                                                                                                                                                   | Shown When                           | Safety Hint              | What It Does                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_tables`                                                                                                                                                                                          | Always (for `"ai"` users)            | `readOnlyHint: true`     | Lists **only** tables/views where this AI user has >= 1 allowed action, plus allowed actions, readable/writable columns (never write-only secrets like `password_hash` or `token_hash`), primary keys, and permitted relations. |
+| `query_records`                                                                                                                                                                                        | Can `read` >= 1 table                | `readOnlyHint: true`     | Lists, filters (`@baas/filters` camelCase JSON), sorts, pages (`limit`/`offset`/`after`/`count`), joins (`select`/`include`), or summarizes (`aggregate`/`groupBy`) permitted rows.                                             |
+| `get_record`                                                                                                                                                                                           | Can `read` >= 1 table                | `readOnlyHint: true`     | Fetches one permitted record by `id` (with optional `select` and `include`).                                                                                                                                                    |
+| `create_record`                                                                                                                                                                                        | Can `create` >= 1 writable table     | `destructiveHint: false` | Inserts a record (including transactional nested writes) and enforces `checkFilter`.                                                                                                                                            |
+| `update_record`                                                                                                                                                                                        | Can `update` >= 1 table              | `destructiveHint: false` | Updates a permitted record by `id` (including nested writes) and enforces `checkFilter`.                                                                                                                                        |
+| `delete_record`                                                                                                                                                                                        | Can `delete` >= 1 table              | `destructiveHint: true`  | Deletes one permitted record by `id` — **requires `confirmDelete: true`**.                                                                                                                                                      |
+| `delete_records_by_filter`                                                                                                                                                                             | Can `delete` >= 1 table              | `destructiveHint: true`  | Bulk-deletes permitted rows matching a required filter — **requires `confirmDelete: true`**.                                                                                                                                    |
+| `run_batch`                                                                                                                                                                                            | `batch` action allowed               | `destructiveHint: false` | Runs multi-step `$ref` writes in one transaction — **requires `confirmDelete: true`** if any step or nested payload deletes rows.                                                                                               |
+| `invoke_automation`                                                                                                                                                                                    | Can `create` on `system_automations` | `destructiveHint: false` | Calls an enabled `endpoint` trigger (`POST /system/automations/:idOrSlug`) by UUID or slug with an optional JSON `payload` (also shown to admin AI users).                                                                      |
+| `retry_job`                                                                                                                                                                                            | Can `update` `system_jobs`           | `destructiveHint: false` | Replays a `"failed"` trigger delivery job in `system_jobs` right away.                                                                                                                                                          |
+| `send_email`                                                                                                                                                                                           | Can `create` on `system_emails`      | `destructiveHint: false` | Queues an outbound email (`POST /system/emails/send` parity) enforced by `system_emails` `create` policy and `checkFilter` rules.                                                                                               |
+| `inspect_schema`, `inspect_table`, `create_table`, `rename_table`, `delete_table`, `add_column`, `update_column`, `delete_column`, `create_relationship`, `update_relationship`, `delete_relationship` | Admin AI only (`schema:manage`)      | Scoped per tool          | Inspects and alters user tables, columns, and relationships (plus custom columns and links on `system_users`, `system_files`, and `system_roles`) live over MCP.                                                                |
 
 - **Real-world impact:** A read-only research bot never even sees `create_record`, `update_record`, or `delete_record` in its context window, saving tokens and preventing wasted write attempts. Even if a prompt tricks an agent into calling an unlisted tool directly, `tools/call` runs the exact same `AccessGate` check and rejects it (`NOT_FOUND`).
 
@@ -228,13 +228,13 @@ When an MCP client calls `tools/list`, the server checks the AI user's live poli
 Granting `delete` (or admin schema access) still keeps guardrails in front of irreversible actions:
 
 1. **Row deletes (`delete_record`, `delete_records_by_filter`, and destructive `run_batch` / nested deletes):** Calling any delete tool without `"confirmDelete": true` fails safely before touching Postgres, prompting the MCP host or human operator to confirm intent explicitly.
-2. **Schema drops (`delete_table`, `delete_field`, `delete_relationship` with `dropColumn: true`):** Even for an `is_admin: true` AI builder, dropping a table or column that already contains rows returns `409 CONFLICT` with the exact row count unless `"confirmDelete": true` is passed.
+2. **Schema drops (`delete_table`, `delete_column`, `delete_relationship` with `dropColumn: true`):** Even for an `is_admin: true` AI builder, dropping a table or column that already contains rows returns `409 CONFLICT` with the exact row count unless `"confirmDelete": true` is passed.
 
 ---
 
 ## Next Steps
 
-- **Fine-tune roles, field masking, and `checkFilter` rules:** [`permissions.md`](permissions.md)
-- **See every filter operator and nested `fields` / `deep` option:** [`reading-data.md`](reading-data.md)
+- **Fine-tune roles, column masking, and `checkFilter` rules:** [`permissions.md`](permissions.md)
+- **See every filter operator and nested `select` / `include` option:** [`reading-data.md`](reading-data.md)
 - **Learn nested relation writes and `$ref` batches:** [`writing-data.md`](writing-data.md)
 - **Look up full route, env var, and error specs:** [`reference.md`](reference.md)

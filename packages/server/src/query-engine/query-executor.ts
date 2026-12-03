@@ -51,17 +51,15 @@ export type QueryEngineConfig = Pick<
   | 'defaultPageLimit'
   | 'maxPageLimit'
   | 'maxNestingDepth'
-  | 'maxFieldsPerRequest'
+  | 'maxColumnsPerRequest'
 >;
 
-export interface DeepQueryOptions {
-  _sort?: string | readonly SortSpec[];
-  _limit?: number;
-  _filter?: FilterNode | Record<string, unknown> | null;
+export interface IncludeQueryOptions {
+  sort?: string | readonly SortSpec[];
+  limit?: number;
+  filter?: FilterNode | Record<string, unknown> | null;
   [nestedRelation: string]: unknown;
 }
-
-export type MetaFlag = 'total_count' | 'cursor';
 
 export interface BaseQueryExecutionParams {
   db: KyselyExecutor;
@@ -75,14 +73,14 @@ export interface BaseQueryExecutionParams {
 }
 
 export interface ListQueryParams extends BaseQueryExecutionParams {
-  fields?: string | readonly string[];
+  select?: string | readonly string[];
   filter?: FilterNode | Record<string, unknown> | string | null;
   sort?: string | readonly SortSpec[] | null;
   limit?: number;
   offset?: number;
   after?: string;
-  deep?: Record<string, unknown> | string | null;
-  meta?: string | readonly string[] | ReadonlySet<string>;
+  include?: Record<string, unknown> | string | null;
+  count?: boolean;
 }
 
 export interface ListQueryMeta {
@@ -97,8 +95,8 @@ export interface ListQueryResult {
 
 export interface GetByIdQueryParams extends BaseQueryExecutionParams {
   id: string | number;
-  fields?: string | readonly string[];
-  deep?: Record<string, unknown> | string | null;
+  select?: string | readonly string[];
+  include?: Record<string, unknown> | string | null;
 }
 
 export interface AggregateSpec {
@@ -427,8 +425,9 @@ export async function executeListQuery(
   }
 
   const hasAfterCursor = params.after !== undefined && params.after !== '';
+  const hasOffset = params.offset !== undefined;
 
-  if (params.offset !== undefined) {
+  if (hasOffset) {
     if (
       typeof params.offset !== 'number' ||
       !Number.isInteger(params.offset) ||
@@ -444,12 +443,10 @@ export async function executeListQuery(
     }
   }
 
-  const metaFlags = parseMetaFlags(params.meta);
-  const includeCursor = hasAfterCursor || metaFlags.has('cursor');
-  const includeTotalCount = metaFlags.has('total_count');
+  const includeTotalCount = params.count === true;
 
-  const rawTree = parseFieldsTree(params.fields, params.config.maxNestingDepth);
-  const deepRoot = parseDeepOptions(params.deep, params.config, 0);
+  const rawTree = parseFieldsTree(params.select, params.config.maxNestingDepth);
+  const deepRoot = parseIncludeOptions(params.include, params.config, 0);
 
   const selectionBuildCtx: SelectionBuildContext = {
     schemaRegistry: params.schemaRegistry,
@@ -474,7 +471,8 @@ export async function executeListQuery(
   validateSortFields(userSort, params.table, rootDecision, true);
   const effectiveSort = normalizeSortWithTiebreaker(userSort, params.table.primaryKey);
 
-  if (includeCursor) {
+  let includeCursor = false;
+  if (hasAfterCursor) {
     if (params.table.primaryKey.length === 0) {
       throw new AppError(
         'BAD_REQUEST',
@@ -491,10 +489,18 @@ export async function executeListQuery(
         throw new AppError(
           'BAD_REQUEST',
           `Column "${col.name}" of type "${col.udtName}" cannot be used for cursor pagination`,
-          { table: params.table.name, field: col.name, type: col.udtName },
+          { table: params.table.name, column: col.name, type: col.udtName },
         );
       }
     }
+    includeCursor = true;
+  } else if (!hasOffset) {
+    includeCursor = canAutoGenerateCursor(
+      params.table,
+      effectiveSort,
+      rootDecision,
+      params.actor.isAdmin,
+    );
   }
 
   const rootAlias = '__root';
@@ -614,9 +620,9 @@ export async function executeListQuery(
           const colSchema = spec ? params.table.columns.get(spec.field) : undefined;
           if (!spec || !colSchema) {
             throw new AppError(
-              'UNKNOWN_FIELD',
-              `Unknown field "${spec?.field ?? ''}" on table "${params.table.name}"`,
-              { table: params.table.name, field: spec?.field ?? '' },
+              'UNKNOWN_COLUMN',
+              `Unknown column "${spec?.field ?? ''}" on table "${params.table.name}"`,
+              { table: params.table.name, column: spec?.field ?? '' },
             );
           }
           selectColumns.push(
@@ -753,8 +759,8 @@ export async function executeGetByIdQuery(
     throw new AppError('NOT_FOUND');
   }
 
-  const rawTree = parseFieldsTree(params.fields, params.config.maxNestingDepth);
-  const deepRoot = parseDeepOptions(params.deep, params.config, 0);
+  const rawTree = parseFieldsTree(params.select, params.config.maxNestingDepth);
+  const deepRoot = parseIncludeOptions(params.include, params.config, 0);
 
   const selectionBuildCtx: SelectionBuildContext = {
     schemaRegistry: params.schemaRegistry,
@@ -900,11 +906,11 @@ export async function executeAggregateQuery(
     requestedOutputCount += normalizedAgg[fnName].length;
   }
 
-  if (requestedOutputCount > params.config.maxFieldsPerRequest) {
+  if (requestedOutputCount > params.config.maxColumnsPerRequest) {
     throw new AppError(
       'LIMIT_EXCEEDED',
-      `Requested aggregate and groupBy fields (${requestedOutputCount}) exceed maximum of ${params.config.maxFieldsPerRequest}`,
-      { maxFieldsPerRequest: params.config.maxFieldsPerRequest },
+      `Requested aggregate and groupBy fields (${requestedOutputCount}) exceed maximum of ${params.config.maxColumnsPerRequest}`,
+      { maxColumnsPerRequest: params.config.maxColumnsPerRequest },
     );
   }
 
@@ -962,9 +968,9 @@ export async function executeAggregateQuery(
         (rootDecision.allowedFields !== '*' && !rootDecision.allowedFields.has(col.name))
       ) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${fieldName}" on table "${params.table.name}"`,
-          { table: params.table.name, field: fieldName },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${fieldName}" on table "${params.table.name}"`,
+          { table: params.table.name, column: fieldName },
         );
       }
 
@@ -1013,9 +1019,9 @@ export async function executeAggregateQuery(
         (rootDecision.allowedFields !== '*' && !rootDecision.allowedFields.has(col.name))
       ) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${groupItem}" on table "${params.table.name}"`,
-          { table: params.table.name, field: groupItem },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${groupItem}" on table "${params.table.name}"`,
+          { table: params.table.name, column: groupItem },
         );
       }
 
@@ -1063,9 +1069,9 @@ export async function executeAggregateQuery(
       const rel = currentTable.relations.get(relName);
       if (!rel) {
         throw new AppError(
-          'UNKNOWN_FIELD',
+          'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1079,9 +1085,9 @@ export async function executeAggregateQuery(
         );
         if (!canReadPolymorphicColumnsOnSource(currentTable, currentTableDecision, rel)) {
           throw new AppError(
-            'UNKNOWN_FIELD',
+            'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
 
@@ -1105,9 +1111,9 @@ export async function executeAggregateQuery(
         }
         if (!anyTargetAllowed) {
           throw new AppError(
-            'UNKNOWN_FIELD',
+            'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
         throw new AppError(
@@ -1120,9 +1126,9 @@ export async function executeAggregateQuery(
       const targetTable = params.schemaRegistry.tables.get(rel.targetTable);
       if (!targetTable) {
         throw new AppError(
-          'UNKNOWN_FIELD',
+          'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1135,9 +1141,9 @@ export async function executeAggregateQuery(
       );
       if (!targetDecision.allowed) {
         throw new AppError(
-          'UNKNOWN_FIELD',
+          'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1145,9 +1151,9 @@ export async function executeAggregateQuery(
         const junctionTable = params.schemaRegistry.tables.get(rel.junctionTable);
         if (!junctionTable) {
           throw new AppError(
-            'UNKNOWN_FIELD',
+            'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
         const junctionDecision = await getOrLoadReadDecision(
@@ -1159,9 +1165,9 @@ export async function executeAggregateQuery(
         );
         if (!junctionDecision.allowed) {
           throw new AppError(
-            'UNKNOWN_FIELD',
+            'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
       }
@@ -1235,9 +1241,9 @@ export async function executeAggregateQuery(
         !leafDecision.allowedFields.has(leafCol.name))
     ) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${leafFieldName}" on table "${currentTable.name}"`,
-        { table: currentTable.name, field: leafFieldName },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${leafFieldName}" on table "${currentTable.name}"`,
+        { table: currentTable.name, column: leafFieldName },
       );
     }
 
@@ -1456,9 +1462,9 @@ async function resolveSelectionNode(
       const rel = table.relations.get(entryName);
       if (!rel) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${entryName}" on table "${table.name}"`,
-          { table: table.name, field: entryName },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${entryName}" on table "${table.name}"`,
+          { table: table.name, column: entryName },
         );
       }
       const existing = relationRequests.get(entryName);
@@ -1484,9 +1490,9 @@ async function resolveSelectionNode(
         (decision.allowedFields !== '*' && !decision.allowedFields.has(col.name))
       ) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${entryName}" on table "${table.name}"`,
-          { table: table.name, field: entryName },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${entryName}" on table "${table.name}"`,
+          { table: table.name, column: entryName },
         );
       }
       if (!selectedScalarNames.has(col.name)) {
@@ -1511,18 +1517,18 @@ async function resolveSelectionNode(
     }
 
     throw new AppError(
-      'UNKNOWN_FIELD',
-      `Unknown field "${entryName}" on table "${table.name}"`,
-      { table: table.name, field: entryName },
+      'UNKNOWN_COLUMN',
+      `Unknown column "${entryName}" on table "${table.name}"`,
+      { table: table.name, column: entryName },
     );
   }
 
   ctx.totalLeafFields += scalarColumns.length;
-  if (ctx.totalLeafFields > ctx.config.maxFieldsPerRequest) {
+  if (ctx.totalLeafFields > ctx.config.maxColumnsPerRequest) {
     throw new AppError(
       'LIMIT_EXCEEDED',
-      `Requested field count (${ctx.totalLeafFields}) exceeds maximum of ${ctx.config.maxFieldsPerRequest}`,
-      { maxFieldsPerRequest: ctx.config.maxFieldsPerRequest },
+      `Requested column count (${ctx.totalLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
+      { maxColumnsPerRequest: ctx.config.maxColumnsPerRequest },
     );
   }
 
@@ -1541,9 +1547,9 @@ async function resolveSelectionNode(
     const relSchema = table.relations.get(relName);
     if (!relSchema) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1567,9 +1573,9 @@ async function resolveSelectionNode(
     const targetTable = ctx.schemaRegistry.tables.get(relSchema.targetTable);
     if (!targetTable) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1583,9 +1589,9 @@ async function resolveSelectionNode(
 
     if (!targetDecision.allowed) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1595,9 +1601,9 @@ async function resolveSelectionNode(
       junctionTable = ctx.schemaRegistry.tables.get(relSchema.junctionTable);
       if (!junctionTable) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${relName}" on table "${table.name}"`,
-          { table: table.name, field: relName },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${relName}" on table "${table.name}"`,
+          { table: table.name, column: relName },
         );
       }
       junctionDecision = await getOrLoadReadDecision(
@@ -1609,9 +1615,9 @@ async function resolveSelectionNode(
       );
       if (!junctionDecision.allowed) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${relName}" on table "${table.name}"`,
-          { table: table.name, field: relName },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${relName}" on table "${table.name}"`,
+          { table: table.name, column: relName },
         );
       }
     }
@@ -1785,9 +1791,9 @@ async function resolvePolymorphicRelationSelection(
 ): Promise<ResolvedRelationSelection> {
   if (!canReadPolymorphicColumnsOnSource(sourceTable, sourceDecision, relSchema)) {
     throw new AppError(
-      'UNKNOWN_FIELD',
-      `Unknown field "${relName}" on table "${sourceTable.name}"`,
-      { table: sourceTable.name, field: relName },
+      'UNKNOWN_COLUMN',
+      `Unknown column "${relName}" on table "${sourceTable.name}"`,
+      { table: sourceTable.name, column: relName },
     );
   }
 
@@ -1813,9 +1819,9 @@ async function resolvePolymorphicRelationSelection(
 
   if (permittedTargets.length === 0) {
     throw new AppError(
-      'UNKNOWN_FIELD',
-      `Unknown field "${relName}" on table "${sourceTable.name}"`,
-      { table: sourceTable.name, field: relName },
+      'UNKNOWN_COLUMN',
+      `Unknown column "${relName}" on table "${sourceTable.name}"`,
+      { table: sourceTable.name, column: relName },
     );
   }
 
@@ -1834,7 +1840,7 @@ async function resolvePolymorphicRelationSelection(
       );
       if (!matchedTarget) {
         throw new AppError(
-          'UNKNOWN_FIELD',
+          'UNKNOWN_COLUMN',
           `Unknown target "${qualTargetName}" on polymorphic relation "${relName}"`,
           { table: sourceTable.name, relation: relName, target: qualTargetName },
         );
@@ -1858,13 +1864,13 @@ async function resolvePolymorphicRelationSelection(
         );
         if (!matchesCol && !matchesRel) {
           throw new AppError(
-            'UNKNOWN_FIELD',
-            `Unknown field "${qualFieldName}" on target "${qualTargetName}" of polymorphic relation "${relName}"`,
+            'UNKNOWN_COLUMN',
+            `Unknown column "${qualFieldName}" on target "${qualTargetName}" of polymorphic relation "${relName}"`,
             {
               table: sourceTable.name,
               relation: relName,
               target: qualTargetName,
-              field: qualFieldName,
+              column: qualFieldName,
             },
           );
         }
@@ -1889,20 +1895,20 @@ async function resolvePolymorphicRelationSelection(
 
     if (!matchedAny) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${rawSubKey}" on polymorphic relation "${relName}"`,
-        { table: sourceTable.name, relation: relName, field: rawSubKey },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${rawSubKey}" on polymorphic relation "${relName}"`,
+        { table: sourceTable.name, relation: relName, column: rawSubKey },
       );
     }
   }
 
   const baseLeafFields = ctx.totalLeafFields;
   let maxBranchLeafFields = baseLeafFields + 1; // +1 for `_table`
-  if (maxBranchLeafFields > ctx.config.maxFieldsPerRequest) {
+  if (maxBranchLeafFields > ctx.config.maxColumnsPerRequest) {
     throw new AppError(
       'LIMIT_EXCEEDED',
-      `Requested field count (${maxBranchLeafFields}) exceeds maximum of ${ctx.config.maxFieldsPerRequest}`,
-      { maxFieldsPerRequest: ctx.config.maxFieldsPerRequest },
+      `Requested column count (${maxBranchLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
+      { maxColumnsPerRequest: ctx.config.maxColumnsPerRequest },
     );
   }
 
@@ -1996,7 +2002,7 @@ function toSafeExpression<T>(builder: RawBuilder<T>): Expression<T> {
 }
 
 function ruleGrantsColumn(rule: NormalizedPolicyRule, colName: string): boolean {
-  return rule.fields === '*' || rule.fields.has(colName);
+  return rule.columns === '*' || rule.columns.has(colName);
 }
 
 async function buildSelectionJsonSql(
@@ -2158,7 +2164,7 @@ async function buildRelationSubquerySql(
       : toSafeExpression(sql.id(parentAlias, relSel.relation.keyColumn));
 
     if (relSel.deepNode?.filter) {
-      // Validate deep._filter across the polymorphic relation's permitted targets once
+      // Validate include.filter across the polymorphic relation's permitted targets once
       const syntheticRelFilter: FilterNode = {
         kind: 'relation',
         relation: relSel.name,
@@ -2393,9 +2399,9 @@ async function buildRelationSubquerySql(
     const junctionDecision = relSel.junctionDecision;
     if (!junctionTable || !junctionDecision?.allowed) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${relSel.name}" on table "${parentTable.name}"`,
-        { table: parentTable.name, field: relSel.name },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${relSel.name}" on table "${parentTable.name}"`,
+        { table: parentTable.name, column: relSel.name },
       );
     }
 
@@ -2469,7 +2475,7 @@ function parseFieldsTree(
     for (const part of trimmed.split(',')) {
       const item = part.trim();
       if (item === '') {
-        throw new AppError('BAD_REQUEST', 'Invalid empty field in fields parameter');
+        throw new AppError('BAD_REQUEST', 'Invalid empty column in select parameter');
       }
       tokens.push(item);
     }
@@ -2480,13 +2486,13 @@ function parseFieldsTree(
     }
     for (const part of rawFields) {
       if (typeof part !== 'string' || part.trim() === '') {
-        throw new AppError('BAD_REQUEST', 'Invalid field in fields parameter');
+        throw new AppError('BAD_REQUEST', 'Invalid column in select parameter');
       }
       // Support entries that themselves may contain commas
       for (const sub of part.split(',')) {
         const item = sub.trim();
         if (item === '') {
-          throw new AppError('BAD_REQUEST', 'Invalid empty field in fields parameter');
+          throw new AppError('BAD_REQUEST', 'Invalid empty column in select parameter');
         }
         tokens.push(item);
       }
@@ -2563,33 +2569,33 @@ function insertFieldPath(
   insertFieldPath(child, segments, index + 1, fullPath);
 }
 
-function parseDeepOptions(
-  rawDeep: Record<string, unknown> | string | null | undefined,
+function parseIncludeOptions(
+  rawInclude: Record<string, unknown> | string | null | undefined,
   config: QueryEngineConfig,
   currentDepth: number,
 ): ParsedDeepNode | undefined {
-  if (rawDeep === undefined || rawDeep === null || rawDeep === '') {
+  if (rawInclude === undefined || rawInclude === null || rawInclude === '') {
     return undefined;
   }
 
-  let obj: unknown = rawDeep;
-  if (typeof rawDeep === 'string') {
+  let obj: unknown = rawInclude;
+  if (typeof rawInclude === 'string') {
     try {
-      const parsed: unknown = JSON.parse(rawDeep);
+      const parsed: unknown = JSON.parse(rawInclude);
       obj = parsed;
     } catch {
-      throw new AppError('BAD_REQUEST', 'deep parameter must be valid JSON');
+      throw new AppError('BAD_REQUEST', 'include parameter must be valid JSON');
     }
   }
 
   if (!isPlainObject(obj)) {
-    throw new AppError('BAD_REQUEST', 'deep parameter must be a JSON object');
+    throw new AppError('BAD_REQUEST', 'include parameter must be a JSON object');
   }
 
-  return parseDeepNodeObject(obj, config, currentDepth);
+  return parseIncludeNodeObject(obj, config, currentDepth);
 }
 
-function parseDeepNodeObject(
+function parseIncludeNodeObject(
   obj: Record<string, unknown>,
   config: QueryEngineConfig,
   currentDepth: number,
@@ -2599,12 +2605,19 @@ function parseDeepNodeObject(
   };
 
   for (const [key, val] of Object.entries(obj)) {
-    if (key === '_sort') {
+    if (currentDepth === 0 && (key === 'filter' || key === 'sort' || key === 'limit')) {
+      throw new AppError(
+        'BAD_REQUEST',
+        `Include modifier "${key}" must be nested under a relation name`,
+      );
+    }
+
+    if (currentDepth >= 1 && key === 'sort') {
       if (val !== undefined && val !== null) {
         if (typeof val !== 'string' && !Array.isArray(val)) {
           throw new AppError(
             'BAD_REQUEST',
-            'deep._sort must be a comma-separated string or array',
+            'include.sort must be a comma-separated string or array',
           );
         }
         node.sort = parseSortInput(val);
@@ -2612,7 +2625,7 @@ function parseDeepNodeObject(
       continue;
     }
 
-    if (key === '_limit') {
+    if (currentDepth >= 1 && key === 'limit') {
       if (val !== undefined && val !== null) {
         const parsedLimit =
           typeof val === 'number'
@@ -2621,12 +2634,15 @@ function parseDeepNodeObject(
               ? Number.parseInt(val.trim(), 10)
               : NaN;
         if (!Number.isInteger(parsedLimit) || parsedLimit < 0) {
-          throw new AppError('BAD_REQUEST', 'deep._limit must be a non-negative integer');
+          throw new AppError(
+            'BAD_REQUEST',
+            'include.limit must be a non-negative integer',
+          );
         }
         if (parsedLimit > config.maxPageLimit) {
           throw new AppError(
             'LIMIT_EXCEEDED',
-            `deep._limit (${parsedLimit}) exceeds maximum of ${config.maxPageLimit}`,
+            `include.limit (${parsedLimit}) exceeds maximum of ${config.maxPageLimit}`,
             { maxPageLimit: config.maxPageLimit },
           );
         }
@@ -2635,30 +2651,30 @@ function parseDeepNodeObject(
       continue;
     }
 
-    if (key === '_filter') {
+    if (currentDepth >= 1 && key === 'filter') {
       const remainingDepth = Math.max(0, config.maxNestingDepth - currentDepth);
       node.filter = normalizeFilterInput(val, remainingDepth);
       continue;
     }
 
     if (key.startsWith('_')) {
-      throw new AppError('BAD_REQUEST', `Unknown deep modifier "${key}"`);
+      throw new AppError('BAD_REQUEST', `Unknown include modifier "${key}"`);
     }
 
     const nextDepth = currentDepth + 1;
     if (nextDepth > config.maxNestingDepth) {
       throw new AppError(
         'LIMIT_EXCEEDED',
-        `deep relation nesting exceeds maximum depth of ${config.maxNestingDepth}`,
+        `include relation nesting exceeds maximum depth of ${config.maxNestingDepth}`,
         { maxNestingDepth: config.maxNestingDepth },
       );
     }
 
     if (!isPlainObject(val)) {
-      throw new AppError('BAD_REQUEST', `deep["${key}"] must be a JSON object`);
+      throw new AppError('BAD_REQUEST', `include["${key}"] must be a JSON object`);
     }
 
-    node.children.set(key, parseDeepNodeObject(val, config, nextDepth));
+    node.children.set(key, parseIncludeNodeObject(val, config, nextDepth));
   }
 
   return node;
@@ -2739,44 +2755,35 @@ function assertFilterAstDepth(
   }
 }
 
-function parseMetaFlags(
-  rawMeta: string | readonly string[] | ReadonlySet<string> | undefined,
-): Set<MetaFlag> {
-  const flags = new Set<MetaFlag>();
-  if (!rawMeta) {
-    return flags;
+function canAutoGenerateCursor(
+  table: TableSchema,
+  effectiveSort: readonly SortSpec[],
+  decision: AccessDecision,
+  isAdmin: boolean,
+): boolean {
+  if (table.primaryKey.length === 0 || effectiveSort.length === 0) {
+    return false;
   }
-
-  const items: string[] = [];
-  if (typeof rawMeta === 'string') {
-    for (const part of rawMeta.split(',')) {
-      const trimmed = part.trim();
-      if (trimmed !== '') {
-        items.push(trimmed);
-      }
-    }
-  } else {
-    for (const item of rawMeta) {
-      if (typeof item === 'string') {
-        for (const sub of item.split(',')) {
-          const trimmed = sub.trim();
-          if (trimmed !== '') {
-            items.push(trimmed);
-          }
-        }
-      }
+  if (table.name === 'system_settings') {
+    return false;
+  }
+  for (const pkCol of table.primaryKey) {
+    if (columnRequiresRuleMasking(pkCol, decision, isAdmin)) {
+      return false;
     }
   }
-
-  for (const item of items) {
-    if (item === 'total_count' || item === 'cursor') {
-      flags.add(item);
-    } else {
-      throw new AppError('BAD_REQUEST', `Unknown meta option "${item}"`);
+  for (const spec of effectiveSort) {
+    const col = table.columns.get(spec.field);
+    if (
+      !col ||
+      isWriteOnlyColumn(table.name, col.name) ||
+      (decision.allowedFields !== '*' && !decision.allowedFields.has(col.name)) ||
+      !isCursorSortableColumn(col)
+    ) {
+      return false;
     }
   }
-
-  return flags;
+  return true;
 }
 
 function validateSortFields(
@@ -2794,9 +2801,9 @@ function validateSortFields(
       (decision.allowedFields !== '*' && !decision.allowedFields.has(col.name))
     ) {
       throw new AppError(
-        'UNKNOWN_FIELD',
-        `Unknown field "${spec.field}" on table "${table.name}"`,
-        { table: table.name, field: spec.field },
+        'UNKNOWN_COLUMN',
+        `Unknown column "${spec.field}" on table "${table.name}"`,
+        { table: table.name, column: spec.field },
       );
     }
   }

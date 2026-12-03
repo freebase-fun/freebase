@@ -299,8 +299,8 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
           {
             table: 'notes',
             action: '*',
-            fields: ['id', 'title', 'owner_id'],
-            rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+            columns: ['id', 'title', 'owner_id'],
+            rowFilter: { owner_id: { _equals: '$USER_ID' } },
           },
         ],
       });
@@ -391,7 +391,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
   it('signs in invited users via single-use magic links queued in system_emails while ignoring unknown/AI accounts cleanly', async () => {
     // Disallowed redirect_to is rejected upfront with 400 (including bare trailing '#')
     const badRedirectRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({
         email: 'sam@acme.dev',
         redirect_to: 'https://evil.example.com/steal',
@@ -399,7 +399,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
     expect(badRedirectRes.status).toBe(400);
 
     const trailingHashRedirectRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({
         email: 'sam@acme.dev',
         redirect_to: 'https://app.acme.dev/login#',
@@ -409,7 +409,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
     // Unknown email in invite_only mode returns 200 { success: true } without queueing an email
     const beforeUnknownCount = inviteEmails.length;
     const unknownRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'stranger@acme.dev' });
     expect(unknownRes.status).toBe(200);
     expect(readBody<ApiItemResponse<{ success: boolean }>>(unknownRes).data).toEqual({
@@ -418,7 +418,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
 
     // AI user also returns 200 { success: true } without queueing a magic link
     const aiRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'bot@acme.dev' });
     expect(aiRes.status).toBe(200);
     await new Promise((r) => setTimeout(r, 80));
@@ -426,7 +426,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
 
     // Valid invited user queues magic link via system_emails
     const reqRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({
         email: 'SAM@ACME.DEV',
         redirect_to: 'https://app.acme.dev/login',
@@ -440,7 +440,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
     // 60-second cooldown: immediate second request for the same email sends zero duplicate email
     const countAfterFirstMagicLink = inviteEmails.length;
     const cooldownRes = await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'sam@acme.dev' });
     expect(cooldownRes.status).toBe(200);
     await new Promise((r) => setTimeout(r, 80));
@@ -478,7 +478,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
 
     // Suspending a user after minting a magic link blocks POST /system/login with 401 UNAUTHORIZED
     await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'sam@acme.dev' })
       .expect(200);
     const secondDelivered = await waitForEmailTo(inviteEmails, 'sam@acme.dev', 2);
@@ -517,7 +517,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
     const erinUserId = readBody<ApiItemResponse<{ id: string }>>(erinCreateRes).data.id;
 
     await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'erin@acme.dev' })
       .expect(200);
     const erinDelivered = await waitForEmailTo(inviteEmails, 'erin@acme.dev', 1);
@@ -539,7 +539,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
 
     // Defense-in-depth: even if email changes directly in SQL, stale magic-link email mismatch fails with 401
     await request(inviteServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'erin-renamed@acme.dev' })
       .expect(200);
     const erinRenamedDelivered = await waitForEmailTo(
@@ -809,7 +809,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
 
     // 1. Open sign-up via Magic Link: requesting does NOT create a system_users row before click!
     const mlReq = await request(openServer.app)
-      .post('/system/magic-link/request')
+      .post('/system/magic_link/request')
       .send({ email: 'newbie@acme.dev' });
     expect(mlReq.status).toBe(200);
 

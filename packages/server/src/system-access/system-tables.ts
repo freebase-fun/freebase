@@ -69,7 +69,7 @@ export const BUILTIN_SYSTEM_TABLE_COLUMNS: ReadonlyMap<
       'id',
       'storage',
       'storage_key',
-      'filename_download',
+      'original_filename',
       'title',
       'mime_type',
       'size_bytes',
@@ -211,7 +211,7 @@ export interface SystemRoleRow {
 export interface PolicyRuleDefinition {
   table: string;
   action: 'read' | 'create' | 'update' | 'delete' | '*';
-  fields: '*' | string[];
+  columns: '*' | string[];
   rowFilter?: Record<string, unknown> | null;
   checkFilter?: Record<string, unknown> | null;
 }
@@ -228,7 +228,7 @@ export interface SystemFileRow {
   id: string;
   storage: 'local' | 's3';
   storage_key: string;
-  filename_download: string;
+  original_filename: string;
   title: string | null;
   mime_type: string;
   size_bytes: string;
@@ -483,7 +483,7 @@ export async function bootstrapSystemTables(
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         storage text NOT NULL CHECK (storage IN ('local', 's3')),
         storage_key text NOT NULL UNIQUE,
-        filename_download text NOT NULL,
+        original_filename text NOT NULL,
         title text,
         mime_type text NOT NULL,
         size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
@@ -556,7 +556,7 @@ export async function bootstrapSystemTables(
         webhook_secret_hash text,
         run_as text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
         run_as_user_id uuid REFERENCES ${sql.id(schema, 'system_users')}(id) ON DELETE SET NULL,
-        token_ttl_sec integer NOT NULL DEFAULT 600 CHECK (token_ttl_sec >= 10 AND token_ttl_sec <= 86400),
+        token_ttl_seconds integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
         target_url text NOT NULL,
         signing_secret text NOT NULL,
         max_attempts integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
@@ -595,7 +595,7 @@ export async function bootstrapSystemTables(
         trigger_chain text[] NOT NULL DEFAULT '{}'::text[],
         payload jsonb NOT NULL,
         response_body jsonb,
-        attempt integer NOT NULL DEFAULT 0,
+        attempts integer NOT NULL DEFAULT 0,
         max_attempts integer NOT NULL DEFAULT 5,
         next_run_at timestamptz NOT NULL DEFAULT now(),
         locked_at timestamptz,

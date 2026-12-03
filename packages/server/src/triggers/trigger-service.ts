@@ -182,10 +182,10 @@ interface WorkerRuntimeState {
 
 interface RawTriggerDbRow extends Omit<
   SystemTriggerRow,
-  'filter' | 'token_ttl_sec' | 'max_attempts' | 'timeout_ms'
+  'filter' | 'token_ttl_seconds' | 'max_attempts' | 'timeout_ms'
 > {
   filter: unknown;
-  token_ttl_sec: number | string;
+  token_ttl_seconds: number | string;
   max_attempts: number | string;
   timeout_ms: number | string;
 }
@@ -201,7 +201,7 @@ interface RawJobDbRow {
   trigger_chain: string[] | null;
   payload: unknown;
   response_body: unknown;
-  attempt: number | string;
+  attempts: number | string;
   max_attempts: number | string;
   next_run_at: Date | string;
   locked_at: Date | string | null;
@@ -324,12 +324,12 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
 
     const rawTokenTtl =
-      payload.token_ttl_sec !== undefined
-        ? payload.token_ttl_sec
-        : (prev?.token_ttl_sec ?? DEFAULT_TOKEN_TTL_SEC);
+      payload.token_ttl_seconds !== undefined
+        ? payload.token_ttl_seconds
+        : (prev?.token_ttl_seconds ?? DEFAULT_TOKEN_TTL_SEC);
     assertBoundedInteger(
       rawTokenTtl,
-      'token_ttl_sec',
+      'token_ttl_seconds',
       MIN_TOKEN_TTL_SEC,
       MAX_TOKEN_TTL_SEC,
     );
@@ -1148,7 +1148,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           trigger_depth,
           trigger_chain,
           payload,
-          attempt,
+          attempts,
           max_attempts,
           next_run_at,
           locked_at
@@ -1195,7 +1195,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     const authBlock = buildCallbackAuthBlock({
       config: deps.config,
       targetUserId: triggerLookup.run_as === 'none' ? null : resolvedTargetUserId,
-      tokenTtlSec: triggerLookup.token_ttl_sec,
+      tokenTtlSec: triggerLookup.token_ttl_seconds,
       nowSeconds,
       triggerDepth: nextDepth,
       triggerChain: nextChain,
@@ -1451,7 +1451,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         UPDATE ${sql.id(schema, 'system_jobs')}
         SET
           status = 'pending',
-          attempt = 0,
+          attempts = 0,
           next_run_at = ${nowIso}::timestamptz,
           locked_at = NULL,
           last_error = NULL,
@@ -1684,7 +1684,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
 
     const { trigger, targetUser, actorUser } = context;
-    const nextAttempt = job.attempt + 1;
+    const nextAttempt = job.attempts + 1;
 
     const requiresUserButMissing =
       (trigger.run_as === 'user' &&
@@ -1704,7 +1704,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           UPDATE ${sql.id(schema, 'system_jobs')}
           SET
             status = 'failed',
-            attempt = ${nextAttempt},
+            attempts = ${nextAttempt},
             locked_at = NULL,
             last_status_code = NULL,
             last_error = 'Target user is missing or inactive',
@@ -1719,7 +1719,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     const authBlock = buildCallbackAuthBlock({
       config: deps.config,
       targetUserId: trigger.run_as === 'none' ? null : job.target_user_id,
-      tokenTtlSec: trigger.token_ttl_sec,
+      tokenTtlSec: trigger.token_ttl_seconds,
       nowSeconds,
       triggerDepth: job.trigger_depth,
       triggerChain: job.trigger_chain,
@@ -1800,7 +1800,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           UPDATE ${sql.id(schema, 'system_jobs')}
           SET
             status = 'completed',
-            attempt = ${nextAttempt},
+            attempts = ${nextAttempt},
             locked_at = NULL,
             last_status_code = ${statusCode},
             last_error = NULL,
@@ -1824,7 +1824,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           UPDATE ${sql.id(schema, 'system_jobs')}
           SET
             status = 'pending',
-            attempt = ${nextAttempt},
+            attempts = ${nextAttempt},
             next_run_at = ${nextRunAtIso}::timestamptz,
             locked_at = NULL,
             last_status_code = ${statusCode},
@@ -1842,7 +1842,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         UPDATE ${sql.id(schema, 'system_jobs')}
         SET
           status = 'failed',
-          attempt = ${nextAttempt},
+          attempts = ${nextAttempt},
           locked_at = NULL,
           last_status_code = ${statusCode},
           last_error = ${failureReason},
@@ -2036,7 +2036,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
         const freshJobs: SystemJobRow[] = [];
         for (const job of batch) {
-          const attemptKey = `${job.id}:${job.attempt}`;
+          const attemptKey = `${job.id}:${job.attempts}`;
           if (!seenJobAttempts.has(attemptKey)) {
             seenJobAttempts.add(attemptKey);
             freshJobs.push(job);
@@ -2552,7 +2552,7 @@ async function insertFailedJobInTransaction(
       trigger_depth,
       trigger_chain,
       payload,
-      attempt,
+      attempts,
       max_attempts,
       last_error,
       completed_at
@@ -2600,7 +2600,7 @@ async function finalizeSyncJobOutcome(
       UPDATE ${sql.id(schema, 'system_jobs')}
       SET
         status = ${outcome.status},
-        attempt = 1,
+        attempts = 1,
         locked_at = NULL,
         last_status_code = ${outcome.statusCode},
         last_error = ${outcome.lastError},
@@ -2924,7 +2924,7 @@ function normalizeTriggerRow(row: RawTriggerDbRow): SystemTriggerRow {
   return {
     ...row,
     filter: parsedFilter,
-    token_ttl_sec: Number(row.token_ttl_sec),
+    token_ttl_seconds: Number(row.token_ttl_seconds),
     max_attempts: Number(row.max_attempts),
     timeout_ms: Number(row.timeout_ms),
   };
@@ -2953,7 +2953,7 @@ function normalizeJobRow(row: RawJobDbRow, fallbackNow: Date): SystemJobRow {
     trigger_chain: Array.isArray(row.trigger_chain) ? row.trigger_chain : [],
     payload: parsedPayload,
     response_body: parsedResponseBody,
-    attempt: Number(row.attempt),
+    attempts: Number(row.attempts),
     max_attempts: Number(row.max_attempts),
     next_run_at: normalizeTimestampString(row.next_run_at, fallbackNow),
     locked_at: row.locked_at

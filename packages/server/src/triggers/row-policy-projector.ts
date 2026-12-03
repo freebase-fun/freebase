@@ -34,7 +34,7 @@ const UNRESTRICTED_NONE_DECISION: AccessDecision = {
   allowedFields: '*',
   rowFilter: null,
   checkFilter: null,
-  rules: [{ fields: '*', rowFilter: null, checkFilter: null }],
+  rules: [{ columns: '*', rowFilter: null, checkFilter: null }],
 };
 
 const NONE_FILTER_ACTOR: RequestActor = {
@@ -334,7 +334,7 @@ function evaluateRowInMemoryWithPolicy(
       if (
         rule &&
         ruleMatches[i] === true &&
-        (rule.fields === '*' || rule.fields.has(colName))
+        (rule.columns === '*' || rule.columns.has(colName))
       ) {
         return true;
       }
@@ -348,7 +348,7 @@ function evaluateRowInMemoryWithPolicy(
     }
     let grantingCount = 0;
     for (const rule of rules) {
-      if (rule.fields === '*' || rule.fields.has(colName)) {
+      if (rule.columns === '*' || rule.columns.has(colName)) {
         if (rule.rowFilter === null) {
           return false;
         }

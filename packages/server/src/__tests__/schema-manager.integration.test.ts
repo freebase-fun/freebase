@@ -144,7 +144,7 @@ interface ExtendedUserRow {
 
 interface ExtendedFileRow {
   id: string;
-  filename_download: string;
+  original_filename: string;
   alt_text?: string | null;
   folder?: string;
   attached_to_table?: string | null;
@@ -281,15 +281,15 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
             .delete('/system/schema/tables/unauthorized_table')
             .set(headers),
           request(server.app)
-            .post('/system/schema/tables/unauthorized_table/fields')
+            .post('/system/schema/tables/unauthorized_table/columns')
             .set(headers)
             .send({ name: 'title', type: 'text' }),
           request(server.app)
-            .patch('/system/schema/tables/unauthorized_table/fields/title')
+            .patch('/system/schema/tables/unauthorized_table/columns/title')
             .set(headers)
             .send({ nullable: false }),
           request(server.app)
-            .delete('/system/schema/tables/unauthorized_table/fields/title')
+            .delete('/system/schema/tables/unauthorized_table/columns/title')
             .set(headers),
           request(server.app).post('/system/schema/relationships').set(headers).send({
             kind: 'many-to-one',
@@ -376,15 +376,15 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       for (const sysTable of nonExtensibleTables) {
         const reservedTableResList = await Promise.all([
           request(server.app)
-            .post(`/system/schema/tables/${sysTable}/fields`)
+            .post(`/system/schema/tables/${sysTable}/columns`)
             .set('Authorization', `Bearer ${adminToken}`)
             .send({ name: 'custom_note', type: 'text' }),
           request(server.app)
-            .patch(`/system/schema/tables/${sysTable}/fields/id`)
+            .patch(`/system/schema/tables/${sysTable}/columns/id`)
             .set('Authorization', `Bearer ${adminToken}`)
             .send({ nullable: true }),
           request(server.app)
-            .delete(`/system/schema/tables/${sysTable}/fields/id?confirmDelete=true`)
+            .delete(`/system/schema/tables/${sysTable}/columns/id?confirmDelete=true`)
             .set('Authorization', `Bearer ${adminToken}`),
           request(server.app)
             .post('/system/schema/relationships')
@@ -415,7 +415,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       const postReservedColFields = ['email', 'password_hash', 'password'];
       for (const col of postReservedColFields) {
         const res = await request(server.app)
-          .post('/system/schema/tables/system_users/fields')
+          .post('/system/schema/tables/system_users/columns')
           .set('Authorization', `Bearer ${adminToken}`)
           .send({ name: col, type: 'text' });
         expect(res.status).toBe(403);
@@ -425,14 +425,14 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       const patchAndDeleteReservedCols = ['email', 'id', 'password_hash', 'password'];
       for (const col of patchAndDeleteReservedCols) {
         const patchRes = await request(server.app)
-          .patch(`/system/schema/tables/system_users/fields/${col}`)
+          .patch(`/system/schema/tables/system_users/columns/${col}`)
           .set('Authorization', `Bearer ${adminToken}`)
           .send({ nullable: true });
         expect(patchRes.status).toBe(403);
         expect(readBody<ApiErrorResponse>(patchRes).error.code).toBe('RESERVED_COLUMN');
 
         const delRes = await request(server.app)
-          .delete(`/system/schema/tables/system_users/fields/${col}?confirmDelete=true`)
+          .delete(`/system/schema/tables/system_users/columns/${col}?confirmDelete=true`)
           .set('Authorization', `Bearer ${adminToken}`);
         expect(delRes.status).toBe(403);
         expect(readBody<ApiErrorResponse>(delRes).error.code).toBe('RESERVED_COLUMN');
@@ -466,7 +466,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
           name: 'customers',
           primaryKey: 'uuid',
           timestamps: true,
-          fields: [
+          columns: [
             { name: 'name', type: 'text', nullable: false },
             {
               name: 'tier',
@@ -560,7 +560,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'invoices',
           primaryKey: 'bigint',
-          fields: [{ name: 'amount', type: 'numeric', nullable: false }],
+          columns: [{ name: 'amount', type: 'numeric', nullable: false }],
         });
 
       expect(createInvoicesRes.status).toBe(201);
@@ -620,7 +620,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       const hostileDefault = "O'Reilly'; DROP TABLE customers; --";
 
       const addFieldRes = await request(server.app)
-        .post('/system/schema/tables/billing_invoices/fields')
+        .post('/system/schema/tables/billing_invoices/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'vendor_note',
@@ -655,7 +655,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
     it('supports renaming fields, toggling nullable/unique/indexed, changing & dropping defaultValue, and integer -> bigint conversion', async () => {
       const addRetryRes = await request(server.app)
-        .post('/system/schema/tables/billing_invoices/fields')
+        .post('/system/schema/tables/billing_invoices/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'retry_count',
@@ -666,7 +666,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(addRetryRes.status).toBe(201);
 
       const addCodeRes = await request(server.app)
-        .post('/system/schema/tables/billing_invoices/fields')
+        .post('/system/schema/tables/billing_invoices/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'invoice_code',
@@ -677,7 +677,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 1. Rename retry_count -> attempt_count, set nullable: false, update defaultValue -> 3
       const renameAndUpdateRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/retry_count')
+        .patch('/system/schema/tables/billing_invoices/columns/retry_count')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           newName: 'attempt_count',
@@ -702,7 +702,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 2. Toggle nullable -> true and drop default via defaultValue: null
       const dropDefaultRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/attempt_count')
+        .patch('/system/schema/tables/billing_invoices/columns/attempt_count')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           nullable: true,
@@ -726,7 +726,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 3. Toggle unique: true -> false on invoice_code
       const enableUniqueRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/invoice_code')
+        .patch('/system/schema/tables/billing_invoices/columns/invoice_code')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ unique: true });
       expect(enableUniqueRes.status).toBe(200);
@@ -747,7 +747,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(codeRowDupRes.status).toBe(409);
 
       const disableUniqueRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/invoice_code')
+        .patch('/system/schema/tables/billing_invoices/columns/invoice_code')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ unique: false });
       expect(disableUniqueRes.status).toBe(200);
@@ -763,7 +763,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 4. Toggle indexed: true -> false on attempt_count
       const enableIndexRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/attempt_count')
+        .patch('/system/schema/tables/billing_invoices/columns/attempt_count')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ indexed: true });
       expect(enableIndexRes.status).toBe(200);
@@ -772,7 +772,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       ).toBe(true);
 
       const disableIndexRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/attempt_count')
+        .patch('/system/schema/tables/billing_invoices/columns/attempt_count')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ indexed: false });
       expect(disableIndexRes.status).toBe(200);
@@ -782,7 +782,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 5. Safe type conversion: integer -> bigint
       const convertBigintRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/attempt_count')
+        .patch('/system/schema/tables/billing_invoices/columns/attempt_count')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ type: 'bigint' });
       expect(convertBigintRes.status).toBe(200);
@@ -803,14 +803,14 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
     it('rejects altering or dropping primary key column id with 400 BAD_REQUEST', async () => {
       const patchPkRes = await request(server.app)
-        .patch('/system/schema/tables/billing_invoices/fields/id')
+        .patch('/system/schema/tables/billing_invoices/columns/id')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ newName: 'invoice_pk' });
       expect(patchPkRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(patchPkRes).error.code).toBe('BAD_REQUEST');
 
       const deletePkRes = await request(server.app)
-        .delete('/system/schema/tables/billing_invoices/fields/id?confirmDelete=true')
+        .delete('/system/schema/tables/billing_invoices/columns/id?confirmDelete=true')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(deletePkRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(deletePkRes).error.code).toBe('BAD_REQUEST');
@@ -885,7 +885,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       );
       const queryRes = await request(server.app)
         .get(
-          `/billing_invoices?fields=id,amount,customer.name,customer.tier&filter=${filterParam}`,
+          `/billing_invoices?select=id,amount,customer.name,customer.tier&filter=${filterParam}`,
         )
         .set('Authorization', `Bearer ${adminToken}`);
 
@@ -909,7 +909,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'labels',
           primaryKey: 'uuid',
-          fields: [{ name: 'name', type: 'text', nullable: false, unique: true }],
+          columns: [{ name: 'name', type: 'text', nullable: false, unique: true }],
         });
       expect(createLabelsRes.status).toBe(201);
 
@@ -958,7 +958,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         expect(fk.onDelete).toBe('cascade');
       }
 
-      // Create a label, link via POST /billing_invoices_labels, and query GET /billing_invoices?fields=id,labels.name
+      // Create a label, link via POST /billing_invoices_labels, and query GET /billing_invoices?select=id,labels.name
       const labelRes = await request(server.app)
         .post('/labels')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -979,7 +979,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         JSON.stringify({ id: { _equals: primaryInvoiceId } }),
       );
       const queryRes = await request(server.app)
-        .get(`/billing_invoices?fields=id,labels.name&filter=${filterParam}`)
+        .get(`/billing_invoices?select=id,labels.name&filter=${filterParam}`)
         .set('Authorization', `Bearer ${adminToken}`);
       expect(queryRes.status).toBe(200);
       const rows = readBody<ApiListResponse<InvoiceRow>>(queryRes).data;
@@ -1022,7 +1022,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
   describe('5. Row-Count Destructive Delete Brake + Insufficient DB Privileges', () => {
     it('blocks dropping a field on a non-empty table with 409 CONFLICT { rowCount } until ?confirmDelete=true is passed', async () => {
       const blockedFieldDelRes = await request(server.app)
-        .delete('/system/schema/tables/billing_invoices/fields/amount')
+        .delete('/system/schema/tables/billing_invoices/columns/amount')
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(blockedFieldDelRes.status).toBe(409);
@@ -1032,7 +1032,9 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(Number(blockedErr.details?.rowCount)).toBeGreaterThanOrEqual(1);
 
       const confirmedFieldDelRes = await request(server.app)
-        .delete('/system/schema/tables/billing_invoices/fields/amount?confirmDelete=true')
+        .delete(
+          '/system/schema/tables/billing_invoices/columns/amount?confirmDelete=true',
+        )
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(confirmedFieldDelRes.status).toBe(200);
@@ -1041,7 +1043,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       ).toEqual({
         deleted: true,
         table: 'billing_invoices',
-        field: 'amount',
+        column: 'amount',
       });
     });
 
@@ -1111,7 +1113,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
           .post('/system/schema/tables')
           .send({
             name: 'unprivileged_table',
-            fields: [{ name: 'title', type: 'text' }],
+            columns: [{ name: 'title', type: 'text' }],
           });
 
         expect(createTableRes.status).toBe(403);
@@ -1120,7 +1122,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         );
 
         const alterTableRes = await request(restrictedServer.app)
-          .post('/system/schema/tables/customers/fields')
+          .post('/system/schema/tables/customers/columns')
           .send({
             name: 'unprivileged_col',
             type: 'text',
@@ -1144,7 +1146,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'editorial_posts',
           primaryKey: 'uuid',
-          fields: [
+          columns: [
             { name: 'title', type: 'text', nullable: false },
             {
               name: 'stage',
@@ -1164,7 +1166,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // Expand enumValues omitting both `type` and `defaultValue`
       const expandEnumRes = await request(server.app)
-        .patch('/system/schema/tables/editorial_posts/fields/stage')
+        .patch('/system/schema/tables/editorial_posts/columns/stage')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           enumValues: ['draft', 'review', 'published'],
@@ -1201,7 +1203,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
     it('converts an enum field to text cleanly with 200 and cleans up orphaned enum types without 2BP01', async () => {
       const convertTextRes = await request(server.app)
-        .patch('/system/schema/tables/editorial_posts/fields/stage')
+        .patch('/system/schema/tables/editorial_posts/columns/stage')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ type: 'text' });
 
@@ -1235,7 +1237,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
     it('drops column default when defaultValue: null is sent so hasDefault === false in GET /system/schema', async () => {
       const dropDefaultRes = await request(server.app)
-        .patch('/system/schema/tables/editorial_posts/fields/summary')
+        .patch('/system/schema/tables/editorial_posts/columns/summary')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ defaultValue: null });
 
@@ -1268,14 +1270,14 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
   });
 
   describe('7. Policy Lifecycle & Fail-Closed Safety Across DDL Changes', () => {
-    it('fails closed to false on a policy rule referencing a dropped column without 400 UNKNOWN_FIELD while keeping valid rules active', async () => {
+    it('fails closed to false on a policy rule referencing a dropped column without 400 UNKNOWN_COLUMN while keeping valid rules active', async () => {
       const createTableRes = await request(server.app)
         .post('/system/schema/tables')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'policy_docs',
           primaryKey: 'uuid',
-          fields: [
+          columns: [
             { name: 'title', type: 'text', nullable: false },
             { name: 'visibility', type: 'text', nullable: false },
             { name: 'secret_flag', type: 'text', nullable: true },
@@ -1324,7 +1326,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
             {
               table: 'policy_docs',
               action: 'read',
-              fields: '*',
+              columns: '*',
               rowFilter: { secret_flag: { _equals: 'ok' } },
             },
           ],
@@ -1342,7 +1344,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
             {
               table: 'policy_docs',
               action: 'read',
-              fields: ['id', 'title', 'visibility'],
+              columns: ['id', 'title', 'visibility'],
               rowFilter: { visibility: { _equals: 'public' } },
             },
           ],
@@ -1373,11 +1375,13 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // Admin drops secret_flag
       const dropFieldRes = await request(server.app)
-        .delete('/system/schema/tables/policy_docs/fields/secret_flag?confirmDelete=true')
+        .delete(
+          '/system/schema/tables/policy_docs/columns/secret_flag?confirmDelete=true',
+        )
         .set('Authorization', `Bearer ${adminToken}`);
       expect(dropFieldRes.status).toBe(200);
 
-      // Member calling GET /policy_docs does NOT get 400 UNKNOWN_FIELD:
+      // Member calling GET /policy_docs does NOT get 400 UNKNOWN_COLUMN:
       // dropped-column rule fails closed to false while valid sibling rule continues working
       const afterDropListRes = await request(server.app)
         .get('/policy_docs')
@@ -1425,7 +1429,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'archived_policy_docs',
           primaryKey: 'uuid',
-          fields: [
+          columns: [
             { name: 'title', type: 'text', nullable: false },
             { name: 'visibility', type: 'text', nullable: false },
           ],
@@ -1451,14 +1455,14 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
   });
 
   describe('8. Concurrent Schema Mutations & Reserved/Invalid Guardrails', () => {
-    it('executes 5 concurrent POST /system/schema/tables/:table/fields requests cleanly with zero 500 races', async () => {
+    it('executes 5 concurrent POST /system/schema/tables/:table/columns requests cleanly with zero 500 races', async () => {
       const createTableRes = await request(server.app)
         .post('/system/schema/tables')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'concurrent_metrics',
           primaryKey: 'uuid',
-          fields: [{ name: 'label', type: 'text', nullable: false }],
+          columns: [{ name: 'label', type: 'text', nullable: false }],
         });
       expect(createTableRes.status).toBe(201);
 
@@ -1478,7 +1482,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       const responses = await Promise.all(
         parallelFields.map((fieldDef) =>
           request(server.app)
-            .post('/system/schema/tables/concurrent_metrics/fields')
+            .post('/system/schema/tables/concurrent_metrics/columns')
             .set('Authorization', `Bearer ${adminToken}`)
             .send(fieldDef),
         ),
@@ -1536,15 +1540,32 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(protoTableRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(protoTableRes).error.code).toBe('BAD_REQUEST');
 
+      // Legacy `fields` property on POST /system/schema/tables -> 400 BAD_REQUEST (must use `columns`)
+      const legacyFieldsTableRes = await request(server.app)
+        .post('/system/schema/tables')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'legacy_fields_table',
+          fields: [{ name: 'title', type: 'text' }],
+        });
+      expect(legacyFieldsTableRes.status).toBe(400);
+      expect(readBody<ApiErrorResponse>(legacyFieldsTableRes).error.code).toBe(
+        'BAD_REQUEST',
+      );
+      const legacyFieldsTableCheck = await request(server.app)
+        .get('/legacy_fields_table')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(legacyFieldsTableCheck.status).toBe(404);
+
       const andFieldRes = await request(server.app)
-        .post('/system/schema/tables/concurrent_metrics/fields')
+        .post('/system/schema/tables/concurrent_metrics/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: '_and', type: 'text' });
       expect(andFieldRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(andFieldRes).error.code).toBe('BAD_REQUEST');
 
       const protoFieldRes = await request(server.app)
-        .post('/system/schema/tables/concurrent_metrics/fields')
+        .post('/system/schema/tables/concurrent_metrics/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: '__proto__', type: 'text' });
       expect(protoFieldRes.status).toBe(400);
@@ -1567,7 +1588,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       );
 
       const nonUniqueFieldFkRes = await request(server.app)
-        .post('/system/schema/tables/concurrent_metrics/fields')
+        .post('/system/schema/tables/concurrent_metrics/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'customer_name_fk',
@@ -1595,7 +1616,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       );
 
       const sysPoliciesFieldFkRes = await request(server.app)
-        .post('/system/schema/tables/concurrent_metrics/fields')
+        .post('/system/schema/tables/concurrent_metrics/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'policy_ref_id',
@@ -1607,7 +1628,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         'RESERVED_TABLE',
       );
 
-      // FK targeting system_users succeeds via both /relationships and /fields
+      // FK targeting system_users succeeds via both /relationships and /columns
       const sysUsersRelRes = await request(server.app)
         .post('/system/schema/relationships')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -1629,7 +1650,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(sysUsersRel.onDelete).toBe('set_null');
 
       const sysUsersFieldFkRes = await request(server.app)
-        .post('/system/schema/tables/concurrent_metrics/fields')
+        .post('/system/schema/tables/concurrent_metrics/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'reviewer_id',
@@ -1656,7 +1677,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         JSON.stringify({ id: { _equals: ownedMetricId } }),
       );
       const relQueryRes = await request(server.app)
-        .get(`/concurrent_metrics?fields=id,label,owner.email&filter=${filterParam}`)
+        .get(`/concurrent_metrics?select=id,label,owner.email&filter=${filterParam}`)
         .set('Authorization', `Bearer ${adminToken}`);
       expect(relQueryRes.status).toBe(200);
       const relRows = readBody<ApiListResponse<ConcurrentMetricRow>>(relQueryRes).data;
@@ -1703,7 +1724,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(filesMeta.name).toBe('system_files');
       expect(filesMeta.isSystem).toBe(true);
       expect(filesMeta.columns.length).toBeGreaterThan(0);
-      expect(filesMeta.columns.map((c) => c.name)).toContain('filename_download');
+      expect(filesMeta.columns.map((c) => c.name)).toContain('original_filename');
       for (const col of filesMeta.columns) {
         expect(col.isSystem).toBe(true);
       }
@@ -1761,7 +1782,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       // 1. 400 BAD_REQUEST when adding a non-nullable custom column without defaultValue
       for (const sysTable of ['system_users', 'system_files', 'system_roles']) {
         const badColRes = await request(server.app)
-          .post(`/system/schema/tables/${sysTable}/fields`)
+          .post(`/system/schema/tables/${sysTable}/columns`)
           .set('Authorization', `Bearer ${adminToken}`)
           .send({ name: 'required_without_default', type: 'text', nullable: false });
         expect(badColRes.status).toBe(400);
@@ -1799,7 +1820,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // 3. Add custom columns on system_users, system_files, and system_roles
       const addBioRes = await request(server.app)
-        .post('/system/schema/tables/system_users/fields')
+        .post('/system/schema/tables/system_users/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'bio', type: 'text', nullable: true });
       expect(addBioRes.status).toBe(201);
@@ -1808,7 +1829,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       ).toBe(false);
 
       const addPlanTierRes = await request(server.app)
-        .post('/system/schema/tables/system_users/fields')
+        .post('/system/schema/tables/system_users/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'plan_tier',
@@ -1826,13 +1847,13 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(planTierMeta.enumValues).toEqual(['free', 'pro', 'enterprise']);
 
       const addAltTextRes = await request(server.app)
-        .post('/system/schema/tables/system_files/fields')
+        .post('/system/schema/tables/system_files/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'alt_text', type: 'text', nullable: true });
       expect(addAltTextRes.status).toBe(201);
 
       const addFolderRes = await request(server.app)
-        .post('/system/schema/tables/system_files/fields')
+        .post('/system/schema/tables/system_files/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'folder',
@@ -1843,21 +1864,21 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(addFolderRes.status).toBe(201);
 
       const addBadgeColorRes = await request(server.app)
-        .post('/system/schema/tables/system_roles/fields')
+        .post('/system/schema/tables/system_roles/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'badge_color', type: 'text', nullable: true });
       expect(addBadgeColorRes.status).toBe(201);
 
-      // 4. Verify PATCH /fields guardrails on system_users and system_files
+      // 4. Verify PATCH /columns guardrails on system_users and system_files
       const setBioNotNullRes = await request(server.app)
-        .patch('/system/schema/tables/system_users/fields/bio')
+        .patch('/system/schema/tables/system_users/columns/bio')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ nullable: false });
       expect(setBioNotNullRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(setBioNotNullRes).error.code).toBe('BAD_REQUEST');
 
       const dropPlanDefaultRes = await request(server.app)
-        .patch('/system/schema/tables/system_users/fields/plan_tier')
+        .patch('/system/schema/tables/system_users/columns/plan_tier')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ defaultValue: null });
       expect(dropPlanDefaultRes.status).toBe(400);
@@ -1866,7 +1887,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       );
 
       const changeFolderTypeRes = await request(server.app)
-        .patch('/system/schema/tables/system_files/fields/folder')
+        .patch('/system/schema/tables/system_files/columns/folder')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ type: 'integer' });
       expect(changeFolderTypeRes.status).toBe(400);
@@ -1876,7 +1897,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       for (const reservedNewName of ['password', 'email']) {
         const renameReservedRes = await request(server.app)
-          .patch('/system/schema/tables/system_users/fields/bio')
+          .patch('/system/schema/tables/system_users/columns/bio')
           .set('Authorization', `Bearer ${adminToken}`)
           .send({ newName: reservedNewName });
         expect(renameReservedRes.status).toBe(403);
@@ -1958,7 +1979,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send('hero-banner-binary-body');
       expect(uploadRes.status).toBe(201);
       const uploadedFile = readBody<ApiItemResponse<ExtendedFileRow>>(uploadRes).data;
-      expect(uploadedFile.filename_download).toBe('hero-banner.txt');
+      expect(uploadedFile.original_filename).toBe('hero-banner.txt');
       expect(uploadedFile.alt_text).toBeNull();
       expect(uploadedFile.folder).toBe('general');
       const uploadedFileId = uploadedFile.id;
@@ -2044,7 +2065,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       const nestedUserReadRes = await request(server.app)
         .get(
-          `/system/users/${customUserId}?fields=id,email,primary_role.name,primary_role.badge_color`,
+          `/system/users/${customUserId}?select=id,email,primary_role.name,primary_role.badge_color`,
         )
         .set('Authorization', `Bearer ${adminToken}`);
       expect(nestedUserReadRes.status).toBe(200);
@@ -2217,7 +2238,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       for (const item of customFieldDrops) {
         if (item.checkBrake) {
           const brakeRes = await request(server.app)
-            .delete(`/system/schema/tables/${item.table}/fields/${item.field}`)
+            .delete(`/system/schema/tables/${item.table}/columns/${item.field}`)
             .set('Authorization', `Bearer ${adminToken}`);
           expect(brakeRes.status).toBe(409);
           const errBody = readBody<ApiErrorResponse>(brakeRes).error;
@@ -2227,21 +2248,21 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
         const delRes = await request(server.app)
           .delete(
-            `/system/schema/tables/${item.table}/fields/${item.field}?confirmDelete=true`,
+            `/system/schema/tables/${item.table}/columns/${item.field}?confirmDelete=true`,
           )
           .set('Authorization', `Bearer ${adminToken}`);
         expect(delRes.status).toBe(200);
         expect(readBody<ApiItemResponse<DeleteFieldResult>>(delRes).data).toEqual({
           deleted: true,
           table: item.table,
-          field: item.field,
+          column: item.field,
         });
       }
 
       // Verify built-in relation names on system_users (e.g. `system_roles`) cannot be hijacked by custom columns,
       // and custom FK `system_roles_id` safely falls back without displacing built-in `system_roles`
       const hijackSysRolesColRes = await request(server.app)
-        .post('/system/schema/tables/system_users/fields')
+        .post('/system/schema/tables/system_users/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'system_roles', type: 'text', nullable: true });
       expect(hijackSysRolesColRes.status).toBe(403);
@@ -2292,7 +2313,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       // Verify `DEFAULT NULL` + `SET NOT NULL` bypass is blocked on system_users
       const nullDefColRes = await request(server.app)
-        .post('/system/schema/tables/system_users/fields')
+        .post('/system/schema/tables/system_users/columns')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'temp_null_def',
@@ -2303,7 +2324,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       expect(nullDefColRes.status).toBe(201);
 
       const blockedSetNotNullOnNullDefRes = await request(server.app)
-        .patch('/system/schema/tables/system_users/fields/temp_null_def')
+        .patch('/system/schema/tables/system_users/columns/temp_null_def')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ nullable: false });
       expect(blockedSetNotNullOnNullDefRes.status).toBe(400);
@@ -2313,7 +2334,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
       const dropTempNullDefRes = await request(server.app)
         .delete(
-          '/system/schema/tables/system_users/fields/temp_null_def?confirmDelete=true',
+          '/system/schema/tables/system_users/columns/temp_null_def?confirmDelete=true',
         )
         .set('Authorization', `Bearer ${adminToken}`);
       expect(dropTempNullDefRes.status).toBe(200);
@@ -2355,7 +2376,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'rel_authors',
           primaryKey: 'uuid',
-          fields: [{ name: 'name', type: 'text', nullable: false }],
+          columns: [{ name: 'name', type: 'text', nullable: false }],
         });
       expect(createAuthorsRes.status).toBe(201);
 
@@ -2365,7 +2386,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'rel_books',
           primaryKey: 'uuid',
-          fields: [{ name: 'title', type: 'text', nullable: false }],
+          columns: [{ name: 'title', type: 'text', nullable: false }],
         });
       expect(createBooksRes.status).toBe(201);
 
@@ -2591,7 +2612,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({
           name: 'rel_audit',
           primaryKey: 'uuid',
-          fields: [{ name: 'action', type: 'text', nullable: false }],
+          columns: [{ name: 'action', type: 'text', nullable: false }],
         });
       expect(createAuditRes.status).toBe(201);
 

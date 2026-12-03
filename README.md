@@ -54,7 +54,7 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 │   ├── quickstart.md          # 5-minute end-to-end build guide
 │   ├── architecture.md        # Core rules, tradeoffs, routing, and roadmap
 │   ├── tables-and-links.md    # Existing Postgres discovery & HTTP schema builder
-│   ├── reading-data.md        # Fields, joins, filters, bookmarks, and summaries
+│   ├── reading-data.md        # Columns, joins, filters, bookmarks, and summaries
 │   ├── writing-data.md        # CRUD, transactional nested writes, and batches
 │   ├── auth.md                # Users, sessions, passwordless, social & SSO sign-in, and API tokens
 │   ├── permissions.md         # Allow-only roles, policies, row/check filters, and masking
@@ -128,39 +128,39 @@ curl http://localhost:3000/system/health
 
 ## HTTP Routes
 
-| Route                                       | What It Does                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /:table`                               | List, filter, sort, page, or group rows                            |
-| `GET /:table/:id`                           | Get one row by ID                                                  |
-| `POST /:table`                              | Create a row and get the saved row back                            |
-| `PATCH /:table/:id`                         | Update a row by ID and get the saved row back                      |
-| `DELETE /:table/:id`                        | Delete a row by ID                                                 |
-| `DELETE /:table?filter=...`                 | Delete matching rows (including join-table links)                  |
-| `POST /system/batch`                        | Run multiple creates, updates, and deletes all-or-nothing          |
-| `POST /system/login`                        | Sign in with password, magic link, or OAuth code; get fresh tokens |
-| `POST /system/magic-link/request`           | Queue a single-use magic-link sign-in email                        |
-| `GET /system/oauth/:provider`               | Start Google or GitHub sign-in (`/callback` returns a 60s code)    |
-| `POST /system/refresh`                      | Trade a refresh token for fresh tokens                             |
-| `POST /system/logout`                       | End a session right away                                           |
-| `POST /system/password-reset/*`             | Send a reset email (`/request`) or set a new password (`/confirm`) |
-| `POST /system/api-tokens`                   | Create an API token for an AI agent or script                      |
-| `POST /system/mcp`                          | MCP endpoint for AI tools, limited to what the token can access    |
-| `POST /system/files/upload`                 | Upload a file to local disk or S3                                  |
-| `GET /system/files/:id/content`             | View, stream, or download a file                                   |
-| `GET /system/docs`                          | Interactive API browser                                            |
-| `GET /system/openapi.json`                  | Live OpenAPI 3.1 JSON, filtered to what you can access             |
-| `GET /system/schema`                        | See tables, columns, indexes, and links (admin only)               |
-| `/system/schema/*`                          | Add, edit, or drop tables, columns, and links (admin only)         |
-| `POST /system/schema/refresh`               | Reload tables and OpenAPI docs after external DB changes           |
-| `GET /system/health`                        | Check that server and database are up                              |
-| `GET`, `PATCH /system/settings`             | Read or flip global settings (like WebSockets)                     |
-| `GET`, `PATCH /system/tables`               | Turn WebSockets on or off per table                                |
-| `ws://<host>/system/websockets`             | Live stream of row creates, updates, and deletes you can see       |
-| `/system/triggers`                          | Create, pause, or delete data, auth, cron, and endpoint triggers   |
-| `POST /system/automations/:idOrSlug`        | Run a custom sync or async automation endpoint by ID or slug       |
-| `/system/jobs`, `/system/jobs/:id/retry`    | Inspect, prune, or replay trigger delivery jobs                    |
-| `POST /system/email/send`, `/system/emails` | Queue outbound emails and inspect or prune envelope delivery logs  |
-| `/system/:slug`                             | Manage users, roles, rules, assignments, and API tokens            |
+| Route                                        | What It Does                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /:table`                                | List, filter, sort, page, or group rows                            |
+| `GET /:table/:id`                            | Get one row by ID                                                  |
+| `POST /:table`                               | Create a row and get the saved row back                            |
+| `PATCH /:table/:id`                          | Update a row by ID and get the saved row back                      |
+| `DELETE /:table/:id`                         | Delete a row by ID                                                 |
+| `DELETE /:table?filter=...`                  | Delete matching rows (including join-table links)                  |
+| `POST /system/batch`                         | Run multiple creates, updates, and deletes all-or-nothing          |
+| `POST /system/login`                         | Sign in with password, magic link, or OAuth code; get fresh tokens |
+| `POST /system/magic_link/request`            | Queue a single-use magic-link sign-in email                        |
+| `GET /system/oauth/:provider`                | Start Google or GitHub sign-in (`/callback` returns a 60s code)    |
+| `POST /system/refresh`                       | Trade a refresh token for fresh tokens                             |
+| `POST /system/logout`                        | End a session right away                                           |
+| `POST /system/password_reset/*`              | Send a reset email (`/request`) or set a new password (`/confirm`) |
+| `POST /system/api_tokens`                    | Create an API token for an AI agent or script                      |
+| `POST /system/mcp`                           | MCP endpoint for AI tools, limited to what the token can access    |
+| `POST /system/files/upload`                  | Upload a file to local disk or S3                                  |
+| `GET /system/files/:id/content`              | View, stream, or download a file                                   |
+| `GET /system/docs`                           | Interactive API browser                                            |
+| `GET /system/openapi.json`                   | Live OpenAPI 3.1 JSON, filtered to what you can access             |
+| `GET /system/schema`                         | See tables, columns, indexes, and links (admin only)               |
+| `/system/schema/*`                           | Add, edit, or drop tables, columns, and links (admin only)         |
+| `POST /system/schema/refresh`                | Reload tables and OpenAPI docs after external DB changes           |
+| `GET /system/health`                         | Check that server and database are up                              |
+| `GET`, `PATCH /system/settings`              | Read or flip global settings (like WebSockets)                     |
+| `GET`, `PATCH /system/tables`                | Turn WebSockets on or off per table                                |
+| `ws://<host>/system/websockets`              | Live stream of row creates, updates, and deletes you can see       |
+| `/system/triggers`                           | Create, pause, or delete data, auth, cron, and endpoint triggers   |
+| `POST /system/automations/:idOrSlug`         | Run a custom sync or async automation endpoint by ID or slug       |
+| `/system/jobs`, `/system/jobs/:id/retry`     | Inspect, prune, or replay trigger delivery jobs                    |
+| `POST /system/emails/send`, `/system/emails` | Queue outbound emails and inspect or prune envelope delivery logs  |
+| `/system/:slug`                              | Manage users, roles, rules, assignments, and API tokens            |
 
 ## Settings
 

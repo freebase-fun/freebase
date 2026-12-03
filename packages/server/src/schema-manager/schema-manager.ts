@@ -71,7 +71,7 @@ export interface CreateTableRequest {
   name: string;
   primaryKey?: ManagedPrimaryKeyKind;
   timestamps?: boolean;
-  fields?: CreateFieldInput[];
+  columns?: CreateFieldInput[];
 }
 
 export interface RenameTableRequest {
@@ -184,7 +184,7 @@ export interface DeleteTableResult {
 export interface DeleteFieldResult {
   deleted: true;
   table: string;
-  field: string;
+  column: string;
 }
 
 export type CreateRelationshipResult =
@@ -1043,7 +1043,6 @@ async function findManagedPolymorphicCheckConstraints(
   const prefixes: string[] = [];
   for (const srcName of candidateSourceNames) {
     prefixes.push(buildSafeIdentifierBase([srcName, relationName, 'poly_check']));
-    prefixes.push(buildSafeIdentifierBase([srcName, relationName, 'm2a_check']));
   }
 
   const matched: string[] = [];
@@ -2080,12 +2079,12 @@ function resolveForeignKeyOnDelete(
     throw new AppError(
       'BAD_REQUEST',
       fieldLabel
-        ? `Field "${fieldLabel}" must be nullable when onDelete is "set_null"`
+        ? `Column "${fieldLabel}" must be nullable when onDelete is "set_null"`
         : 'onDelete: "set_null" requires nullable !== false',
       {
         targetTable: targetTableName,
         onDelete: parsed,
-        ...(fieldLabel ? { field: fieldLabel } : {}),
+        ...(fieldLabel ? { column: fieldLabel } : {}),
       },
     );
   }
@@ -2117,8 +2116,8 @@ function normalizeCreateFieldSpec(
   singleUniqueColumns: ReadonlySet<string>,
   selfTableContext?: { name: string },
 ): NormalizedFieldSpec {
-  const input = assertPlainObject(rawInput, 'Field definition');
-  const name = assertValidIdentifier(input.name, 'Field name');
+  const input = assertPlainObject(rawInput, 'Column definition');
+  const name = assertValidIdentifier(input.name, 'Column name');
   const type = assertManagedFieldType(input.type);
 
   if (input.nullable !== undefined && typeof input.nullable !== 'boolean') {
@@ -2150,7 +2149,7 @@ function normalizeCreateFieldSpec(
     if (defaultValue === null && !nullable) {
       throw new AppError(
         'VALIDATION_ERROR',
-        `Cannot set null default on non-nullable field "${name}"`,
+        `Cannot set null default on non-nullable column "${name}"`,
       );
     }
     buildDefaultValueSql(defaultValue, type, { enumValues });
@@ -2158,7 +2157,7 @@ function normalizeCreateFieldSpec(
 
   let reference: NormalizedFieldSpec['reference'];
   if (input.references !== undefined) {
-    const rawRef = assertPlainObject(input.references, 'Field references');
+    const rawRef = assertPlainObject(input.references, 'Column references');
     const targetTableName = assertValidIdentifier(rawRef.table, 'Referenced table');
 
     if (selfTableContext && targetTableName === selfTableContext.name) {
@@ -2461,6 +2460,28 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
 
     async createTable(rawInput: CreateTableRequest): Promise<ManagedTableMetadata> {
       const input = assertPlainObject(rawInput);
+      const allowedCreateTableKeys = new Set([
+        'name',
+        'primaryKey',
+        'timestamps',
+        'columns',
+      ]);
+      for (const key of Object.keys(input)) {
+        if (!allowedCreateTableKeys.has(key)) {
+          if (key === 'fields') {
+            throw new AppError(
+              'BAD_REQUEST',
+              'Unknown property "fields" on create table request; use "columns" instead',
+              { property: key },
+            );
+          }
+          throw new AppError(
+            'BAD_REQUEST',
+            `Unknown property "${key}" on create table request`,
+            { property: key },
+          );
+        }
+      }
       const schemaName = deps.getSchemaRegistry().schemaName;
 
       const tableName = assertValidUserTableName(input.name, 'Table name');
@@ -2471,10 +2492,10 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
       }
       const includeTimestamps = input.timestamps !== false;
 
-      if (input.fields !== undefined && !Array.isArray(input.fields)) {
-        throw new AppError('BAD_REQUEST', 'fields must be an array');
+      if (input.columns !== undefined && !Array.isArray(input.columns)) {
+        throw new AppError('BAD_REQUEST', 'columns must be an array');
       }
-      const rawFields: unknown[] = input.fields ?? [];
+      const rawFields: unknown[] = input.columns ?? [];
 
       await deps.dbClient.withTimeout(async (trx) => {
         await acquireSchemaDdlLock(trx, schemaName);
@@ -2509,7 +2530,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'BAD_REQUEST',
               `Duplicate or reserved column name "${spec.name}" in table "${tableName}"`,
-              { table: tableName, field: spec.name },
+              { table: tableName, column: spec.name },
             );
           }
           seenColumns.add(spec.name);
@@ -2794,7 +2815,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
         rawTableName,
         'Table name',
       );
-      assertPlainObject(rawInput, 'Field definition');
+      assertPlainObject(rawInput, 'Column definition');
 
       const createdFieldName = await deps.dbClient.withTimeout(async (trx) => {
         await acquireSchemaDdlLock(trx, schemaName);
@@ -2822,7 +2843,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           throw new AppError(
             'RESERVED_COLUMN',
             `Column "${spec.name}" on table "${table.name}" is a built-in system column and cannot be added or modified`,
-            { table: table.name, field: spec.name },
+            { table: table.name, column: spec.name },
           );
         }
 
@@ -2834,15 +2855,15 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           throw new AppError(
             'BAD_REQUEST',
             `Custom column "${spec.name}" on system table "${table.name}" must be nullable or define a defaultValue`,
-            { table: table.name, field: spec.name },
+            { table: table.name, column: spec.name },
           );
         }
 
         if (table.columns.has(spec.name)) {
           throw new AppError(
             'CONFLICT',
-            `Field "${spec.name}" already exists on table "${table.name}"`,
-            { table: table.name, field: spec.name },
+            `Column "${spec.name}" already exists on table "${table.name}"`,
+            { table: table.name, column: spec.name },
           );
         }
 
@@ -2856,8 +2877,8 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
         if (existingPolyOnCreate.some((rel) => rel.name === spec.name)) {
           throw new AppError(
             'CONFLICT',
-            `Field "${spec.name}" collides with polymorphic relation "${spec.name}" on table "${table.name}"`,
-            { table: table.name, field: spec.name },
+            `Column "${spec.name}" collides with polymorphic relation "${spec.name}" on table "${table.name}"`,
+            { table: table.name, column: spec.name },
           );
         }
 
@@ -2950,7 +2971,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
         rawTableName,
         'Table name',
       );
-      const fieldName = assertValidIdentifier(rawFieldName, 'Field name');
+      const fieldName = assertValidIdentifier(rawFieldName, 'Column name');
 
       const { finalColumnName, commitPolyColumnRename } = await deps.dbClient.withTimeout(
         async (trx) => {
@@ -2970,7 +2991,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'RESERVED_COLUMN',
               `Column "${fieldName}" on table "${table.name}" is a built-in system column and cannot be modified`,
-              { table: table.name, field: fieldName },
+              { table: table.name, column: fieldName },
             );
           }
 
@@ -2978,8 +2999,8 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           if (!existingCol) {
             throw new AppError(
               'NOT_FOUND',
-              `Field "${fieldName}" not found on table "${table.name}"`,
-              { table: table.name, field: fieldName },
+              `Column "${fieldName}" not found on table "${table.name}"`,
+              { table: table.name, column: fieldName },
             );
           }
 
@@ -2987,7 +3008,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'BAD_REQUEST',
               `Cannot alter primary key column "${fieldName}"`,
-              { table: table.name, field: fieldName },
+              { table: table.name, column: fieldName },
             );
           }
 
@@ -3019,7 +3040,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           ) {
             throw new AppError(
               'BAD_REQUEST',
-              'Update payload must specify at least one field change',
+              'Update payload must specify at least one column change',
             );
           }
 
@@ -3033,22 +3054,22 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
 
           let finalFieldName = fieldName;
           if (hasNewName) {
-            finalFieldName = assertValidIdentifier(input.newName, 'New field name');
+            finalFieldName = assertValidIdentifier(input.newName, 'New column name');
             if (
               table.isSystem &&
               isReservedSystemColumnOrVirtualField(table.name, finalFieldName)
             ) {
               throw new AppError(
                 'RESERVED_COLUMN',
-                `Column "${finalFieldName}" on table "${table.name}" is a built-in system column and cannot be used as a field name`,
-                { table: table.name, field: finalFieldName },
+                `Column "${finalFieldName}" on table "${table.name}" is a built-in system column and cannot be used as a column name`,
+                { table: table.name, column: finalFieldName },
               );
             }
             if (finalFieldName !== fieldName && table.columns.has(finalFieldName)) {
               throw new AppError(
                 'CONFLICT',
-                `Field "${finalFieldName}" already exists on table "${table.name}"`,
-                { table: table.name, field: finalFieldName },
+                `Column "${finalFieldName}" already exists on table "${table.name}"`,
+                { table: table.name, column: finalFieldName },
               );
             }
             if (
@@ -3057,8 +3078,8 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             ) {
               throw new AppError(
                 'CONFLICT',
-                `Field "${finalFieldName}" collides with polymorphic relation "${finalFieldName}" on table "${table.name}"`,
-                { table: table.name, field: finalFieldName },
+                `Column "${finalFieldName}" collides with polymorphic relation "${finalFieldName}" on table "${table.name}"`,
+                { table: table.name, column: finalFieldName },
               );
             }
           }
@@ -3097,7 +3118,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'BAD_REQUEST',
               `Cannot change polymorphic relation column "${fieldName}" to type "${targetType}"; polymorphic columns must remain "text"`,
-              { table: table.name, field: fieldName, type: targetType },
+              { table: table.name, column: fieldName, type: targetType },
             );
           }
 
@@ -3171,7 +3192,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
               throw new AppError(
                 'BAD_REQUEST',
                 `Custom column "${finalFieldName}" on system table "${table.name}" must remain nullable or have a defaultValue`,
-                { table: table.name, field: finalFieldName },
+                { table: table.name, column: finalFieldName },
               );
             }
           }
@@ -3394,7 +3415,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
         rawTableName,
         'Table name',
       );
-      const fieldName = assertValidIdentifier(rawFieldName, 'Field name');
+      const fieldName = assertValidIdentifier(rawFieldName, 'Column name');
 
       const commitPolyColumnDelete = await deps.dbClient.withTimeout(async (trx) => {
         await acquireSchemaDdlLock(trx, schemaName);
@@ -3413,7 +3434,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           throw new AppError(
             'RESERVED_COLUMN',
             `Column "${fieldName}" on table "${table.name}" is a built-in system column and cannot be deleted`,
-            { table: table.name, field: fieldName },
+            { table: table.name, column: fieldName },
           );
         }
 
@@ -3422,8 +3443,8 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
         if (!existingCol) {
           throw new AppError(
             'NOT_FOUND',
-            `Field "${fieldName}" not found on table "${table.name}"`,
-            { table: table.name, field: fieldName },
+            `Column "${fieldName}" not found on table "${table.name}"`,
+            { table: table.name, column: fieldName },
           );
         }
 
@@ -3431,7 +3452,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           throw new AppError(
             'BAD_REQUEST',
             `Cannot drop primary key column "${fieldName}"`,
-            { table: table.name, field: fieldName },
+            { table: table.name, column: fieldName },
           );
         }
 
@@ -3443,10 +3464,10 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
           (cnt, rowCount) =>
             new AppError(
               'CONFLICT',
-              `Table "${table.name}" contains ${cnt} row(s); pass confirmDelete: true to delete field "${fieldName}"`,
+              `Table "${table.name}" contains ${cnt} row(s); pass confirmDelete: true to delete column "${fieldName}"`,
               {
                 table: table.name,
-                field: fieldName,
+                column: fieldName,
                 rowCount,
               },
             ),
@@ -3479,7 +3500,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
       return {
         deleted: true,
         table: validatedTableName,
-        field: fieldName,
+        column: fieldName,
       };
     },
 
@@ -3519,7 +3540,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'RESERVED_COLUMN',
               `Column "${sourceColumn}" on table "${srcTable.name}" is a built-in system column and cannot be modified`,
-              { table: srcTable.name, field: sourceColumn },
+              { table: srcTable.name, column: sourceColumn },
             );
           }
 
@@ -3544,7 +3565,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'BAD_REQUEST',
               `Custom foreign key column "${sourceColumn}" on system table "${srcTable.name}" must be nullable (or create the column with a defaultValue first)`,
-              { table: srcTable.name, field: sourceColumn },
+              { table: srcTable.name, column: sourceColumn },
             );
           }
 
@@ -3928,7 +3949,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
                 throw new AppError(
                   'RESERVED_COLUMN',
                   `Column or relation name "${candidateField}" on table "${srcTable.name}" is reserved by the platform`,
-                  { table: srcTable.name, field: candidateField },
+                  { table: srcTable.name, column: candidateField },
                 );
               }
             }
@@ -4610,7 +4631,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
                 throw new AppError(
                   'BAD_REQUEST',
                   `Cannot drop primary key column "${colName}"`,
-                  { table: table.name, field: colName },
+                  { table: table.name, column: colName },
                 );
               }
             }
@@ -4628,7 +4649,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
                     {
                       table: table.name,
                       constraintName,
-                      fields: colsToDrop,
+                      columns: colsToDrop,
                       rowCount,
                     },
                   ),
@@ -4695,7 +4716,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
             throw new AppError(
               'BAD_REQUEST',
               `Cannot drop primary key column "${singleFkCol}"`,
-              { table: table.name, field: singleFkCol },
+              { table: table.name, column: singleFkCol },
             );
           }
 
@@ -4712,7 +4733,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
                   {
                     table: table.name,
                     constraintName,
-                    field: singleFkCol,
+                    column: singleFkCol,
                     rowCount,
                   },
                 ),
