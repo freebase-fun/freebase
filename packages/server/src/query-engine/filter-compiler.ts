@@ -416,8 +416,8 @@ async function compileComparisonNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.field}" on table "${table.name}"`,
-        { table: table.name, field: node.field },
+        `Unknown column "${node.field}" on table "${table.name}"`,
+        { table: table.name, column: node.field },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -432,8 +432,8 @@ async function compileComparisonNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.field}" on table "${table.name}"`,
-        { table: table.name, field: node.field },
+        `Unknown column "${node.field}" on table "${table.name}"`,
+        { table: table.name, column: node.field },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -451,8 +451,8 @@ async function compileComparisonNode(
       }
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.field}" on table "${table.name}"`,
-        { table: table.name, field: node.field },
+        `Unknown column "${node.field}" on table "${table.name}"`,
+        { table: table.name, column: node.field },
       );
     }
   }
@@ -721,8 +721,8 @@ async function compileRelationNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.relation}" on table "${table.name}"`,
-        { table: table.name, field: node.relation },
+        `Unknown column "${node.relation}" on table "${table.name}"`,
+        { table: table.name, column: node.relation },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -745,8 +745,8 @@ async function compileRelationNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.relation}" on table "${table.name}"`,
-        { table: table.name, field: node.relation },
+        `Unknown column "${node.relation}" on table "${table.name}"`,
+        { table: table.name, column: node.relation },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -757,8 +757,8 @@ async function compileRelationNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.relation}" on table "${table.name}"`,
-        { table: table.name, field: node.relation },
+        `Unknown column "${node.relation}" on table "${table.name}"`,
+        { table: table.name, column: node.relation },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -772,8 +772,8 @@ async function compileRelationNode(
       if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${node.relation}" on table "${table.name}"`,
-          { table: table.name, field: node.relation },
+          `Unknown column "${node.relation}" on table "${table.name}"`,
+          { table: table.name, column: node.relation },
         );
       }
       return toSafeExpression(sql<SqlBool>`false`);
@@ -784,8 +784,8 @@ async function compileRelationNode(
       if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${node.relation}" on table "${table.name}"`,
-          { table: table.name, field: node.relation },
+          `Unknown column "${node.relation}" on table "${table.name}"`,
+          { table: table.name, column: node.relation },
         );
       }
       return toSafeExpression(sql<SqlBool>`false`);
@@ -924,8 +924,8 @@ async function compilePolymorphicRelationNode(
       if (!context.lenientPolymorphicFieldCheck) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${node.relation}" on table "${sourceTable.name}"`,
-          { table: sourceTable.name, field: node.relation },
+          `Unknown column "${node.relation}" on table "${sourceTable.name}"`,
+          { table: sourceTable.name, column: node.relation },
         );
       }
       return toSafeExpression(sql<SqlBool>`false`);
@@ -980,8 +980,8 @@ async function compilePolymorphicRelationNode(
     if (context.enforceFieldVisibility && !context.lenientPolymorphicFieldCheck) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${node.relation}" on table "${sourceTable.name}"`,
-        { table: sourceTable.name, field: node.relation },
+        `Unknown column "${node.relation}" on table "${sourceTable.name}"`,
+        { table: sourceTable.name, column: node.relation },
       );
     }
     return toSafeExpression(sql<SqlBool>`false`);
@@ -1140,8 +1140,8 @@ async function validatePolymorphicFilterFields(
       if (!matchedAny) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${filter.field}" on polymorphic relation "${relationName}"`,
-          { table: sourceTableName, relation: relationName, field: filter.field },
+          `Unknown column "${filter.field}" on polymorphic relation "${relationName}"`,
+          { table: sourceTableName, relation: relationName, column: filter.field },
         );
       }
       return;
@@ -1218,8 +1218,8 @@ async function validatePolymorphicFilterFields(
       if (nextTargets.length === 0) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${filter.relation}" on polymorphic relation "${relationName}"`,
-          { table: sourceTableName, relation: relationName, field: filter.relation },
+          `Unknown column "${filter.relation}" on polymorphic relation "${relationName}"`,
+          { table: sourceTableName, relation: relationName, column: filter.relation },
         );
       }
 

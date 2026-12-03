@@ -1430,7 +1430,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         });
       expect(messagesTblRes.status).toBe(201);
 
-      const m2aRes = await request(server.app)
+      const polyRes = await request(server.app)
         .post('/system/schema/relationships')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
@@ -1440,7 +1440,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
           allowedTables: ['posts', 'system_files'],
           nullable: true,
         });
-      expect(m2aRes.status).toBe(201);
+      expect(polyRes.status).toBe(201);
 
       // Grant Bob read access to `posts` and `messages`, while Bob only sees public `system_files`
       const bobMsgPolRes = await request(server.app)

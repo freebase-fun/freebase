@@ -144,7 +144,7 @@ export const MANAGED_FIELD_TYPE_SPECS: Readonly<
   },
   enum: {
     type: 'enum',
-    postgresType: 'ENUM (<table_field_enum>)',
+    postgresType: 'ENUM (<table_column_enum>)',
     jsonType: 'string (enum)',
     specialDefaults: [],
     description:

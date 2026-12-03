@@ -8,7 +8,7 @@ Complete technical reference for **Backend-in-a-Box**, generated directly from t
 
 1. [Interactive API Explorer & OpenAPI](#1-interactive-api-explorer--openapi)
 2. [Filter Operators & Server Placeholders](#2-filter-operators--server-placeholders)
-3. [Schema Builder Field Types & Relationship Actions](#3-schema-builder-field-types--relationship-actions)
+3. [Schema Builder Column Types & Relationship Actions](#3-schema-builder-column-types--relationship-actions)
 4. [Environment Variables](#4-environment-variables)
 5. [Error Codes](#5-error-codes)
 
@@ -179,24 +179,24 @@ Pass a JSON object in `?include=...` keyed by relation name to filter, sort, or 
 
 ---
 
-## 3. Schema Builder Field Types & Relationship Actions
+## 3. Schema Builder Column Types & Relationship Actions
 
 Runtime DDL endpoints under `/system/schema/*` execute inside serialized transactions, validate all identifiers against `/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/`, and automatically refresh the live `SchemaRegistry` and OpenAPI document upon commit.
 
-### Managed Field Types
+### Managed Column Types
 
-| Field Type    | PostgreSQL DDL Type         | JSON / OpenAPI Type  | Special `defaultValue` Tokens | Description                                                                                          |
-| ------------- | --------------------------- | -------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `text`        | `TEXT`                      | `string`             | —                             | Variable-length UTF-8 text string.                                                                   |
-| `integer`     | `INTEGER`                   | `integer`            | —                             | Signed 32-bit integer (-2,147,483,648 to 2,147,483,647).                                             |
-| `bigint`      | `BIGINT`                    | `string (int8)`      | —                             | Signed 64-bit integer serialized as a JSON string so JavaScript clients never lose precision.        |
-| `numeric`     | `NUMERIC`                   | `number`             | —                             | Arbitrary-precision exact decimal; accepts finite numbers or numeric strings in defaults and writes. |
-| `boolean`     | `BOOLEAN`                   | `boolean`            | —                             | Logical true or false value.                                                                         |
-| `uuid`        | `UUID`                      | `string (uuid)`      | `$UUID`                       | UUID identifier; setting defaultValue to "$UUID" compiles to PostgreSQL gen_random_uuid().           |
-| `timestamptz` | `TIMESTAMPTZ`               | `string (date-time)` | `$NOW`                        | UTC ISO-8601 timestamp with time zone; setting defaultValue to "$NOW" compiles to PostgreSQL now().  |
-| `date`        | `DATE`                      | `string (date)`      | `$NOW`                        | Calendar date (YYYY-MM-DD); setting defaultValue to "$NOW" compiles to PostgreSQL CURRENT_DATE.      |
-| `jsonb`       | `JSONB`                     | `object`             | —                             | Structured binary JSON value (object, array, string, number, boolean, or null).                      |
-| `enum`        | `ENUM (<table_field_enum>)` | `string (enum)`      | —                             | Managed PostgreSQL ENUM type created from a required non-empty enumValues string array.              |
+| Column Type   | PostgreSQL DDL Type          | JSON / OpenAPI Type  | Special `defaultValue` Tokens | Description                                                                                          |
+| ------------- | ---------------------------- | -------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `text`        | `TEXT`                       | `string`             | —                             | Variable-length UTF-8 text string.                                                                   |
+| `integer`     | `INTEGER`                    | `integer`            | —                             | Signed 32-bit integer (-2,147,483,648 to 2,147,483,647).                                             |
+| `bigint`      | `BIGINT`                     | `string (int8)`      | —                             | Signed 64-bit integer serialized as a JSON string so JavaScript clients never lose precision.        |
+| `numeric`     | `NUMERIC`                    | `number`             | —                             | Arbitrary-precision exact decimal; accepts finite numbers or numeric strings in defaults and writes. |
+| `boolean`     | `BOOLEAN`                    | `boolean`            | —                             | Logical true or false value.                                                                         |
+| `uuid`        | `UUID`                       | `string (uuid)`      | `$UUID`                       | UUID identifier; setting defaultValue to "$UUID" compiles to PostgreSQL gen_random_uuid().           |
+| `timestamptz` | `TIMESTAMPTZ`                | `string (date-time)` | `$NOW`                        | UTC ISO-8601 timestamp with time zone; setting defaultValue to "$NOW" compiles to PostgreSQL now().  |
+| `date`        | `DATE`                       | `string (date)`      | `$NOW`                        | Calendar date (YYYY-MM-DD); setting defaultValue to "$NOW" compiles to PostgreSQL CURRENT_DATE.      |
+| `jsonb`       | `JSONB`                      | `object`             | —                             | Structured binary JSON value (object, array, string, number, boolean, or null).                      |
+| `enum`        | `ENUM (<table_column_enum>)` | `string (enum)`      | —                             | Managed PostgreSQL ENUM type created from a required non-empty enumValues string array.              |
 
 ### Table Primary Key & Timestamp Options (`POST /system/schema/tables`)
 

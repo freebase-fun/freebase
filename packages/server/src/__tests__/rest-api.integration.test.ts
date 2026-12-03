@@ -795,6 +795,36 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
         { id: '9007199254740995', body: 'Second approved comment' },
         { id: '9007199254740993', body: 'First approved comment' },
       ]);
+
+      // Single-record GET /posts/:id supports `include` modifiers as well
+      const singleInclude = JSON.stringify({
+        comments: { sort: '-id', limit: 1 },
+      });
+      const singleRes = await request(server.app).get(
+        `/posts/9007199254740993?select=id,title,comments.body&include=${encodeURIComponent(singleInclude)}`,
+      );
+      expect(singleRes.status).toBe(200);
+      const singlePost = (singleRes.body as SingleResponse).data;
+      expect(singlePost).toEqual({
+        id: '9007199254740993',
+        title: 'Analytical Engines in Postgres',
+        comments: [{ body: 'Second approved comment' }],
+      });
+
+      // Reject legacy underscore include modifiers and top-level include modifiers with 400 BAD_REQUEST
+      const invalidIncludes = [
+        { comments: { _filter: { approved: { _equals: true } } } },
+        { comments: { _sort: '-id' } },
+        { comments: { _limit: 1 } },
+        { filter: {} },
+      ];
+      for (const badInclude of invalidIncludes) {
+        const badRes = await request(server.app).get(
+          `/posts?select=id,comments.body&include=${encodeURIComponent(JSON.stringify(badInclude))}`,
+        );
+        expect(badRes.status).toBe(400);
+        expect((badRes.body as ApiErrorResponse).error.code).toBe('BAD_REQUEST');
+      }
     });
 
     it('reads all 61 columns from /wide_metrics cleanly without hitting Postgres 100-arg jsonb_build_object limit', async () => {
@@ -996,6 +1026,61 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       const bodyWithMeta = withMeta.body as ListResponse;
       expect(bodyWithMeta.data.map((p) => p.id)).toEqual(['2004', '9007199254740993']);
       expect(bodyWithMeta.meta?.total_count).toBe(4);
+      expect(bodyWithMeta.meta?.next_cursor).toBeUndefined();
+
+      // Explicit offset=0 also suppresses auto meta.next_cursor
+      const zeroOffsetRes = await request(server.app).get(
+        '/posts?sort=id&limit=2&offset=0',
+      );
+      expect(zeroOffsetRes.status).toBe(200);
+      const zeroOffsetBody = zeroOffsetRes.body as ListResponse;
+      expect(zeroOffsetBody.data.map((p) => p.id)).toEqual(['2003', '2004']);
+      expect(zeroOffsetBody.meta).toBeUndefined();
+      expect(zeroOffsetBody.meta?.next_cursor).toBeUndefined();
+
+      // Without offset, count=true returns BOTH meta.total_count and auto meta.next_cursor
+      const cursorCountPage1 = await request(server.app).get(
+        '/posts?sort=id&limit=2&count=true',
+      );
+      expect(cursorCountPage1.status).toBe(200);
+      const page1Body = cursorCountPage1.body as ListResponse;
+      expect(page1Body.data.map((p) => p.id)).toEqual(['2003', '2004']);
+      expect(page1Body.meta?.total_count).toBe(4);
+      expect(typeof page1Body.meta?.next_cursor).toBe('string');
+
+      const cursorCountPage2 = await request(server.app).get(
+        `/posts?sort=id&limit=2&count=true&after=${encodeURIComponent(String(page1Body.meta?.next_cursor))}`,
+      );
+      expect(cursorCountPage2.status).toBe(200);
+      const page2Body = cursorCountPage2.body as ListResponse;
+      expect(page2Body.data.map((p) => p.id)).toEqual([
+        '9007199254740993',
+        '9007199254740995',
+      ]);
+      expect(page2Body.meta?.total_count).toBe(4);
+      expect(page2Body.meta?.next_cursor).toBeNull();
+
+      // count=false omits meta.total_count while still returning auto meta.next_cursor
+      const countFalseRes = await request(server.app).get('/posts?limit=2&count=false');
+      expect(countFalseRes.status).toBe(200);
+      const countFalseBody = countFalseRes.body as ListResponse;
+      expect(countFalseBody.data).toHaveLength(2);
+      expect(countFalseBody.meta?.total_count).toBeUndefined();
+      expect(typeof countFalseBody.meta?.next_cursor).toBe('string');
+
+      // Invalid count value, duplicate count params, and legacy removed query params return 400 BAD_REQUEST
+      const badQueryUrls = [
+        '/posts?count=invalid',
+        '/posts?count=true&count=false',
+        '/posts?fields=id',
+        `/posts?deep=${encodeURIComponent('{}')}`,
+        '/posts?meta=total_count',
+      ];
+      for (const badUrl of badQueryUrls) {
+        const badRes = await request(server.app).get(badUrl);
+        expect(badRes.status).toBe(400);
+        expect((badRes.body as ApiErrorResponse).error.code).toBe('BAD_REQUEST');
+      }
     });
 
     it('walks 75 rows with mixed nullable scores via sort=-score,title&limit=11 without duplicates or gaps', async () => {

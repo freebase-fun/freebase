@@ -1587,4 +1587,161 @@ describe('Filter Compiler & Query Executor', () => {
       status: 400,
     });
   });
+
+  it('omits auto meta.next_cursor under multi-rule partial PK permissions so ungranted-PK rows are not truncated', async () => {
+    const { registry, postsTable } = buildBlogRegistry();
+
+    const partialPkGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor(_actor, tableName) {
+          if (tableName === 'posts') {
+            return [
+              {
+                table: 'posts',
+                action: 'read',
+                columns: ['id', 'title'],
+                rowFilter: { name: { _equals: 'subset_x' } },
+              },
+              {
+                table: 'posts',
+                action: 'read',
+                columns: ['title'],
+                rowFilter: { name: { _equals: 'subset_y' } },
+              },
+            ];
+          }
+          return [];
+        },
+      },
+    });
+
+    const mock = createMockDb(() => ({
+      rows: [
+        { __row: { id: '1', title: 'From Rule A' } },
+        { __row: { id: null, title: 'From Rule B' } },
+      ],
+    }));
+
+    const res = await executeListQuery({
+      db: mock.db,
+      schemaRegistry: registry,
+      accessGate: partialPkGate,
+      config: TEST_CONFIG,
+      actor: USER_ACTOR,
+      table: postsTable,
+      select: 'id,title',
+      limit: 2,
+    });
+
+    expect(res.data).toEqual([
+      { id: '1', title: 'From Rule A' },
+      { id: null, title: 'From Rule B' },
+    ]);
+    expect(res.meta).toBeUndefined();
+    expect(res.meta?.next_cursor).toBeUndefined();
+    expect(defined(mock.queries[0]).sql).not.toContain('__ord_0');
+  });
+
+  it('suppresses auto meta.next_cursor when offset is explicitly 0', async () => {
+    const { registry, postsTable } = buildBlogRegistry();
+    const openGate = createAccessGate({ bootstrapOpenAccess: true });
+
+    const mock = createMockDb((compiled) => {
+      if (compiled.sql.includes('count(*)')) {
+        return { rows: [{ total: '5' }] };
+      }
+      return {
+        rows: [
+          { __row: { id: '1', title: 'First' } },
+          { __row: { id: '2', title: 'Second' } },
+        ],
+      };
+    });
+
+    const resNoCount = await executeListQuery({
+      db: mock.db,
+      schemaRegistry: registry,
+      accessGate: openGate,
+      config: TEST_CONFIG,
+      actor: ADMIN_ACTOR,
+      table: postsTable,
+      select: 'id,title',
+      limit: 2,
+      offset: 0,
+    });
+
+    expect(resNoCount.data).toHaveLength(2);
+    expect(resNoCount.meta).toBeUndefined();
+    expect(resNoCount.meta?.next_cursor).toBeUndefined();
+    expect(defined(mock.queries[0]).sql).not.toContain('__ord_0');
+
+    const resWithCount = await executeListQuery({
+      db: mock.db,
+      schemaRegistry: registry,
+      accessGate: openGate,
+      config: TEST_CONFIG,
+      actor: ADMIN_ACTOR,
+      table: postsTable,
+      select: 'id,title',
+      limit: 2,
+      offset: 0,
+      count: true,
+    });
+
+    expect(resWithCount.meta).toEqual({ total_count: 5 });
+    expect(resWithCount.meta?.next_cursor).toBeUndefined();
+  });
+
+  it('rejects legacy underscore include modifiers and top-level include modifiers with 400 BAD_REQUEST', async () => {
+    const { registry, usersTable } = buildBlogRegistry();
+    const openGate = createAccessGate({ bootstrapOpenAccess: true });
+    const mock = createMockDb();
+
+    for (const [modifier, val] of [
+      ['_filter', { score: { _equals: 10 } }],
+      ['_sort', '-created_at'],
+      ['_limit', 5],
+    ] as const) {
+      await expect(
+        executeListQuery({
+          db: mock.db,
+          schemaRegistry: registry,
+          accessGate: openGate,
+          config: TEST_CONFIG,
+          actor: ADMIN_ACTOR,
+          table: usersTable,
+          include: { posts: { [modifier]: val } },
+        }),
+      ).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        status: 400,
+        message: `Unknown include modifier "${modifier}"`,
+      });
+    }
+
+    for (const [modifier, val] of [
+      ['filter', {}],
+      ['sort', 'id'],
+      ['limit', 5],
+    ] as const) {
+      await expect(
+        executeListQuery({
+          db: mock.db,
+          schemaRegistry: registry,
+          accessGate: openGate,
+          config: TEST_CONFIG,
+          actor: ADMIN_ACTOR,
+          table: usersTable,
+          include: { [modifier]: val },
+        }),
+      ).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+        status: 400,
+        message: `Include modifier "${modifier}" must be nested under a relation name`,
+      });
+    }
+
+    expect(mock.queries).toHaveLength(0);
+  });
 });

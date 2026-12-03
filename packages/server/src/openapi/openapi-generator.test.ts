@@ -900,6 +900,18 @@ describe('generateOpenApiDocument', () => {
     expect(postsWriteProps.comments).toBeDefined();
     expect(postsWriteProps.tags).toBeDefined();
     expect(postsWriteProps.subject).toBeUndefined();
+
+    // Nested M2M write schema exposes `link` and `unlink` (not legacy `connect` / `disconnect`)
+    const tagsM2mSchema = postsWriteProps.tags as {
+      oneOf?: Array<{ properties?: Record<string, unknown> }>;
+    };
+    const m2mObjectBranch = tagsM2mSchema.oneOf?.find(
+      (branch) => branch.properties !== undefined,
+    );
+    expect(m2mObjectBranch?.properties?.link).toBeDefined();
+    expect(m2mObjectBranch?.properties?.unlink).toBeDefined();
+    expect(m2mObjectBranch?.properties?.connect).toBeUndefined();
+    expect(m2mObjectBranch?.properties?.disconnect).toBeUndefined();
   });
 
   it('handles mutual circular relations (authors <-> posts) and self-referential tables without recursion errors and conceals unpermitted nested write relations', async () => {
@@ -1506,6 +1518,116 @@ describe('generateScopedOpenApiDocument', () => {
     const disabledPaths = disabledDoc.paths as Record<string, unknown>;
     expect(disabledPaths['/system/api_tokens']).toBeUndefined();
     expect(disabledPaths['/system/mcp']).toBeUndefined();
+
+    // Scoped /system/api_tokens path generation for create-only, read-only, and read+create policies
+    const scopedActor: RequestActor = {
+      userId: '00000000-0000-0000-0000-000000000071',
+      isAdmin: false,
+      roleIds: [],
+    };
+
+    const createOnlyTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (table === 'system_api_tokens' && action === 'create') {
+            return [{ table: 'system_api_tokens', action: 'create', columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const createOnlyTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      createOnlyTokensGate,
+      scopedActor,
+    );
+    const createOnlyPaths = createOnlyTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(createOnlyPaths['/system/api_tokens']?.post).toBeDefined();
+    expect(createOnlyPaths['/system/api_tokens']?.get).toBeUndefined();
+    expect(createOnlyPaths['/system/api_tokens']?.delete).toBeUndefined();
+    const mintPostOp = createOnlyPaths['/system/api_tokens']?.post as {
+      responses: {
+        '201': {
+          content: {
+            'application/json': {
+              schema: {
+                properties: {
+                  data: {
+                    required: string[];
+                    properties: Record<string, unknown>;
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+    };
+    const mintResponseData =
+      mintPostOp.responses['201'].content['application/json'].schema.properties.data;
+    expect(mintResponseData.required).toEqual(['token', 'api_token']);
+    expect(mintResponseData.properties.token).toMatchObject({ type: 'string' });
+    expect(mintResponseData.properties.api_token).toEqual({
+      $ref: '#/components/schemas/SystemApiTokensRow',
+    });
+
+    const readOnlyTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (table === 'system_api_tokens' && action === 'read') {
+            return [{ table: 'system_api_tokens', action: 'read', columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const readOnlyTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      readOnlyTokensGate,
+      scopedActor,
+    );
+    const readOnlyPaths = readOnlyTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(readOnlyPaths['/system/api_tokens']?.get).toBeDefined();
+    expect(readOnlyPaths['/system/api_tokens']?.post).toBeUndefined();
+    expect(readOnlyPaths['/system/api_tokens']?.delete).toBeUndefined();
+
+    const readAndCreateTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (
+            table === 'system_api_tokens' &&
+            (action === 'read' || action === 'create')
+          ) {
+            return [{ table: 'system_api_tokens', action, columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const readAndCreateTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      readAndCreateTokensGate,
+      scopedActor,
+    );
+    const readAndCreatePaths = readAndCreateTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(readAndCreatePaths['/system/api_tokens']?.get).toBeDefined();
+    expect(readAndCreatePaths['/system/api_tokens']?.post).toBeDefined();
+    expect(readAndCreatePaths['/system/api_tokens']?.delete).toBeUndefined();
   });
 
   it('documents POST /system/emails/send and envelope CRUD on /system/emails while omitting direct create/update and concealing email bodies', async () => {

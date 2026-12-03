@@ -571,6 +571,11 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       }
 
       case 'query_records': {
+        rejectLegacyArgs(args, {
+          fields: 'use "select" instead',
+          deep: 'use "include" instead',
+          meta: 'meta.next_cursor is returned automatically; use "count": true for total count',
+        });
         const tableName = requireNonEmptyStringArg(args, 'table');
         const schemaRegistry = deps.getSchemaRegistry();
         const table = resolveExposedTableOrThrow(schemaRegistry, tableName);
@@ -578,7 +583,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         const select = readOptionalStringOrArrayArg(args, 'select');
         const filter = readOptionalFilterArg(args, 'filter');
         const sort = readOptionalSortArg(args, 'sort');
-        const include = readOptionalDeepArg(args, 'include');
+        const include = readOptionalIncludeArg(args, 'include');
         const limit = readOptionalNonNegativeIntArg(args, 'limit');
         const offset = readOptionalNonNegativeIntArg(args, 'offset');
         const after = readOptionalStringArg(args, 'after');
@@ -635,10 +640,14 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       }
 
       case 'get_record': {
+        rejectLegacyArgs(args, {
+          fields: 'use "select" instead',
+          deep: 'use "include" instead',
+        });
         const tableName = requireNonEmptyStringArg(args, 'table');
         const id = requireRecordIdArg(args, 'id');
         const select = readOptionalStringOrArrayArg(args, 'select');
-        const include = readOptionalDeepArg(args, 'include');
+        const include = readOptionalIncludeArg(args, 'include');
 
         const schemaRegistry = deps.getSchemaRegistry();
         const table = resolveExposedTableOrThrow(schemaRegistry, tableName);
@@ -1082,6 +1091,9 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
 
       case 'create_table': {
         await requireSchemaManage(actor);
+        rejectLegacyArgs(args, {
+          fields: 'use "columns" instead',
+        });
         const input = parseCreateTableArgs(args);
         const created = await schemaManager.createTable(input);
         return { data: created };
@@ -1109,6 +1121,9 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
 
       case 'add_column': {
         await requireSchemaManage(actor);
+        rejectLegacyArgs(args, {
+          field: 'use "column" (or "name" on add_column) instead',
+        });
         const table = requireNonEmptyStringArg(args, 'table');
         const columnInput = parseCreateFieldArgs(args);
         const created = await schemaManager.createField(table, columnInput);
@@ -1117,6 +1132,9 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
 
       case 'update_column': {
         await requireSchemaManage(actor);
+        rejectLegacyArgs(args, {
+          field: 'use "column" instead',
+        });
         const table = requireNonEmptyStringArg(args, 'table');
         const column = requireNonEmptyStringArg(args, 'column');
         const updateInput = parseUpdateFieldArgs(args);
@@ -1126,6 +1144,9 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
 
       case 'delete_column': {
         await requireSchemaManage(actor);
+        rejectLegacyArgs(args, {
+          field: 'use "column" instead',
+        });
         const table = requireNonEmptyStringArg(args, 'table');
         const column = requireNonEmptyStringArg(args, 'column');
         const confirmDelete = readOptionalBooleanArg(args, 'confirmDelete');
@@ -1553,7 +1574,7 @@ function buildPermittedToolDefinitions(
       {
         name: 'get_record',
         description:
-          'Fetch a single permitted record by its primary key ID, with optional nested relation fields.',
+          'Fetch a single permitted record by its primary key ID, with optional nested relation columns.',
         annotations: {
           title: 'Get Record by ID',
           readOnlyHint: true,
@@ -1650,7 +1671,7 @@ function buildPermittedToolDefinitions(
           },
           data: {
             type: 'object',
-            description: 'Fields and optional nested relation updates to apply.',
+            description: 'Column values and optional nested relation updates to apply.',
             additionalProperties: true,
           },
           confirmDelete: {
@@ -2823,7 +2844,25 @@ function readOptionalFilterArg(
   throw new AppError('BAD_REQUEST', `Argument "${key}" must be a filter JSON object`);
 }
 
-function readOptionalDeepArg(
+function rejectLegacyArgs(
+  args: Record<string, unknown>,
+  legacyMessages: Readonly<Record<string, string>>,
+): void {
+  for (const [legacyKey, guidance] of Object.entries(legacyMessages)) {
+    if (
+      Object.prototype.hasOwnProperty.call(args, legacyKey) &&
+      args[legacyKey] !== undefined
+    ) {
+      throw new AppError(
+        'BAD_REQUEST',
+        `Argument "${legacyKey}" is not supported; ${guidance}`,
+        { argument: legacyKey },
+      );
+    }
+  }
+}
+
+function readOptionalIncludeArg(
   args: Record<string, unknown>,
   key: string,
 ): Record<string, unknown> | string | null | undefined {

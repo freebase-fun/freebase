@@ -495,7 +495,12 @@ export async function executeListQuery(
     }
     includeCursor = true;
   } else if (!hasOffset) {
-    includeCursor = canAutoGenerateCursor(params.table, effectiveSort, rootDecision);
+    includeCursor = canAutoGenerateCursor(
+      params.table,
+      effectiveSort,
+      rootDecision,
+      params.actor.isAdmin,
+    );
   }
 
   const rootAlias = '__root';
@@ -616,8 +621,8 @@ export async function executeListQuery(
           if (!spec || !colSchema) {
             throw new AppError(
               'UNKNOWN_COLUMN',
-              `Unknown field "${spec?.field ?? ''}" on table "${params.table.name}"`,
-              { table: params.table.name, field: spec?.field ?? '' },
+              `Unknown column "${spec?.field ?? ''}" on table "${params.table.name}"`,
+              { table: params.table.name, column: spec?.field ?? '' },
             );
           }
           selectColumns.push(
@@ -964,8 +969,8 @@ export async function executeAggregateQuery(
       ) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${fieldName}" on table "${params.table.name}"`,
-          { table: params.table.name, field: fieldName },
+          `Unknown column "${fieldName}" on table "${params.table.name}"`,
+          { table: params.table.name, column: fieldName },
         );
       }
 
@@ -1015,8 +1020,8 @@ export async function executeAggregateQuery(
       ) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${groupItem}" on table "${params.table.name}"`,
-          { table: params.table.name, field: groupItem },
+          `Unknown column "${groupItem}" on table "${params.table.name}"`,
+          { table: params.table.name, column: groupItem },
         );
       }
 
@@ -1066,7 +1071,7 @@ export async function executeAggregateQuery(
         throw new AppError(
           'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1082,7 +1087,7 @@ export async function executeAggregateQuery(
           throw new AppError(
             'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
 
@@ -1108,7 +1113,7 @@ export async function executeAggregateQuery(
           throw new AppError(
             'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
         throw new AppError(
@@ -1123,7 +1128,7 @@ export async function executeAggregateQuery(
         throw new AppError(
           'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1138,7 +1143,7 @@ export async function executeAggregateQuery(
         throw new AppError(
           'UNKNOWN_COLUMN',
           `Unknown relation "${relName}" on table "${currentTable.name}"`,
-          { table: currentTable.name, field: relName },
+          { table: currentTable.name, column: relName },
         );
       }
 
@@ -1148,7 +1153,7 @@ export async function executeAggregateQuery(
           throw new AppError(
             'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
         const junctionDecision = await getOrLoadReadDecision(
@@ -1162,7 +1167,7 @@ export async function executeAggregateQuery(
           throw new AppError(
             'UNKNOWN_COLUMN',
             `Unknown relation "${relName}" on table "${currentTable.name}"`,
-            { table: currentTable.name, field: relName },
+            { table: currentTable.name, column: relName },
           );
         }
       }
@@ -1237,8 +1242,8 @@ export async function executeAggregateQuery(
     ) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${leafFieldName}" on table "${currentTable.name}"`,
-        { table: currentTable.name, field: leafFieldName },
+        `Unknown column "${leafFieldName}" on table "${currentTable.name}"`,
+        { table: currentTable.name, column: leafFieldName },
       );
     }
 
@@ -1458,8 +1463,8 @@ async function resolveSelectionNode(
       if (!rel) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${entryName}" on table "${table.name}"`,
-          { table: table.name, field: entryName },
+          `Unknown column "${entryName}" on table "${table.name}"`,
+          { table: table.name, column: entryName },
         );
       }
       const existing = relationRequests.get(entryName);
@@ -1486,8 +1491,8 @@ async function resolveSelectionNode(
       ) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${entryName}" on table "${table.name}"`,
-          { table: table.name, field: entryName },
+          `Unknown column "${entryName}" on table "${table.name}"`,
+          { table: table.name, column: entryName },
         );
       }
       if (!selectedScalarNames.has(col.name)) {
@@ -1513,8 +1518,8 @@ async function resolveSelectionNode(
 
     throw new AppError(
       'UNKNOWN_COLUMN',
-      `Unknown field "${entryName}" on table "${table.name}"`,
-      { table: table.name, field: entryName },
+      `Unknown column "${entryName}" on table "${table.name}"`,
+      { table: table.name, column: entryName },
     );
   }
 
@@ -1522,7 +1527,7 @@ async function resolveSelectionNode(
   if (ctx.totalLeafFields > ctx.config.maxColumnsPerRequest) {
     throw new AppError(
       'LIMIT_EXCEEDED',
-      `Requested field count (${ctx.totalLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
+      `Requested column count (${ctx.totalLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
       { maxColumnsPerRequest: ctx.config.maxColumnsPerRequest },
     );
   }
@@ -1543,8 +1548,8 @@ async function resolveSelectionNode(
     if (!relSchema) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1569,8 +1574,8 @@ async function resolveSelectionNode(
     if (!targetTable) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1585,8 +1590,8 @@ async function resolveSelectionNode(
     if (!targetDecision.allowed) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${relName}" on table "${table.name}"`,
-        { table: table.name, field: relName },
+        `Unknown column "${relName}" on table "${table.name}"`,
+        { table: table.name, column: relName },
       );
     }
 
@@ -1597,8 +1602,8 @@ async function resolveSelectionNode(
       if (!junctionTable) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${relName}" on table "${table.name}"`,
-          { table: table.name, field: relName },
+          `Unknown column "${relName}" on table "${table.name}"`,
+          { table: table.name, column: relName },
         );
       }
       junctionDecision = await getOrLoadReadDecision(
@@ -1611,8 +1616,8 @@ async function resolveSelectionNode(
       if (!junctionDecision.allowed) {
         throw new AppError(
           'UNKNOWN_COLUMN',
-          `Unknown field "${relName}" on table "${table.name}"`,
-          { table: table.name, field: relName },
+          `Unknown column "${relName}" on table "${table.name}"`,
+          { table: table.name, column: relName },
         );
       }
     }
@@ -1787,8 +1792,8 @@ async function resolvePolymorphicRelationSelection(
   if (!canReadPolymorphicColumnsOnSource(sourceTable, sourceDecision, relSchema)) {
     throw new AppError(
       'UNKNOWN_COLUMN',
-      `Unknown field "${relName}" on table "${sourceTable.name}"`,
-      { table: sourceTable.name, field: relName },
+      `Unknown column "${relName}" on table "${sourceTable.name}"`,
+      { table: sourceTable.name, column: relName },
     );
   }
 
@@ -1815,8 +1820,8 @@ async function resolvePolymorphicRelationSelection(
   if (permittedTargets.length === 0) {
     throw new AppError(
       'UNKNOWN_COLUMN',
-      `Unknown field "${relName}" on table "${sourceTable.name}"`,
-      { table: sourceTable.name, field: relName },
+      `Unknown column "${relName}" on table "${sourceTable.name}"`,
+      { table: sourceTable.name, column: relName },
     );
   }
 
@@ -1860,12 +1865,12 @@ async function resolvePolymorphicRelationSelection(
         if (!matchesCol && !matchesRel) {
           throw new AppError(
             'UNKNOWN_COLUMN',
-            `Unknown field "${qualFieldName}" on target "${qualTargetName}" of polymorphic relation "${relName}"`,
+            `Unknown column "${qualFieldName}" on target "${qualTargetName}" of polymorphic relation "${relName}"`,
             {
               table: sourceTable.name,
               relation: relName,
               target: qualTargetName,
-              field: qualFieldName,
+              column: qualFieldName,
             },
           );
         }
@@ -1891,8 +1896,8 @@ async function resolvePolymorphicRelationSelection(
     if (!matchedAny) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${rawSubKey}" on polymorphic relation "${relName}"`,
-        { table: sourceTable.name, relation: relName, field: rawSubKey },
+        `Unknown column "${rawSubKey}" on polymorphic relation "${relName}"`,
+        { table: sourceTable.name, relation: relName, column: rawSubKey },
       );
     }
   }
@@ -1902,7 +1907,7 @@ async function resolvePolymorphicRelationSelection(
   if (maxBranchLeafFields > ctx.config.maxColumnsPerRequest) {
     throw new AppError(
       'LIMIT_EXCEEDED',
-      `Requested field count (${maxBranchLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
+      `Requested column count (${maxBranchLeafFields}) exceeds maximum of ${ctx.config.maxColumnsPerRequest}`,
       { maxColumnsPerRequest: ctx.config.maxColumnsPerRequest },
     );
   }
@@ -2159,7 +2164,7 @@ async function buildRelationSubquerySql(
       : toSafeExpression(sql.id(parentAlias, relSel.relation.keyColumn));
 
     if (relSel.deepNode?.filter) {
-      // Validate deep._filter across the polymorphic relation's permitted targets once
+      // Validate include.filter across the polymorphic relation's permitted targets once
       const syntheticRelFilter: FilterNode = {
         kind: 'relation',
         relation: relSel.name,
@@ -2395,8 +2400,8 @@ async function buildRelationSubquerySql(
     if (!junctionTable || !junctionDecision?.allowed) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${relSel.name}" on table "${parentTable.name}"`,
-        { table: parentTable.name, field: relSel.name },
+        `Unknown column "${relSel.name}" on table "${parentTable.name}"`,
+        { table: parentTable.name, column: relSel.name },
       );
     }
 
@@ -2470,7 +2475,7 @@ function parseFieldsTree(
     for (const part of trimmed.split(',')) {
       const item = part.trim();
       if (item === '') {
-        throw new AppError('BAD_REQUEST', 'Invalid empty field in fields parameter');
+        throw new AppError('BAD_REQUEST', 'Invalid empty column in select parameter');
       }
       tokens.push(item);
     }
@@ -2481,13 +2486,13 @@ function parseFieldsTree(
     }
     for (const part of rawFields) {
       if (typeof part !== 'string' || part.trim() === '') {
-        throw new AppError('BAD_REQUEST', 'Invalid field in fields parameter');
+        throw new AppError('BAD_REQUEST', 'Invalid column in select parameter');
       }
       // Support entries that themselves may contain commas
       for (const sub of part.split(',')) {
         const item = sub.trim();
         if (item === '') {
-          throw new AppError('BAD_REQUEST', 'Invalid empty field in fields parameter');
+          throw new AppError('BAD_REQUEST', 'Invalid empty column in select parameter');
         }
         tokens.push(item);
       }
@@ -2600,6 +2605,13 @@ function parseIncludeNodeObject(
   };
 
   for (const [key, val] of Object.entries(obj)) {
+    if (currentDepth === 0 && (key === 'filter' || key === 'sort' || key === 'limit')) {
+      throw new AppError(
+        'BAD_REQUEST',
+        `Include modifier "${key}" must be nested under a relation name`,
+      );
+    }
+
     if (currentDepth >= 1 && key === 'sort') {
       if (val !== undefined && val !== null) {
         if (typeof val !== 'string' && !Array.isArray(val)) {
@@ -2747,12 +2759,18 @@ function canAutoGenerateCursor(
   table: TableSchema,
   effectiveSort: readonly SortSpec[],
   decision: AccessDecision,
+  isAdmin: boolean,
 ): boolean {
   if (table.primaryKey.length === 0 || effectiveSort.length === 0) {
     return false;
   }
   if (table.name === 'system_settings') {
     return false;
+  }
+  for (const pkCol of table.primaryKey) {
+    if (columnRequiresRuleMasking(pkCol, decision, isAdmin)) {
+      return false;
+    }
   }
   for (const spec of effectiveSort) {
     const col = table.columns.get(spec.field);
@@ -2784,8 +2802,8 @@ function validateSortFields(
     ) {
       throw new AppError(
         'UNKNOWN_COLUMN',
-        `Unknown field "${spec.field}" on table "${table.name}"`,
-        { table: table.name, field: spec.field },
+        `Unknown column "${spec.field}" on table "${table.name}"`,
+        { table: table.name, column: spec.field },
       );
     }
   }

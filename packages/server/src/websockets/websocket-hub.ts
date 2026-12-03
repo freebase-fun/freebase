@@ -609,6 +609,16 @@ export function createWebSocketHub(deps: WebSocketHubDependencies): WebSocketHub
         return;
       }
 
+      if (Object.prototype.hasOwnProperty.call(parsed, 'fields')) {
+        sendMessage(conn, {
+          type: 'error',
+          id: candidateId,
+          code: 'BAD_REQUEST',
+          message: 'Subscribe property "fields" has been renamed to "columns"',
+        });
+        return;
+      }
+
       let explicitFields: string[] | null = null;
       if (parsed.columns !== undefined) {
         if (!Array.isArray(parsed.columns) || parsed.columns.length === 0) {

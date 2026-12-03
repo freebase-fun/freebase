@@ -835,6 +835,18 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     );
     expect(dupErr.type === 'error' && dupErr.code).toBe('CONFLICT');
 
+    // Legacy `fields` property on subscribe returns BAD_REQUEST instead of streaming all columns
+    anonWs.send({
+      type: 'subscribe',
+      id: 'legacy-fields',
+      table: 'public_announcements',
+      fields: ['id'],
+    });
+    const legacyFieldsErr = await anonWs.waitForMessage(
+      (m) => m.type === 'error' && m.id === 'legacy-fields',
+    );
+    expect(legacyFieldsErr.type === 'error' && legacyFieldsErr.code).toBe('BAD_REQUEST');
+
     const createdAnn = await request(server.app)
       .post('/public_announcements')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1560,7 +1572,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     expect(suspendedClose.code).toBe(WEBSOCKET_CLOSE_UNAUTHORIZED);
   });
 
-  it('7. enforces CORS_ORIGINS (403), WEBSOCKETS_MAX_CONNECTIONS (503), WEBSOCKETS_MAX_SUBSCRIPTIONS_PER_CONNECTION (LIMIT_EXCEEDED), heartbeat dead-peer cleanup, and ENABLE_SYSTEM_TABLES=false (404)', async () => {
+  it('7. enforces CORS_ORIGINS (403), WEBSOCKETS_MAX_CONNECTIONS (503), WEBSOCKETS_MAX_SUBSCRIPTIONS_PER_CONNECTION (LIMIT_EXCEEDED), MAX_COLUMNS_PER_REQUEST (LIMIT_EXCEEDED), heartbeat dead-peer cleanup, and ENABLE_SYSTEM_TABLES=false (404)', async () => {
     const cappedServer = await createBaasServer({
       dbClient: server.dbClient,
       env: {
@@ -1570,6 +1582,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         CORS_ORIGINS: 'https://allowed.example.com',
         WEBSOCKETS_MAX_CONNECTIONS: '2',
         WEBSOCKETS_MAX_SUBSCRIPTIONS_PER_CONNECTION: '2',
+        MAX_COLUMNS_PER_REQUEST: '2',
         WEBSOCKETS_HEARTBEAT_MS: '80',
         LOG_REQUESTS: 'false',
       },
@@ -1599,6 +1612,33 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         Origin: 'https://allowed.example.com',
       });
       expect(maxConnCode).toBe(503);
+
+      // Column cap (`MAX_COLUMNS_PER_REQUEST=2`) rejects explicit & wildcard `columns` exceeding the limit with LIMIT_EXCEEDED
+      c1.send({
+        type: 'subscribe',
+        id: 'col-cap-explicit',
+        table: 'tasks',
+        columns: ['id', 'title', 'is_public'],
+      });
+      const explicitColCapErr = await c1.waitForMessage(
+        (m) => m.type === 'error' && m.id === 'col-cap-explicit',
+      );
+      expect(explicitColCapErr.type === 'error' && explicitColCapErr.code).toBe(
+        'LIMIT_EXCEEDED',
+      );
+
+      c1.send({
+        type: 'subscribe',
+        id: 'col-cap-wildcard',
+        table: 'tasks',
+        columns: ['*'],
+      });
+      const wildcardColCapErr = await c1.waitForMessage(
+        (m) => m.type === 'error' && m.id === 'col-cap-wildcard',
+      );
+      expect(wildcardColCapErr.type === 'error' && wildcardColCapErr.code).toBe(
+        'LIMIT_EXCEEDED',
+      );
 
       // Subscription cap (`WEBSOCKETS_MAX_SUBSCRIPTIONS_PER_CONNECTION=2`)
       c1.send({ type: 'subscribe', id: 's1', table: 'tasks' });

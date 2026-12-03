@@ -389,7 +389,7 @@ async function executeWriteStepCore(
       `Unknown column "${key}" on table "${tableSchema.name}"`,
       {
         table: tableSchema.name,
-        field: key,
+        column: key,
         ...(currentDepth >= 1 ? { path: currentPath } : {}),
       },
     );
@@ -2366,7 +2366,7 @@ async function validateAndPrepareWriteData(
       throw new AppError(
         'UNKNOWN_COLUMN',
         `Unknown column "${key}" on table "${tableSchema.name}"`,
-        { table: tableSchema.name, field: key },
+        { table: tableSchema.name, column: key },
       );
     }
 
@@ -3186,7 +3186,7 @@ function collectPreliminaryUpdatePermissionKeys(
       throw new AppError(
         'UNKNOWN_COLUMN',
         `Unknown column "${key}" on table "${tableSchema.name}"`,
-        { table: tableSchema.name, field: key },
+        { table: tableSchema.name, column: key },
       );
     }
 
@@ -3589,7 +3589,7 @@ async function executeManyToOneNestedStep(
     }
   }
 
-  // Shorthand object: if `targetPk` is present -> connect or update; otherwise -> create
+  // Shorthand object: if `targetPk` is present -> link or update; otherwise -> create
   if (
     Object.prototype.hasOwnProperty.call(rawValue, targetPk) &&
     rawValue[targetPk] !== undefined
@@ -3887,8 +3887,8 @@ async function executeOneToManyNestedStep(
           if (!allowedKeys.has(k)) {
             throw new AppError(
               'BAD_REQUEST',
-              `Unexpected field "${k}" in nested delete item`,
-              { path: itemPath, table: childTable.name, field: k },
+              `Unexpected column "${k}" in nested delete item`,
+              { path: itemPath, table: childTable.name, column: k },
             );
           }
         }
@@ -4375,10 +4375,7 @@ async function executeManyToManyNestedStep(
     );
   };
 
-  const runM2MDisconnectItem = async (
-    rawItem: unknown,
-    itemPath: string,
-  ): Promise<void> => {
+  const runM2MUnlinkItem = async (rawItem: unknown, itemPath: string): Promise<void> => {
     try {
       const juncDelDecision = await ctx.accessGate.authorizeTableAction(
         ctx.actor,
@@ -4455,8 +4452,8 @@ async function executeManyToManyNestedStep(
           if (!allowed.has(k)) {
             throw new AppError(
               'BAD_REQUEST',
-              `Unexpected field "${k}" in nested delete item`,
-              { path: itemPath, table: targetTable.name, field: k },
+              `Unexpected column "${k}" in nested delete item`,
+              { path: itemPath, table: targetTable.name, column: k },
             );
           }
         }
@@ -4685,7 +4682,7 @@ async function executeManyToManyNestedStep(
       }
 
       if (item._unlink === true) {
-        await runM2MDisconnectItem(item, itemPath);
+        await runM2MUnlinkItem(item, itemPath);
         continue;
       }
 
@@ -4752,7 +4749,7 @@ async function executeManyToManyNestedStep(
         );
       }
       for (let i = 0; i < rawValue.unlink.length; i += 1) {
-        await runM2MDisconnectItem(rawValue.unlink[i], `${relBasePath}.unlink[${i}]`);
+        await runM2MUnlinkItem(rawValue.unlink[i], `${relBasePath}.unlink[${i}]`);
       }
     }
 

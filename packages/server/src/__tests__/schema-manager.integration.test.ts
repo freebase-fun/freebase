@@ -1043,7 +1043,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       ).toEqual({
         deleted: true,
         table: 'billing_invoices',
-        field: 'amount',
+        column: 'amount',
       });
     });
 
@@ -1539,6 +1539,23 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         .send({ name: '__proto__' });
       expect(protoTableRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(protoTableRes).error.code).toBe('BAD_REQUEST');
+
+      // Legacy `fields` property on POST /system/schema/tables -> 400 BAD_REQUEST (must use `columns`)
+      const legacyFieldsTableRes = await request(server.app)
+        .post('/system/schema/tables')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'legacy_fields_table',
+          fields: [{ name: 'title', type: 'text' }],
+        });
+      expect(legacyFieldsTableRes.status).toBe(400);
+      expect(readBody<ApiErrorResponse>(legacyFieldsTableRes).error.code).toBe(
+        'BAD_REQUEST',
+      );
+      const legacyFieldsTableCheck = await request(server.app)
+        .get('/legacy_fields_table')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(legacyFieldsTableCheck.status).toBe(404);
 
       const andFieldRes = await request(server.app)
         .post('/system/schema/tables/concurrent_metrics/columns')
@@ -2238,7 +2255,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
         expect(readBody<ApiItemResponse<DeleteFieldResult>>(delRes).data).toEqual({
           deleted: true,
           table: item.table,
-          field: item.field,
+          column: item.field,
         });
       }
 

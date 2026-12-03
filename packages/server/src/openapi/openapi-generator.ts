@@ -956,7 +956,7 @@ function buildSystemSettingsPathItem(
       },
       responses: {
         '200': singleDataResponse('Updated global platform settings'),
-        '400': errorResponseRef('Unknown field or empty update payload'),
+        '400': errorResponseRef('Unknown column or empty update payload'),
         '404': errorResponseRef('Settings not found or access denied'),
         '422': errorResponseRef('Validation or policy check failure'),
       },
@@ -1038,7 +1038,7 @@ function buildCollectionPathItem(
             },
           },
         },
-        '400': errorResponseRef('Unknown field or malformed payload'),
+        '400': errorResponseRef('Unknown column or malformed payload'),
         '404': errorResponseRef('Table not found or access denied'),
         '409': errorResponseRef('Unique constraint conflict'),
         '422': errorResponseRef('Validation or policy check failure'),
@@ -1229,7 +1229,7 @@ function buildSingleRecordPathItem(
       },
       responses: {
         '200': singleDataResponse(`Updated ${table.name} record`),
-        '400': errorResponseRef('Unknown field or empty update payload'),
+        '400': errorResponseRef('Unknown column or empty update payload'),
         '404': errorResponseRef('Record not found or access denied'),
         '409': errorResponseRef('Unique constraint conflict'),
         '422': errorResponseRef('Validation or policy check failure'),
@@ -1352,8 +1352,10 @@ function buildPlatformComponentSchemas(): Record<string, unknown> {
     },
     PaginationMeta: {
       type: 'object',
+      description:
+        'List query pagination metadata. next_cursor is returned automatically on cursor-eligible list queries without offset; total_count is included when count=true.',
       properties: {
-        total_count: { type: 'integer' },
+        total_count: { type: ['integer', 'string'] },
         next_cursor: { type: ['string', 'null'] },
       },
     },
@@ -2173,7 +2175,7 @@ function buildSystemApiTokensMintPathItem(
           },
         },
         '400': errorResponseRef(
-          'Missing name, unknown field, or conflicting expiration options',
+          'Missing name, unknown property, or conflicting expiration options',
         ),
         '403': errorResponseRef(
           'Non-admin caller attempted to mint an API token for another user',
@@ -2593,7 +2595,7 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
         },
         responses: {
           '201': dataObjectEnvelope('Created table schema'),
-          '400': errorResponseRef('Invalid table or field specification'),
+          '400': errorResponseRef('Invalid table or column specification'),
           '403': errorResponseRef('Reserved system_ table or insufficient DB privileges'),
           '404': errorResponseRef('Access denied or referenced table not found'),
           '409': errorResponseRef('Table already exists'),

@@ -1412,6 +1412,66 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         });
       expect(explicitPatchRes.status).toBe(200);
 
+      // Re-fetch /posts/:id to verify tagUnlinkId was linked and the comment was created
+      const verifyExplicitPost = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,comments.body,tags.id,tags.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(verifyExplicitPost.status).toBe(200);
+      const explicitPostData = (
+        verifyExplicitPost.body as SingleResponse<PostNestedResponse>
+      ).data;
+      expect(explicitPostData.comments?.map((c) => c.body)).toContain(
+        'Explicit create comment',
+      );
+      expect(explicitPostData.tags?.map((t) => Number(t.id))).toContain(tagUnlinkId);
+      expect(explicitPostData.tags?.map((t) => t.name).sort()).toEqual([
+        'fresh-patch-tag',
+        'renamed-tag',
+        'unlink-only',
+      ]);
+
+      // Explicit M2M `{ unlink: [tagUnlinkId] }` removes junction row while keeping the tag row intact
+      const explicitM2mUnlinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          tags: {
+            unlink: [tagUnlinkId],
+          },
+        });
+      expect(explicitM2mUnlinkRes.status).toBe(200);
+
+      const postAfterM2mUnlink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,tags.id,tags.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2mUnlink.status).toBe(200);
+      const tagsAfterM2mUnlink =
+        (postAfterM2mUnlink.body as SingleResponse<PostNestedResponse>).data.tags ?? [];
+      expect(tagsAfterM2mUnlink.map((t) => Number(t.id))).not.toContain(tagUnlinkId);
+
+      const junctionCheckRes = await request(server.app)
+        .get('/post_tags')
+        .query({
+          filter: JSON.stringify({
+            post_id: { _equals: seeded.id },
+            tag_id: { _equals: tagUnlinkId },
+          }),
+        })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(junctionCheckRes.status).toBe(200);
+      expect((junctionCheckRes.body as ListResponse).data).toEqual([]);
+
+      const tagStillExistsRes = await request(server.app)
+        .get(`/tags/${tagUnlinkId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(tagStillExistsRes.status).toBe(200);
+      expect((tagStillExistsRes.body as SingleResponse<{ name: string }>).data.name).toBe(
+        'unlink-only',
+      );
+
+      // Inline M2O `author: null` unlink
       const unlinkRes = await request(server.app)
         .patch(`/posts/${seeded.id}`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -1420,6 +1480,84 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(
         (unlinkRes.body as SingleResponse<PostNestedResponse>).data.author_id,
       ).toBeNull();
+
+      // Explicit M2O `{ link: authorId }` and `{ unlink: true }` on nullable `posts.author_id`
+      const m2oLinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ author: { link: authorId } });
+      expect(m2oLinkRes.status).toBe(200);
+      expect((m2oLinkRes.body as SingleResponse<PostNestedResponse>).data.author_id).toBe(
+        authorId,
+      );
+
+      const postAfterM2oLink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,author_id,author.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2oLink.status).toBe(200);
+      expect((postAfterM2oLink.body as SingleResponse<PostNestedResponse>).data).toEqual({
+        id: seeded.id,
+        author_id: authorId,
+        author: { name: 'Rear Admiral Grace Hopper' },
+      });
+
+      const m2oUnlinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ author: { unlink: true } });
+      expect(m2oUnlinkRes.status).toBe(200);
+      expect(
+        (m2oUnlinkRes.body as SingleResponse<PostNestedResponse>).data.author_id,
+      ).toBeNull();
+
+      const postAfterM2oUnlink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,author_id,author.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2oUnlink.status).toBe(200);
+      expect(
+        (postAfterM2oUnlink.body as SingleResponse<PostNestedResponse>).data,
+      ).toEqual({
+        id: seeded.id,
+        author_id: null,
+        author: null,
+      });
+
+      // Legacy M2M `connect`, `disconnect`, and `_disconnect` payloads are rejected with 400
+      const legacyConnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { connect: [tagUnlinkId] } });
+      expect(legacyConnectRes.status).toBe(400);
+      expect((legacyConnectRes.body as ApiErrorResponse).error.code).toBe('BAD_REQUEST');
+
+      const legacyDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { disconnect: [tagUnlinkId] } });
+      expect(legacyDisconnectRes.status).toBe(400);
+      expect((legacyDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'BAD_REQUEST',
+      );
+
+      const legacyInlineDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: [{ id: tagUnlinkId, _disconnect: true }] });
+      expect(legacyInlineDisconnectRes.status).toBe(400);
+      expect((legacyInlineDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'UNKNOWN_COLUMN',
+      );
+
+      const legacyObjDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { _disconnect: true } });
+      expect(legacyObjDisconnectRes.status).toBe(400);
+      expect((legacyObjDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'BAD_REQUEST',
+      );
     });
 
     it('prevents cross-parent child hijacking on nested O2M update and delete with 404 NOT_FOUND and full rollback', async () => {

@@ -17,15 +17,17 @@ import { executeFilterDelete, executeSingleWrite } from '../write-engine/index.j
 
 export function createDynamicTableHandlers(deps: TableRouteDependencies): TableHandlers {
   const resolveQueryParams = (req: Request) => {
+    assertNoLegacyQueryParams(req.query);
+
     const select = readStringOrArrayQuery(req.query.select);
-    const filter = readSingleStringQuery(req.query.filter);
+    const filter = readSingleStringQuery(req.query.filter, 'filter');
     const sort = readCommaJoinedQuery(req.query.sort);
     const limit = readOptionalIntQuery(req.query.limit, 'limit');
     const offset = readOptionalIntQuery(req.query.offset, 'offset');
-    const after = readSingleStringQuery(req.query.after);
-    const include = readSingleStringQuery(req.query.include);
+    const after = readSingleStringQuery(req.query.after, 'after');
+    const include = readSingleStringQuery(req.query.include, 'include');
     const count = readOptionalBoolQuery(req.query.count, 'count');
-    const aggregate = readSingleStringQuery(req.query.aggregate);
+    const aggregate = readSingleStringQuery(req.query.aggregate, 'aggregate');
     const groupBy = readStringOrArrayQuery(req.query.groupBy);
 
     return {
@@ -121,8 +123,10 @@ export function createDynamicTableHandlers(deps: TableRouteDependencies): TableH
           throw new AppError('NOT_FOUND');
         }
 
+        assertNoLegacyQueryParams(req.query);
+
         const select = readStringOrArrayQuery(req.query.select);
-        const include = readSingleStringQuery(req.query.include);
+        const include = readSingleStringQuery(req.query.include, 'include');
 
         return executeGetByIdQuery({
           db: trx,
@@ -320,6 +324,27 @@ export function createUserTableRouter(
   return router;
 }
 
+function assertNoLegacyQueryParams(query: Request['query']): void {
+  if (query.fields !== undefined) {
+    throw new AppError(
+      'BAD_REQUEST',
+      'Query parameter "fields" has been renamed to "select"',
+    );
+  }
+  if (query.deep !== undefined) {
+    throw new AppError(
+      'BAD_REQUEST',
+      'Query parameter "deep" has been renamed to "include"',
+    );
+  }
+  if (query.meta !== undefined) {
+    throw new AppError(
+      'BAD_REQUEST',
+      'Query parameter "meta" has been removed; "meta.next_cursor" is returned automatically and total count uses "count=true"',
+    );
+  }
+}
+
 function getOptionalStringQueryParam(
   raw: unknown,
   paramName: string,
@@ -336,14 +361,23 @@ function getOptionalStringQueryParam(
   );
 }
 
-function readSingleStringQuery(raw: unknown): string | undefined {
+function readSingleStringQuery(raw: unknown, paramName: string): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (Array.isArray(raw)) {
+    throw new AppError(
+      'BAD_REQUEST',
+      `Duplicate query parameter "${paramName}" is not allowed`,
+    );
+  }
   if (typeof raw === 'string') {
     return raw;
   }
-  if (Array.isArray(raw) && typeof raw[0] === 'string') {
-    return raw[0];
-  }
-  return undefined;
+  throw new AppError(
+    'BAD_REQUEST',
+    `Query parameter "${paramName}" must be a single string`,
+  );
 }
 
 function readStringOrArrayQuery(raw: unknown): string | string[] | undefined {
@@ -369,7 +403,7 @@ function readCommaJoinedQuery(raw: unknown): string | undefined {
 }
 
 function readOptionalIntQuery(raw: unknown, paramName: string): number | undefined {
-  const str = readSingleStringQuery(raw);
+  const str = readSingleStringQuery(raw, paramName);
   if (str === undefined || str === '') {
     return undefined;
   }
@@ -383,7 +417,7 @@ function readOptionalIntQuery(raw: unknown, paramName: string): number | undefin
 }
 
 function readOptionalBoolQuery(raw: unknown, paramName: string): boolean | undefined {
-  const str = readSingleStringQuery(raw);
+  const str = readSingleStringQuery(raw, paramName);
   if (str === undefined || str === '') {
     return undefined;
   }

@@ -753,6 +753,99 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(queried.data.data[0]?.article_comments).toEqual([
       { body: 'First public comment' },
     ]);
+    expect(queried.data.meta?.total_count).toBe(1);
+    expect(queried.data.meta?.next_cursor).toBeNull();
+
+    // query_records with `include` (filter, sort, limit) applies nested modifiers over MCP
+    const includeComment1Res = await request(server.app)
+      .post('/article_comments')
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({
+        article_id: adminPublishedArticleId,
+        body: 'Scoped match comment A',
+      });
+    expect(includeComment1Res.status).toBe(201);
+    const includeComment1Id =
+      readBody<ApiItemResponse<{ id: string }>>(includeComment1Res).data.id;
+
+    const includeComment2Res = await request(server.app)
+      .post('/article_comments')
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({
+        article_id: adminPublishedArticleId,
+        body: 'Scoped match comment B',
+      });
+    expect(includeComment2Res.status).toBe(201);
+    const includeComment2Id =
+      readBody<ApiItemResponse<{ id: string }>>(includeComment2Res).data.id;
+
+    try {
+      const includeQueryCall = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${aiApiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 'include-query-1',
+          method: 'tools/call',
+          params: {
+            name: 'query_records',
+            arguments: {
+              table: 'articles',
+              select: ['id', 'article_comments.id', 'article_comments.body'],
+              include: {
+                article_comments: {
+                  filter: { body: { _contains: 'Scoped match' } },
+                  sort: '-id',
+                  limit: 1,
+                },
+              },
+            },
+          },
+        });
+      expect(includeQueryCall.status).toBe(200);
+      const includeQueried = parseToolText<
+        ApiListResponse<{
+          id: string;
+          article_comments: Array<{ id: string; body: string }>;
+        }>
+      >(readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(includeQueryCall));
+      expect(includeQueried.isError).toBe(false);
+      expect(includeQueried.data.data).toHaveLength(1);
+      expect(includeQueried.data.data[0]?.article_comments).toEqual([
+        { id: includeComment2Id, body: 'Scoped match comment B' },
+      ]);
+    } finally {
+      await request(server.app)
+        .delete(`/article_comments/${includeComment1Id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      await request(server.app)
+        .delete(`/article_comments/${includeComment2Id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+    }
+
+    // Legacy MCP argument `fields` on query_records is rejected with BAD_REQUEST
+    const legacyFieldsQueryCall = await request(server.app)
+      .post('/system/mcp')
+      .set('Authorization', `Bearer ${aiApiToken}`)
+      .send({
+        jsonrpc: '2.0',
+        id: 'legacy-fields-1',
+        method: 'tools/call',
+        params: {
+          name: 'query_records',
+          arguments: {
+            table: 'articles',
+            fields: ['id'],
+          },
+        },
+      });
+    expect(legacyFieldsQueryCall.status).toBe(200);
+    const legacyFieldsQuery = parseToolText<ApiErrorResponse>(
+      readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(legacyFieldsQueryCall),
+    );
+    expect(legacyFieldsQuery.isError).toBe(true);
+    expect(legacyFieldsQuery.data.error.code).toBe('BAD_REQUEST');
+    expect(legacyFieldsQuery.data.error.message).toContain('select');
 
     // Aggregate query via query_records
     const aggregateCall = await request(server.app)
@@ -1431,11 +1524,15 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           },
         },
       });
-    expect(
-      parseToolText(
-        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(cleanupDeptFieldRes),
-      ).isError,
-    ).toBe(false);
+    const cleanupDeptFieldParsed = parseToolText<
+      ApiItemResponse<{ deleted: boolean; table: string; column: string }>
+    >(readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(cleanupDeptFieldRes));
+    expect(cleanupDeptFieldParsed.isError).toBe(false);
+    expect(cleanupDeptFieldParsed.data.data).toEqual({
+      deleted: true,
+      table: 'system_users',
+      column: 'department',
+    });
 
     // Even for an admin AI user, list_tables never exposes write-only columns (password_hash, token_hash)
     const adminListTablesRes = await request(server.app)
@@ -1513,6 +1610,43 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       parseToolText(readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(createTasksCall))
         .isError,
     ).toBe(false);
+
+    // Admin AI updates a custom column on `ai_tasks` via update_column and verifies updated column metadata
+    const updateTaskColCall = await request(server.app)
+      .post('/system/mcp')
+      .set('Authorization', `Bearer ${adminAiToken}`)
+      .send({
+        jsonrpc: '2.0',
+        id: 'admin-update-task-col',
+        method: 'tools/call',
+        params: {
+          name: 'update_column',
+          arguments: {
+            table: 'ai_tasks',
+            column: 'title',
+            newName: 'summary',
+            nullable: true,
+            indexed: true,
+          },
+        },
+      });
+    const updateTaskColParsed = parseToolText<
+      ApiItemResponse<{
+        name: string;
+        type: string;
+        nullable: boolean;
+        indexed: boolean;
+        isSystem: boolean;
+      }>
+    >(readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(updateTaskColCall));
+    expect(updateTaskColParsed.isError).toBe(false);
+    expect(updateTaskColParsed.data.data).toMatchObject({
+      name: 'summary',
+      type: 'text',
+      nullable: true,
+      indexed: true,
+      isSystem: false,
+    });
 
     const createRelCall = await request(server.app)
       .post('/system/mcp')
@@ -2402,7 +2536,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(secretProbeParsed.isError).toBe(true);
     expect(secretProbeParsed.data.error.code).toBe('NOT_FOUND');
 
-    // 9d. list_tables relation & column concealment (M2O to secret table + M2A allowedTables filtering)
+    // 9d. list_tables relation & column concealment (M2O to secret table + polymorphic allowedTables filtering)
     const addSecretFkRes = await request(server.app)
       .post('/system/schema/relationships')
       .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -2720,7 +2854,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       await openWithSysServer.stop();
     }
 
-    // 10e. GET /system/schema strips token_hash and Schema Builder blocks FK / M2M / M2A links to system_api_tokens
+    // 10e. GET /system/schema strips token_hash and Schema Builder blocks FK / M2M / polymorphic links to system_api_tokens
     const schemaSnapRes = await request(server.app)
       .get('/system/schema')
       .set('Authorization', `Bearer ${adminAccessToken}`);
@@ -2776,7 +2910,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(m2mToTokensRes.status).toBe(403);
     expect(readBody<ApiErrorResponse>(m2mToTokensRes).error.code).toBe('RESERVED_TABLE');
 
-    const m2aToTokensRes = await request(server.app)
+    const polyToTokensRes = await request(server.app)
       .post('/system/schema/relationships')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
@@ -2785,8 +2919,8 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
         sourceTable: 'articles',
         allowedTables: ['article_comments', 'system_api_tokens'],
       });
-    expect(m2aToTokensRes.status).toBe(403);
-    expect(readBody<ApiErrorResponse>(m2aToTokensRes).error.code).toBe('RESERVED_TABLE');
+    expect(polyToTokensRes.status).toBe(403);
+    expect(readBody<ApiErrorResponse>(polyToTokensRes).error.code).toBe('RESERVED_TABLE');
 
     // 10f. MCP system_files & system_api_tokens never claim direct create_record support, and empty filter deletes fail fast
     const uploaderBotRes = await request(server.app)

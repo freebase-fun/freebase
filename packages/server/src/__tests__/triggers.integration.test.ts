@@ -584,6 +584,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
 
       const created = readBody<ApiItemResponse>(createRes).data;
       const triggerId = String(created.id);
+      expect(created.token_ttl_seconds).toBe(600);
       expect(created).not.toHaveProperty('signing_secret');
       expect(created).not.toHaveProperty('webhook_secret_hash');
       expect(created).not.toHaveProperty('webhook_secret');
@@ -884,6 +885,30 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             signing_secret: SIGNING_SECRET,
           },
         },
+        {
+          label: 'token_ttl_seconds below minimum (5)',
+          body: {
+            name: 'Too Short Token TTL',
+            kind: 'endpoint',
+            endpoint_auth: 'public',
+            run_as: 'none',
+            token_ttl_seconds: 5,
+            target_url: receiverUrl('/hooks/invalid'),
+            signing_secret: SIGNING_SECRET,
+          },
+        },
+        {
+          label: 'token_ttl_seconds above maximum (90000)',
+          body: {
+            name: 'Too Long Token TTL',
+            kind: 'endpoint',
+            endpoint_auth: 'public',
+            run_as: 'none',
+            token_ttl_seconds: 90000,
+            target_url: receiverUrl('/hooks/invalid'),
+            signing_secret: SIGNING_SECRET,
+          },
+        },
       ];
 
       for (const testCase of invalidCreatePayloads) {
@@ -916,6 +941,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         { last_scheduled_at: '2026-12-01T03:00:00.000Z' },
         { created_at: '2025-01-01T00:00:00.000Z' },
         { webhook_secret_hash: 'deadbeef' },
+        { token_ttl_seconds: 5 },
+        { token_ttl_seconds: 90000 },
       ]) {
         const mutRes = await request(server.app)
           .patch(`/system/triggers/${validId}`)
@@ -1441,7 +1468,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .send({ user_id: humanUserId, policy_id: humanPolicyId })
         .expect(201);
 
-      // Create AI bot trigger (run_as: 'user' -> aiBotUserId)
+      // Create AI bot trigger (run_as: 'user' -> aiBotUserId); verify default token_ttl_seconds=600 then patch to 120
       const aiTrigRes = await request(server.app)
         .post('/system/triggers')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1456,9 +1483,24 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           signing_secret: SIGNING_SECRET,
         })
         .expect(201);
-      const aiTriggerId = readBody<ApiItemResponse<{ id: string }>>(aiTrigRes).data.id;
+      const aiTrigCreated =
+        readBody<ApiItemResponse<{ id: string; token_ttl_seconds: number }>>(
+          aiTrigRes,
+        ).data;
+      expect(aiTrigCreated.token_ttl_seconds).toBe(600);
+      const aiTriggerId = aiTrigCreated.id;
 
-      // Create Actor trigger (run_as: 'actor')
+      const patchAiTrigRes = await request(server.app)
+        .patch(`/system/triggers/${aiTriggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ token_ttl_seconds: 120 })
+        .expect(200);
+      expect(
+        readBody<ApiItemResponse<{ token_ttl_seconds: number }>>(patchAiTrigRes).data
+          .token_ttl_seconds,
+      ).toBe(120);
+
+      // Create Actor trigger (run_as: 'actor') with custom token_ttl_seconds=120 on create
       const actorTrigRes = await request(server.app)
         .post('/system/triggers')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1468,12 +1510,17 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           table_name: 'tasks',
           actions: ['create'],
           run_as: 'actor',
+          token_ttl_seconds: 120,
           target_url: receiverUrl('/hooks/actor-tasks'),
           signing_secret: SIGNING_SECRET,
         })
         .expect(201);
-      const actorTriggerId =
-        readBody<ApiItemResponse<{ id: string }>>(actorTrigRes).data.id;
+      const actorTrigCreated =
+        readBody<ApiItemResponse<{ id: string; token_ttl_seconds: number }>>(
+          actorTrigRes,
+        ).data;
+      expect(actorTrigCreated.token_ttl_seconds).toBe(120);
+      const actorTriggerId = actorTrigCreated.id;
 
       // Receiver callback for AI Bot: uses envelope.auth.token over POST /system/mcp (tools/call update_record)
       const mcpCallbackResults: Array<{
@@ -1635,6 +1682,13 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(aiCreateRecord.internal_estimate).toBeNull();
       expect(aiCreateRecord.title).toBe('Ship Triggers');
       expect(aiCreateDelivery.envelope.auth?.user_id).toBe(aiBotUserId);
+      const aiCallbackJwtPayload = JSON.parse(
+        Buffer.from(
+          (aiCreateDelivery.envelope.auth?.token ?? '').split('.')[1] ?? '',
+          'base64url',
+        ).toString('utf8'),
+      ) as { iat?: number; exp?: number };
+      expect((aiCallbackJwtPayload.exp ?? 0) - (aiCallbackJwtPayload.iat ?? 0)).toBe(120);
 
       expect(mcpCallbackResults).toEqual([
         { allowedCallError: false, deniedFieldCallError: true },
@@ -1726,6 +1780,15 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         kind: 'human',
       });
       expect(actorDelivery.envelope.auth?.user_id).toBe(humanUserId);
+      const actorCallbackJwtPayload = JSON.parse(
+        Buffer.from(
+          (actorDelivery.envelope.auth?.token ?? '').split('.')[1] ?? '',
+          'base64url',
+        ).toString('utf8'),
+      ) as { iat?: number; exp?: number };
+      expect(
+        (actorCallbackJwtPayload.exp ?? 0) - (actorCallbackJwtPayload.iat ?? 0),
+      ).toBe(120);
       expect(restCallbackStatuses).toEqual([{ allowedStatus: 200, deniedStatus: 422 }]);
 
       const verifyHumanTask = await request(server.app)
