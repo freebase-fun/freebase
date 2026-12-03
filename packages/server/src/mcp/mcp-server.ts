@@ -1869,20 +1869,89 @@ function buildPermittedToolDefinitions(
       },
       inputSchema: {
         type: 'object',
-        required: ['to', 'subject'],
+        required: ['to'],
         properties: {
-          to: { type: 'string', description: 'Recipient email address.' },
+          to: {
+            oneOf: [
+              { type: 'string', description: 'Single recipient email address.' },
+              {
+                type: 'array',
+                items: { type: 'string' },
+                minItems: 1,
+                maxItems: 50,
+                description: 'Up to 50 recipient email addresses.',
+              },
+            ],
+            description: 'Recipient email address or array of up to 50 addresses.',
+          },
+          from: {
+            type: 'string',
+            description: 'Optional sender override (email or "Display Name <email>").',
+          },
+          replyTo: {
+            type: 'string',
+            description: 'Optional Reply-To address (email or "Display Name <email>").',
+          },
+          cc: {
+            oneOf: [
+              { type: 'string' },
+              {
+                type: 'array',
+                items: { type: 'string' },
+                minItems: 1,
+                maxItems: 50,
+              },
+            ],
+            description: 'Optional CC email address or array of up to 50 addresses.',
+          },
+          bcc: {
+            oneOf: [
+              { type: 'string' },
+              {
+                type: 'array',
+                items: { type: 'string' },
+                minItems: 1,
+                maxItems: 50,
+              },
+            ],
+            description: 'Optional BCC email address or array of up to 50 addresses.',
+          },
           subject: {
             type: 'string',
-            description: 'Single-line email subject (newlines rejected).',
+            description:
+              'Single-line email subject (required unless templateId is set; newlines rejected).',
           },
           text: {
             type: 'string',
-            description: 'Plain-text email body (provide text, html, or both).',
+            description: 'Plain-text email body (provide text, html, or templateId).',
           },
           html: {
             type: 'string',
-            description: 'HTML email body (provide text, html, or both).',
+            description: 'HTML email body (provide text, html, or templateId).',
+          },
+          templateId: {
+            type: 'string',
+            description: 'Hosted provider template ID or alias.',
+          },
+          templateData: {
+            type: 'object',
+            additionalProperties: true,
+            description:
+              'JSON variables passed to the provider template (requires templateId).',
+          },
+          attachments: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+            maxItems: 10,
+            description:
+              'Up to 10 system_files UUIDs to attach (caller must have read access).',
+          },
+          idempotencyKey: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 255,
+            description:
+              'Optional per-sender dedup key (1-255 chars); retries return the existing queued email.',
           },
         },
         additionalProperties: false,

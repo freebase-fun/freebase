@@ -2028,7 +2028,7 @@ function buildSystemEmailSendPathItem(): Record<string, unknown> {
       tags: ['Outbound Email'],
       summary: 'Queue an email for background delivery',
       description:
-        'Queues an email in system_emails for background delivery from EMAIL_FROM via the configured EMAIL_TRANSPORT provider. Requires create permission on system_emails.',
+        'Queues an email in system_emails for background delivery from EMAIL_FROM via the configured EMAIL_TRANSPORT provider. Requires create permission on system_emails (plus read permission on system_files when attaching files).',
       security: [{ bearerAuth: [] }],
       requestBody: {
         required: true,
@@ -2036,24 +2036,100 @@ function buildSystemEmailSendPathItem(): Record<string, unknown> {
           'application/json': {
             schema: {
               type: 'object',
-              required: ['to', 'subject'],
+              required: ['to'],
               properties: {
                 to: {
+                  oneOf: [
+                    {
+                      type: 'string',
+                      format: 'email',
+                      description: 'Single recipient email address',
+                    },
+                    {
+                      type: 'array',
+                      items: { type: 'string', format: 'email' },
+                      minItems: 1,
+                      maxItems: 50,
+                      description: 'Up to 50 recipient email addresses',
+                    },
+                  ],
+                  description:
+                    'Single email address or array of up to 50 email addresses',
+                },
+                from: {
                   type: 'string',
-                  format: 'email',
-                  description: 'Recipient email address',
+                  description:
+                    'Optional sender override (email or "Display Name <email>")',
+                },
+                replyTo: {
+                  type: 'string',
+                  description:
+                    'Optional Reply-To address (email or "Display Name <email>")',
+                },
+                cc: {
+                  oneOf: [
+                    { type: 'string', format: 'email' },
+                    {
+                      type: 'array',
+                      items: { type: 'string', format: 'email' },
+                      minItems: 1,
+                      maxItems: 50,
+                    },
+                  ],
+                  description: 'Optional single email or array of up to 50 CC recipients',
+                },
+                bcc: {
+                  oneOf: [
+                    { type: 'string', format: 'email' },
+                    {
+                      type: 'array',
+                      items: { type: 'string', format: 'email' },
+                      minItems: 1,
+                      maxItems: 50,
+                    },
+                  ],
+                  description:
+                    'Optional single email or array of up to 50 BCC recipients',
                 },
                 subject: {
                   type: 'string',
-                  description: 'Single-line email subject (newlines rejected)',
+                  description:
+                    'Single-line email subject (required unless templateId is set; newlines rejected)',
                 },
                 text: {
                   type: 'string',
-                  description: 'Plain-text email body (provide text, html, or both)',
+                  description:
+                    'Plain-text email body (required with or without html unless templateId is set)',
                 },
                 html: {
                   type: 'string',
-                  description: 'HTML email body (provide text, html, or both)',
+                  description:
+                    'HTML email body (required with or without text unless templateId is set)',
+                },
+                templateId: {
+                  type: 'string',
+                  description:
+                    'Hosted provider template ID or alias owned by your email provider',
+                },
+                templateData: {
+                  type: 'object',
+                  additionalProperties: true,
+                  description:
+                    'JSON variables passed to the provider template (requires templateId; concealed and wiped after send)',
+                },
+                attachments: {
+                  type: 'array',
+                  items: { type: 'string', format: 'uuid' },
+                  maxItems: 10,
+                  description:
+                    'Up to 10 system_files UUIDs (25 MiB total cap; caller must have read access)',
+                },
+                idempotencyKey: {
+                  type: 'string',
+                  minLength: 1,
+                  maxLength: 255,
+                  description:
+                    'Optional per-sender dedup key (1-255 chars); retries return the existing queued email',
                 },
               },
               additionalProperties: false,
@@ -2075,9 +2151,18 @@ function buildSystemEmailSendPathItem(): Record<string, unknown> {
                     required: ['id', 'status', 'to_address', 'subject', 'created_at'],
                     properties: {
                       id: { type: 'string', format: 'uuid' },
-                      status: { type: 'string', enum: ['pending'] },
+                      status: {
+                        type: 'string',
+                        enum: ['pending', 'sending', 'sent', 'failed'],
+                      },
                       to_address: { type: 'string', format: 'email' },
+                      to_addresses: {
+                        type: 'array',
+                        items: { type: 'string', format: 'email' },
+                      },
                       subject: { type: 'string' },
+                      template_id: { type: 'string' },
+                      idempotency_key: { type: 'string' },
                       created_at: { type: 'string', format: 'date-time' },
                     },
                     additionalProperties: false,
@@ -2090,9 +2175,11 @@ function buildSystemEmailSendPathItem(): Record<string, unknown> {
         },
         '400': errorResponseRef('Malformed request body'),
         '403': errorResponseRef('Email blocked by policy checkFilter'),
-        '404': errorResponseRef('Access denied or system tables disabled'),
+        '404': errorResponseRef(
+          'Access denied, attachment file not accessible, or system tables disabled',
+        ),
         '422': errorResponseRef(
-          'Invalid recipient address, subject newline, or missing body',
+          'Invalid address, subject newline, missing body/templateId, templateData without templateId, or attachment limits exceeded',
         ),
       },
     },

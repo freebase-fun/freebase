@@ -265,7 +265,17 @@ export interface SystemEmailRow {
   id: string;
   status: 'pending' | 'sending' | 'sent' | 'failed';
   to_address: string;
+  to_addresses: string[];
+  from_address: string | null;
+  reply_to: string | null;
+  cc_addresses: string[] | null;
+  bcc_addresses: string[] | null;
   subject: string;
+  template_id: string | null;
+  attachment_file_ids: string[] | null;
+  idempotency_key: string | null;
+  provider: string | null;
+  provider_message_id: string | null;
   sent_by_user_id: string | null;
   attempts: number;
   next_run_at: string;
@@ -631,9 +641,21 @@ export async function bootstrapSystemTables(
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
         to_address text NOT NULL,
+        to_addresses text[] NOT NULL DEFAULT '{}'::text[],
+        from_address text,
+        reply_to text,
+        cc_addresses text[],
+        bcc_addresses text[],
         subject text NOT NULL,
         text_body text,
         html_body text,
+        template_id text,
+        template_data jsonb,
+        attachment_file_ids uuid[],
+        idempotency_key text,
+        request_hash text,
+        provider text,
+        provider_message_id text,
         sent_by_user_id uuid REFERENCES ${sql.id(schema, 'system_users')}(id) ON DELETE SET NULL,
         attempts integer NOT NULL DEFAULT 0,
         next_run_at timestamptz NOT NULL DEFAULT now(),
@@ -644,6 +666,29 @@ export async function bootstrapSystemTables(
       )
     `.execute(trx);
 
+    // Idempotent column upgrades for databases bootstrapped before Email Pro Integrations.
+    await sql`
+      ALTER TABLE ${sql.id(schema, 'system_emails')}
+        ADD COLUMN IF NOT EXISTS to_addresses text[] NOT NULL DEFAULT '{}'::text[],
+        ADD COLUMN IF NOT EXISTS from_address text,
+        ADD COLUMN IF NOT EXISTS reply_to text,
+        ADD COLUMN IF NOT EXISTS cc_addresses text[],
+        ADD COLUMN IF NOT EXISTS bcc_addresses text[],
+        ADD COLUMN IF NOT EXISTS template_id text,
+        ADD COLUMN IF NOT EXISTS template_data jsonb,
+        ADD COLUMN IF NOT EXISTS attachment_file_ids uuid[],
+        ADD COLUMN IF NOT EXISTS idempotency_key text,
+        ADD COLUMN IF NOT EXISTS request_hash text,
+        ADD COLUMN IF NOT EXISTS provider text,
+        ADD COLUMN IF NOT EXISTS provider_message_id text
+    `.execute(trx);
+
+    await sql`
+      UPDATE ${sql.id(schema, 'system_emails')}
+      SET to_addresses = ARRAY[to_address]
+      WHERE cardinality(to_addresses) = 0
+    `.execute(trx);
+
     await sql`
       CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_emails_sent_by_user_id')}
       ON ${sql.id(schema, 'system_emails')} (sent_by_user_id)
@@ -652,6 +697,21 @@ export async function bootstrapSystemTables(
     await sql`
       CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_emails_poll')}
       ON ${sql.id(schema, 'system_emails')} (status, next_run_at)
+    `.execute(trx);
+
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS ${sql.id('idx_system_emails_sender_idempotency')}
+      ON ${sql.id(schema, 'system_emails')} (
+        COALESCE(sent_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid),
+        idempotency_key
+      )
+      WHERE idempotency_key IS NOT NULL
+    `.execute(trx);
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_emails_provider_message_id')}
+      ON ${sql.id(schema, 'system_emails')} (provider_message_id)
+      WHERE provider_message_id IS NOT NULL
     `.execute(trx);
   });
 

@@ -3,6 +3,7 @@ import type { RequestActor } from '../auth/request-actor.js';
 import type { DatabaseClient } from '../db/database-types.js';
 import { AppError } from '../errors/app-error.js';
 import type { SchemaRegistry } from '../schema/schema-types.js';
+import type { StorageAdapter } from '../storage/storage-types.js';
 import type { Mailer } from './mailer.js';
 
 export class EmailDeliveryError extends Error {
@@ -60,17 +61,35 @@ export interface EmailDeliveryErrorOptions {
   readonly cause?: unknown;
 }
 
+export interface OutboundEmailAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
 export interface OutboundEmail {
+  emailId?: string;
   from: string;
-  to: string;
-  subject: string;
+  to: string | string[];
+  cc?: string[];
+  bcc?: string[];
+  replyTo?: string;
+  subject?: string;
   text?: string;
   html?: string;
+  templateId?: string;
+  templateData?: Record<string, unknown>;
+  attachments?: OutboundEmailAttachment[];
+  idempotencyKey?: string;
+}
+
+export interface EmailSendResult {
+  providerMessageId?: string;
 }
 
 export interface EmailProvider {
   readonly name: string;
-  send(email: OutboundEmail): Promise<void>;
+  send(email: OutboundEmail): Promise<EmailSendResult> | Promise<void>;
 }
 
 export interface EmailProviderRegistry {
@@ -85,7 +104,17 @@ export interface SystemEmailEnvelopeRow {
   id: string;
   status: EmailStatus;
   to_address: string;
+  to_addresses: string[];
+  from_address: string | null;
+  reply_to: string | null;
+  cc_addresses: string[] | null;
+  bcc_addresses: string[] | null;
   subject: string;
+  template_id: string | null;
+  attachment_file_ids: string[] | null;
+  idempotency_key: string | null;
+  provider: string | null;
+  provider_message_id: string | null;
   sent_by_user_id: string | null;
   attempts: number;
   next_run_at: string;
@@ -99,15 +128,41 @@ export interface QueuedEmailSummary {
   id: string;
   status: EmailStatus;
   to_address: string;
+  to_addresses?: string[];
   subject: string;
+  template_id?: string;
+  idempotency_key?: string;
   created_at: string;
 }
 
 export interface SendEmailInput {
-  to: string;
+  to: string | string[];
+  from?: string;
+  replyTo?: string;
+  cc?: string | string[];
+  bcc?: string | string[];
+  subject?: string;
+  text?: string;
+  html?: string;
+  templateId?: string;
+  templateData?: Record<string, unknown>;
+  attachments?: string[];
+  idempotencyKey?: string;
+}
+
+export interface ValidatedSendEmailInput {
+  to: string[];
+  from?: string;
+  replyTo?: string;
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   text?: string;
   html?: string;
+  templateId?: string;
+  templateData?: Record<string, unknown>;
+  attachments?: string[];
+  idempotencyKey?: string;
 }
 
 export interface EmailServiceConfig {
@@ -116,8 +171,11 @@ export interface EmailServiceConfig {
   emailTransport: string;
   emailFrom: string;
   emailApiKey?: string;
+  sesAccessKeyId?: string;
+  sesSecretAccessKey?: string;
   smtpPass?: string;
   emailWebhookUrl?: string;
+  emailWebhookSecret?: string;
   maxNestingDepth?: number;
 }
 
@@ -127,11 +185,13 @@ export interface EmailServiceDependencies {
   accessGate: AccessGate;
   getSchemaRegistry: () => SchemaRegistry;
   providerRegistry: EmailProviderRegistry;
+  storageAdapter?: StorageAdapter;
   customMailer?: Mailer;
   pollIntervalMs?: number;
   concurrency?: number;
   staleLockMs?: number;
   maxAttempts?: number;
+  maxAttachmentBytes?: number;
   onError?: (err: unknown) => void;
 }
 

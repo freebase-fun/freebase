@@ -2,6 +2,23 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### Email Pro Integrations (Completed 2026-12-02)
+
+> goal: Plug into pro email services (Resend, Postmark, SendGrid, Mailgun, SES, or your own relay) in 2 minutes via `.env` — don't reinvent email.
+
+- [x] Plug-and-play pro providers
+  - [x] add Postmark, SendGrid, Mailgun, and AWS SES alongside Resend, SMTP, and webhook
+  - [x] save the provider's message ID so you can look up delivery and bounces in their dashboard
+- [x] Sign custom email webhooks
+  - [x] add an optional secret so forwarding to your own relay or worker is safe in production
+- [x] Standard pro email options
+  - [x] reply-to, custom sender, CC/BCC, multiple recipients, and duplicate-send protection
+  - [x] pass through your provider's hosted templates + variables (no built-in template engine)
+  - [x] attach files straight from `system_files`
+- [x] Branded auth emails
+  - [x] point password reset and magic-link emails at your provider's template, or swap in custom text/HTML without breaking the link
+        Definition of Done: Plugging in any major email service takes a few env vars, supports hosted templates and standard email options, brands auth emails cleanly, and leaves bounces and template design to the email service.
+
 ### API & Naming Cleanup (Completed 2026-12-02)
 
 > goal: Clean up awkward names so the API reads like plain English and matches Postgres 1-to-1.
