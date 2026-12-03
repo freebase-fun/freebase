@@ -6,23 +6,73 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 
 > Session rules: `.cursor/rules/todo/RULE.md` · Vision & specs: `docs/architecture.md` · Done: `TODO-DONE.md`
 
-# V1: Public Release Checklist
+# Beta Release
 
-### Admin UI & Docs Site
+### Brand Rename & Repo Setup
 
-> goal: Build the Admin UI. Ship a hosted docs site from `docs/`.
+> goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
+
+- [x] Buy `freebase.fun` and create `freebase-fun` GitHub org
+- [ ] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
+- [ ] Point `freebase.fun` DNS to AWS Route 53
+- [ ] Rename codebase, packages, and docs to Freebase
+  - [ ] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
+  - [ ] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
+  - [ ] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
+  - [ ] Docker image: `ghcr.io/freebase-fun/freebase`
+        Definition of Done: Repo lives at `freebase-fun/freebase`, every prefix and doc says Freebase, and CI is green on Postgres 14 + 17.
+
+### Beta Publishing & 60-Second Setup
+
+> goal: Give strangers a one-command way to run Freebase without cloning or building from source.
+
+- [x] Connect GitHub remote and verify CI on Postgres 14 + 17
+- [ ] Publish tagged beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
+- [ ] Add copy-paste Docker Compose file (Freebase + Postgres together)
+- [ ] Publish `freebase-mcp` CLI to npm (run via `npx` in Cursor)
+      Definition of Done: Anyone can boot Freebase in 60 seconds via Docker Compose and connect MCP via `npx freebase-mcp`.
+
+### Admin UI (Beta)
+
+> goal: Ship a tight Admin UI served straight from the server (still one container, zero raw curl).
 
 - [ ] Wireframe Admin UI (use AI Canvas)
-- [ ] Build core Admin UI screens
+- [ ] Build core Beta screens
   - [ ] Login
+  - [ ] Tables, columns, and links (skip ERD polish for beta)
   - [ ] Content — table-style data browsing & editing
+  - [ ] Users, roles, and policies
   - [ ] File management
-  - [ ] Users
-  - [ ] Roles & policies
   - [ ] System settings
-  - [ ] Data Schema / ERD Canvas — visual schema editor + data browsing
-- [ ] Build public docs site (our `docs/` Markdown + live OpenAPI explorer)
-      Definition of Done: Admins can browse/edit data, manage tables and links visually, manage users/roles/policies in the browser, and read the hosted docs site.
+        Definition of Done: Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
+
+### Hosted Docs Site (`freebase.fun`)
+
+> goal: Turn our 14 Markdown guides into a live site at `freebase.fun`.
+
+- [ ] Wrap our `docs/` Markdown + landing page in a simple static site
+- [ ] Update Quickstart to use the published Docker image, not `git clone`
+- [ ] Add clear Experimental Beta banner (single instance, expect breaking changes)
+- [ ] Deploy live to `freebase.fun`
+      Definition of Done: `freebase.fun` is live with clean docs, Docker quickstart, and zero placeholder names.
+
+### Blank-Machine Dogfood Run
+
+> goal: Test the published Beta like a brand-new user and fix every snag before announcing.
+
+- [ ] Boot the published beta image on a clean setup and click every Admin UI screen
+- [ ] Connect Cursor via `npx freebase-mcp` and build a tiny demo app
+- [ ] Fix every rough edge that trips you up
+      Definition of Done: A stranger can go from zero to a working app in under 5 minutes without reading source code.
+
+# V1: Production Release
+
+### Admin UI Polish
+
+> goal: Upgrade the Beta schema editor into a visual ERD workspace.
+
+- [ ] Data Schema / ERD Canvas — visual schema editor + data browsing
+      Definition of Done: Admins can design tables and links visually on an interactive ERD canvas.
 
 ### Dev-to-Prod Workflow
 
@@ -42,15 +92,12 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 - [ ] Add thin CLI (`pull`, `plan`, `apply`) + GitHub Actions recipe (plan on PR, apply on merge)
       Definition of Done: Teams can pull Dev's blueprint into Git, preview diffs on PRs, and ship schema + config atomically on merge with zero replica drift.
 
-### Public Release & Registry Push
+### V1 Registry Push
 
-> goal: Pick a real public name, wire up GitHub CI, and ship the V1 Docker image.
+> goal: Cut a stable V1 release once Beta feedback and Dev-to-Prod are solid.
 
-- [ ] Pick final public name and align every prefix
-  - [ ] replace `Backend-in-a-Box`, `@baas/*`, `baas_` tokens, `baas-mcp`, and `BAAS_*` env vars
-- [x] Connect GitHub remote and verify CI on Postgres 14 + 17
 - [ ] Publish tagged V1 Docker image (GHCR / Docker Hub)
-      Definition of Done: Public repo is live with green CI on Postgres 14 and 17, and `docker pull` runs V1 cleanly.
+      Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
 
 --- ## Backlog ## ---
 
