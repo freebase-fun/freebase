@@ -139,19 +139,19 @@ curl -s -X POST http://localhost:3000/system/policies \
         "table": "system_files",
         "action": "read",
         "columns": ["id", "original_filename", "title", "mime_type", "size_bytes", "metadata", "created_at"],
-        "rowFilter": { "uploaded_by": { "_equals": "$ACTOR_ID" } }
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       },
       {
         "table": "system_files",
         "action": "update",
         "columns": ["title", "original_filename", "metadata"],
-        "rowFilter": { "uploaded_by": { "_equals": "$ACTOR_ID" } }
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       },
       {
         "table": "system_files",
         "action": "delete",
         "columns": "*",
-        "rowFilter": { "uploaded_by": { "_equals": "$ACTOR_ID" } }
+        "rowFilter": { "uploaded_by": { "_equals": "$USER_ID" } }
       }
     ]
   }'

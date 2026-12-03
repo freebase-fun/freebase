@@ -535,7 +535,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
     });
   });
 
-  describe('3. Anonymous $ACTOR_ID Never Matches NULL Rows', () => {
+  describe('3. Anonymous $USER_ID Never Matches NULL Rows', () => {
     beforeAll(async () => {
       await resetPoliciesAndProjectData();
 
@@ -562,7 +562,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         });
       expect(bobOwnedRes.status).toBe(201);
 
-      // Attach policy to 'public' role with rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } }
+      // Attach policy to 'public' role with rowFilter: { owner_user_id: { _equals: '$USER_ID' } }
       const publicRoleRes = await request(server.app)
         .post('/system/roles')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -582,7 +582,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
               table: 'projects',
               action: 'read',
               columns: ['id', 'name', 'title', 'owner_user_id'],
-              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_user_id: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -697,7 +697,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         });
       expect(policyARes.status).toBe(201);
 
-      // Update Policy B: columns ['title'], rowFilter owner_user_id=$ACTOR_ID, checkFilter status='draft'
+      // Update Policy B: columns ['title'], rowFilter owner_user_id=$USER_ID, checkFilter status='draft'
       const policyBRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -708,7 +708,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
               table: 'projects',
               action: 'update',
               columns: ['title'],
-              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_user_id: { _equals: '$USER_ID' } },
               checkFilter: { status: { _equals: 'draft' } },
             },
           ],
@@ -732,7 +732,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         });
       expect(policyR1Res.status).toBe(201);
 
-      // Read Policy R2: columns ['id', 'title', 'internal_budget'], rowFilter owner_user_id=$ACTOR_ID
+      // Read Policy R2: columns ['id', 'title', 'internal_budget'], rowFilter owner_user_id=$USER_ID
       const policyR2Res = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -743,7 +743,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
               table: 'projects',
               action: 'read',
               columns: ['id', 'title', 'internal_budget'],
-              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_user_id: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1185,7 +1185,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
               table: 'projects',
               action: 'read',
               columns: ['id', 'title', 'status', 'pinned', 'internal_budget'],
-              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_user_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'projects',
@@ -1401,7 +1401,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       bobDraftId = String(readBody<ApiItemResponse<IdRecord>>(seedRes).data.id);
 
       // Two update rules on the SAME column (`status`):
-      // - Rule 1 matches the pre-update row (owner_user_id = $ACTOR_ID) and requires status = 'draft'
+      // - Rule 1 matches the pre-update row (owner_user_id = $USER_ID) and requires status = 'draft'
       // - Rule 2 does NOT match the pre-update row (pinned = true is false) and has checkFilter: null
       const policyRes = await request(server.app)
         .post('/system/policies')
@@ -1418,7 +1418,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
               table: 'projects',
               action: 'update',
               columns: ['status'],
-              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_user_id: { _equals: '$USER_ID' } },
               checkFilter: { status: { _equals: 'draft' } },
             },
             {

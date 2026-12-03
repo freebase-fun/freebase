@@ -194,7 +194,7 @@ function toSafeExpression<T>(builder: RawBuilder<T>): Expression<T> {
  *
  * Security invariants:
  * - Every table, schema, alias, and column name is emitted exclusively through `sql.id(...)`.
- * - Every operand value (including resolved `$ACTOR_ID` and `$NOW`) is bound as a SQL parameter.
+ * - Every operand value (including resolved `$USER_ID` and `$NOW`) is bound as a SQL parameter.
  * - Nested relation filters enforce read `AccessDecision` + `rowFilter` at every hop.
  */
 export async function compileFilterToSql(
@@ -459,7 +459,7 @@ async function compileComparisonNode(
 
   let rawValue = node.value;
   if (context.actor.userId === null) {
-    if (rawValue === '$ACTOR_ID') {
+    if (rawValue === '$USER_ID') {
       if (
         node.operator !== '_in' &&
         node.operator !== '_notIn' &&
@@ -469,7 +469,7 @@ async function compileComparisonNode(
         return toSafeExpression(sql<SqlBool>`false`);
       }
     } else if (Array.isArray(rawValue)) {
-      rawValue = rawValue.filter((item) => item !== '$ACTOR_ID');
+      rawValue = rawValue.filter((item) => item !== '$USER_ID');
     }
   }
 

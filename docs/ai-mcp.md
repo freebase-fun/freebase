@@ -18,7 +18,7 @@ Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (@baas/mcp) → Token Ch
 
 ### Step 1: Create an `"ai"` User (`POST /system/users`)
 
-Create a dedicated account for each agent or workflow with `"kind": "ai"`. AI users don't have passwords and can't use `/system/login` — they exist so every read, write, and `$ACTOR_ID` filter knows which bot is acting:
+Create a dedicated account for each agent or workflow with `"kind": "ai"`. AI users don't have passwords and can't use `/system/login` — they exist so every read, write, and `$USER_ID` filter knows which bot is acting:
 
 ```bash
 curl -s -X POST http://localhost:3000/system/users \
@@ -77,7 +77,7 @@ curl -s -X POST http://localhost:3000/system/policies \
         "columns": ["ticket_id", "body", "author_id", "is_draft"],
         "checkFilter": {
           "_and": [
-            { "author_id": { "_equals": "$ACTOR_ID" } },
+            { "author_id": { "_equals": "$USER_ID" } },
             { "is_draft": { "_equals": true } }
           ]
         }

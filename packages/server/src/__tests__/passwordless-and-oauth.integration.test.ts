@@ -300,7 +300,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
             table: 'notes',
             action: '*',
             columns: ['id', 'title', 'owner_id'],
-            rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+            rowFilter: { owner_id: { _equals: '$USER_ID' } },
           },
         ],
       });

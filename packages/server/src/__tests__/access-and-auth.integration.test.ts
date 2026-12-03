@@ -727,7 +727,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
               table: 'articles',
               action: 'read',
               columns: ['id', 'title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { author_user_id: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1027,16 +1027,16 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
               table: 'articles',
               action: 'read',
               columns: ['id', 'author_user_id', 'title', 'body', 'status', 'created_at'],
-              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { author_user_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'articles',
               action: 'create',
               columns: ['title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { author_user_id: { _equals: '$USER_ID' } },
               checkFilter: {
                 _and: [
-                  { author_user_id: { _equals: '$ACTOR_ID' } },
+                  { author_user_id: { _equals: '$USER_ID' } },
                   { status: { _equals: 'draft' } },
                 ],
               },
@@ -1045,10 +1045,10 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
               table: 'articles',
               action: 'update',
               columns: ['title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { author_user_id: { _equals: '$USER_ID' } },
               checkFilter: {
                 _and: [
-                  { author_user_id: { _equals: '$ACTOR_ID' } },
+                  { author_user_id: { _equals: '$USER_ID' } },
                   { status: { _equals: 'draft' } },
                 ],
               },

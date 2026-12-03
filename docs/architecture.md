@@ -46,7 +46,7 @@ User status, roles, and policies are queried live per request (reusing the reque
 
 ### 5. One camelCase JSON filter format everywhere
 
-REST queries, row-level permission rules, filtered deletes, and future admin grids or AI tools all share `@baas/filters`: full-word camelCase operators (`_equals`, `_notEquals`, `_lessThanOrEquals`, `_containsInsensitive`) plus server placeholders (`$ACTOR_ID`, `$NOW`).
+REST queries, row-level permission rules, filtered deletes, and future admin grids or AI tools all share `@baas/filters`: full-word camelCase operators (`_equals`, `_notEquals`, `_lessThanOrEquals`, `_containsInsensitive`) plus server placeholders (`$USER_ID`, `$NOW`).
 
 - **Real-world impact:** Learn one readable filter syntax once. Every value and placeholder is bound as a SQL parameter — never pasted into SQL strings.
 

@@ -74,7 +74,7 @@ Pass a JSON object to `filter` using full-word camelCase operators (`--get --dat
 
 - **Logical combinators:** `_and` (array), `_or` (array), `_not` (object). Multiple keys inside the same object combine with `_and` automatically.
 - **Comparisons:** `_equals`, `_notEquals`, `_lessThan`, `_lessThanOrEquals`, `_greaterThan`, `_greaterThanOrEquals`, `_in`, `_notIn`, `_isNull`, `_isNotNull`, `_contains`, `_notContains`, `_containsInsensitive`, `_startsWith`, `_endsWith`.
-- **Live server values:** `"$ACTOR_ID"` (current user's UUID; fails closed for anonymous callers) and `"$NOW"` (current UTC timestamp), always bound as SQL parameters.
+- **Live server values:** `"$USER_ID"` (current user's UUID; fails closed for anonymous callers) and `"$NOW"` (current UTC timestamp), always bound as SQL parameters.
 
 ### Filter Across Columns and Linked Tables
 

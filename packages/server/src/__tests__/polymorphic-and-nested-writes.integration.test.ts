@@ -1979,7 +1979,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
       // Create scoped user `editor@baas.test`:
       // - Rule 1 on `posts` update: columns ['title'] on `status = 'published'`
-      // - Rule 2 on `posts` update: columns ['title', 'author_id'] ONLY on `internal_note = $ACTOR_ID`
+      // - Rule 2 on `posts` update: columns ['title', 'author_id'] ONLY on `internal_note = $USER_ID`
       // - `posts` create: columns ['title', 'status', 'author_id', 'internal_note'] with relational checkFilter requiring `author.email` ending in `@approved.test`
       // - `authors` read: multi-rule masking — Rule 1 (`id = approvedAuthorId`) grants ['id', 'name', 'email']; Rule 2 (`id = unapprovedAuthorId`) grants ['id', 'name'] (masking `email`!)
       // - `comments` update/create: checkFilter `body _startsWith '[ok]'`
@@ -2036,7 +2036,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
               table: 'posts',
               action: 'update',
               columns: ['title', 'author_id'],
-              rowFilter: { internal_note: { _equals: '$ACTOR_ID' } },
+              rowFilter: { internal_note: { _equals: '$USER_ID' } },
             },
             {
               table: 'authors',

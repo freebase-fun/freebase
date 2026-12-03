@@ -91,9 +91,9 @@ describe('parseFilterInput', () => {
     ).toThrow(/maximum depth/);
   });
 
-  it('resolves $ACTOR_ID and $NOW safely as parameter values', () => {
+  it('resolves $USER_ID and $NOW safely as parameter values', () => {
     const now = new Date('2026-11-25T12:00:00.000Z');
-    expect(resolveFilterValue('$ACTOR_ID', { currentUserId: 'user-42', now })).toBe(
+    expect(resolveFilterValue('$USER_ID', { currentUserId: 'user-42', now })).toBe(
       'user-42',
     );
     expect(resolveFilterValue('$NOW', { currentUserId: null, now })).toBe(
@@ -103,7 +103,7 @@ describe('parseFilterInput', () => {
 
   it('combines multiple filters cleanly', () => {
     const first = parseFilterInput({ published: { _equals: true } });
-    const second = parseFilterInput({ owner_id: { _equals: '$ACTOR_ID' } });
+    const second = parseFilterInput({ owner_id: { _equals: '$USER_ID' } });
     const combined = combineFiltersWithAnd([first, null, second]);
     expect(combined).toEqual({
       kind: 'logical',

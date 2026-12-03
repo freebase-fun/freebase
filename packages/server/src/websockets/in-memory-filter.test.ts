@@ -113,7 +113,7 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
     const matchingFilter = parseFilterInput({
       _and: [
         { id: { _greaterThan: '9007199254740992' } },
-        { owner_id: { _equals: '$ACTOR_ID' } },
+        { owner_id: { _equals: '$USER_ID' } },
         { amount: { _equals: '199.950' } },
         { views: { _in: [10, 42, 99] } },
         { title: { _containsInsensitive: 'realtime' } },
@@ -158,13 +158,13 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
     ).toBeNull();
   });
 
-  it('prevents anonymous $ACTOR_ID filters from matching NULL owner_id rows', () => {
+  it('prevents anonymous $USER_ID filters from matching NULL owner_id rows', () => {
     const decision = mergePolicyRules([
       {
         table: 'articles',
         action: 'read',
         columns: '*',
-        rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
     ]);
 
@@ -200,7 +200,7 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
         table: 'articles',
         action: 'read',
         columns: ['id', 'owner_id', 'title', 'is_public', 'internal_notes'],
-        rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
       {
         table: 'articles',
@@ -324,13 +324,13 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
         table: 'articles',
         action: 'read',
         columns: '*',
-        rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
     ]);
     expect(canEvaluateSubscriptionInMemory(table, scalarDecision, null)).toBe(true);
 
     const relFilter = parseFilterInput({
-      project: { owner_id: { _equals: '$ACTOR_ID' } },
+      project: { owner_id: { _equals: '$USER_ID' } },
     });
     expect(canEvaluateSubscriptionInMemory(table, scalarDecision, relFilter)).toBe(false);
 
@@ -339,7 +339,7 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
         table: 'articles',
         action: 'read',
         columns: '*',
-        rowFilter: { project: { owner_id: { _equals: '$ACTOR_ID' } } },
+        rowFilter: { project: { owner_id: { _equals: '$USER_ID' } } },
       },
     ]);
     expect(canEvaluateSubscriptionInMemory(table, relPolicyDecision, null)).toBe(false);

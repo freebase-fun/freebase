@@ -210,13 +210,13 @@ Accepts the same 15-minute JWT access tokens, `baas_...` API tokens, and externa
 }
 ```
 
-| Property  | Required | Description                                                                                                                |
-| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `type`    | Yes      | `"subscribe"`                                                                                                              |
-| `id`      | Yes      | Non-empty client-chosen subscription ID (unique per socket). Reusing an active `id` returns `CONFLICT`.                    |
-| `table`   | Yes      | Target table name (e.g. `"messages"` or `"system_files"`).                                                                 |
-| `columns` | No       | Scalar column names to include on `create`/`update` events. Defaults to all readable scalar columns on the table.          |
-| `filter`  | No       | Plain `@baas/filters` JSON filter (supports `$ACTOR_ID` and `$NOW`). Referencing unknown or unreadable columns fails fast. |
+| Property  | Required | Description                                                                                                               |
+| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `type`    | Yes      | `"subscribe"`                                                                                                             |
+| `id`      | Yes      | Non-empty client-chosen subscription ID (unique per socket). Reusing an active `id` returns `CONFLICT`.                   |
+| `table`   | Yes      | Target table name (e.g. `"messages"` or `"system_files"`).                                                                |
+| `columns` | No       | Scalar column names to include on `create`/`update` events. Defaults to all readable scalar columns on the table.         |
+| `filter`  | No       | Plain `@baas/filters` JSON filter (supports `$USER_ID` and `$NOW`). Referencing unknown or unreadable columns fails fast. |
 
 #### 3. `unsubscribe` — Stop Watching
 
@@ -329,8 +329,8 @@ Uses the same error codes as HTTP (`BAD_REQUEST`, `UNKNOWN_COLUMN`, `INVALID_FIL
 ## Live Filtering, Token Expiry & Instant Revocation
 
 - **Fast in-memory check first, SQL fallback for relation filters:**
-  - Scalar filters (`_equals`, `_in`, `_containsInsensitive`, `$ACTOR_ID`, `$NOW`, etc.) on the table's own columns evaluate directly in memory against the committed row — zero extra database queries on fan-out.
-  - If a policy `rowFilter` or subscription `filter` traverses a related table (e.g. `project.owner_id = $ACTOR_ID`), the server runs one primary-key lookup through the query engine to verify visibility before delivering.
+  - Scalar filters (`_equals`, `_in`, `_containsInsensitive`, `$USER_ID`, `$NOW`, etc.) on the table's own columns evaluate directly in memory against the committed row — zero extra database queries on fan-out.
+  - If a policy `rowFilter` or subscription `filter` traverses a related table (e.g. `project.owner_id = $USER_ID`), the server runs one primary-key lookup through the query engine to verify visibility before delivering.
 - **JWT expiry enforcement:** When an authenticated socket's JWT `exp` (or API token `expires_at`) passes without a fresh `auth` message, the server sends `{ "type": "error", "code": "UNAUTHORIZED", "message": "Access token expired" }` and closes the socket (`4401`).
 - **Instant user, token & policy revocation:**
   - Suspending or deleting a user (`system_users`) immediately closes all sockets authenticated as that user.

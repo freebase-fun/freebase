@@ -327,7 +327,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             rowFilter: {
               _or: [
                 { status: { _equals: 'published' } },
-                { author_user_id: { _equals: '$ACTOR_ID' } },
+                { author_user_id: { _equals: '$USER_ID' } },
               ],
             },
           },
@@ -366,7 +366,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             columns: ['author_user_id', 'title', 'body', 'status'],
             checkFilter: {
               _and: [
-                { author_user_id: { _equals: '$ACTOR_ID' } },
+                { author_user_id: { _equals: '$USER_ID' } },
                 { status: { _equals: 'draft' } },
               ],
             },
@@ -375,10 +375,10 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             table: 'articles',
             action: 'update',
             columns: ['title', 'body', 'status'],
-            rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+            rowFilter: { author_user_id: { _equals: '$USER_ID' } },
             checkFilter: {
               _and: [
-                { author_user_id: { _equals: '$ACTOR_ID' } },
+                { author_user_id: { _equals: '$USER_ID' } },
                 { status: { _equals: 'draft' } },
               ],
             },
@@ -494,7 +494,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             table: 'system_api_tokens',
             action: 'create',
             columns: ['name', 'expires_at'],
-            checkFilter: { user_id: { _equals: '$ACTOR_ID' } },
+            checkFilter: { user_id: { _equals: '$USER_ID' } },
           },
         ],
       });
@@ -1009,7 +1009,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             table: 'articles',
             action: 'delete',
             columns: '*',
-            rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
+            rowFilter: { author_user_id: { _equals: '$USER_ID' } },
           },
           {
             table: 'article_comments',

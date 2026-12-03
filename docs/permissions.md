@@ -62,7 +62,7 @@ curl -s -X POST http://localhost:3000/system/policies \
         "rowFilter": {
           "_or": [
             { "status": { "_equals": "published" } },
-            { "author_id": { "_equals": "$ACTOR_ID" } }
+            { "author_id": { "_equals": "$USER_ID" } }
           ]
         }
       },
@@ -70,10 +70,10 @@ curl -s -X POST http://localhost:3000/system/policies \
         "table": "posts",
         "action": "update",
         "columns": ["title", "slug", "status"],
-        "rowFilter": { "author_id": { "_equals": "$ACTOR_ID" } },
+        "rowFilter": { "author_id": { "_equals": "$USER_ID" } },
         "checkFilter": {
           "_and": [
-            { "author_id": { "_equals": "$ACTOR_ID" } },
+            { "author_id": { "_equals": "$USER_ID" } },
             { "status": { "_in": ["draft", "published"] } }
           ]
         }
@@ -86,7 +86,7 @@ curl -s -X POST http://localhost:3000/system/policies \
 
 Column lists stay scoped to the rows each rule matches. Suppose a user has two `read` rules on `employees`:
 
-1. Own row (`id = $ACTOR_ID`): `columns: ["id", "name", "salary"]`
+1. Own row (`id = $USER_ID`): `columns: ["id", "name", "salary"]`
 2. Everyone else (`rowFilter: null`): `columns: ["id", "name"]`
 
 Listing `/employees?select=id,name,salary` returns `salary` on the caller's own row and masks `salary: null` on every other row. The exact same per-rule mask applies inside write responses, `filter`, `sort`, cursor bookmarks, `aggregate` summaries, WebSockets, outbound triggers, and polymorphic joins — so callers can't infer masked values by sorting or filtering on them.

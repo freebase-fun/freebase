@@ -26,7 +26,7 @@ Fully open-source backend in a box: point it at an existing Postgres, get an ins
 4. **Config is data, not code.** Policies, flows, settings, polymorphic links (`system_relations`), and synced table switches (`system_tables`) live in `system_` tables while Postgres stays the physical source of truth for schema structure.
 5. **Permissions allow-only.** Policy = rules per table + action; role = group of policies; users get several roles plus direct policies. Rules = allowed columns + row filter + after-save check. Enforced by the server at every nesting level. No database roles, no RLS.
 6. **"Not allowed" and "not found" look the same** to the caller.
-7. **One filter format everywhere** — full-word camelCase JSON filters (like `_equals` and `_lessThanOrEquals`) for API queries, permissions, AI tools, and the grid. Placeholders like `$ACTOR_ID` are filled on the server and bound as SQL parameters — never pasted into SQL.
+7. **One filter format everywhere** — full-word camelCase JSON filters (like `_equals` and `_lessThanOrEquals`) for API queries, permissions, AI tools, and the grid. Placeholders like `$USER_ID` are filled on the server and bound as SQL parameters — never pasted into SQL.
 8. **Nested reads are a single query** of nested subqueries, with per-link sort/limit and guaranteed order.
 9. **One core write function**; batches and nested writes reuse it. Batches are all-or-nothing.
 10. **Pluggable sign-in, uniform after.** Every method returns the same verified user. Short JWT (15 min default, user ID only) + DB-stored rotating refresh token (30 days default). Policies looked up per request.

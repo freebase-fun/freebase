@@ -70,7 +70,7 @@ const MAX_NESTED_DELETE_SCAN_DEPTH = 10;
 
 const MCP_SERVER_INSTRUCTIONS = [
   'Call list_tables first to discover which tables, columns, primary keys, and relations your AI user policy permits.',
-  'Filter expressions use full-word camelCase operators (_equals, _notEquals, _in, _notIn, _lessThan, _lessThanOrEquals, _greaterThan, _greaterThanOrEquals, _isNull, _isNotNull, _contains, _notContains, _containsInsensitive, _startsWith, _endsWith, _and, _or, _not) plus $ACTOR_ID and $NOW.',
+  'Filter expressions use full-word camelCase operators (_equals, _notEquals, _in, _notIn, _lessThan, _lessThanOrEquals, _greaterThan, _greaterThanOrEquals, _isNull, _isNotNull, _contains, _notContains, _containsInsensitive, _startsWith, _endsWith, _and, _or, _not) plus $USER_ID and $NOW.',
   'Destructive record deletes (delete_record, delete_records_by_filter, and run_batch / nested payloads that delete rows) require confirmDelete: true.',
 ].join(' ');
 

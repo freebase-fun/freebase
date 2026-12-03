@@ -152,7 +152,7 @@ export function combineFiltersWithOr(
 }
 
 /**
- * Resolves server-side filter variables ($ACTOR_ID, $NOW) into concrete parameter values.
+ * Resolves server-side filter variables ($USER_ID, $NOW) into concrete parameter values.
  * Returned values are ALWAYS bound as SQL parameters — never interpolated into SQL text.
  */
 export function resolveFilterValue(
@@ -160,7 +160,7 @@ export function resolveFilterValue(
   context: FilterVariableContext,
 ): unknown {
   if (typeof value === 'string') {
-    if (value === '$ACTOR_ID') {
+    if (value === '$USER_ID') {
       return context.currentUserId;
     }
     if (value === '$NOW') {

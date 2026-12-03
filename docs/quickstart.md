@@ -126,7 +126,7 @@ Both the parent row (`id: "1"`) and its child tasks save together. If any nested
 
 ## 5. Create a Regular User and Owner-Only Policy
 
-Regular users start with zero access. Create an account for Ava, define an owner-only policy using `$ACTOR_ID`, and attach it to her:
+Regular users start with zero access. Create an account for Ava, define an owner-only policy using `$USER_ID`, and attach it to her:
 
 ```bash
 AVA_JSON=$(curl -s -X POST http://localhost:3000/system/users \
@@ -149,13 +149,13 @@ POLICY_JSON=$(curl -s -X POST http://localhost:3000/system/policies \
         "table": "projects",
         "action": "*",
         "columns": "*",
-        "rowFilter": { "owner_id": { "_equals": "$ACTOR_ID" } }
+        "rowFilter": { "owner_id": { "_equals": "$USER_ID" } }
       },
       {
         "table": "tasks",
         "action": "*",
         "columns": "*",
-        "rowFilter": { "project": { "owner_id": { "_equals": "$ACTOR_ID" } } }
+        "rowFilter": { "project": { "owner_id": { "_equals": "$USER_ID" } } }
       }
     ]
   }')

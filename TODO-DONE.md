@@ -29,7 +29,7 @@
 - [x] Simplify pagination flags
   - [x] `?meta=total_count,cursor` -> always return `meta.next_cursor` on list queries; opt in to `?count=true` only
 - [x] Align filter placeholders and nested write verbs with our docs
-  - [x] `$CURRENT_USER` -> `$ACTOR_ID` (covers both `human` and `ai` users; keep `$NOW` and camelCase `_equals` operators)
+  - [x] `$CURRENT_USER` -> `$USER_ID` (covers both `human` and `ai` `system_users`; keep `$NOW` and camelCase `_equals` operators)
   - [x] nested write `connect` / `disconnect` -> `link` / `unlink` (and shorthand `_disconnect` -> `_unlink`)
 - [x] Update `README.md` and `docs/` to match the renamed routes, columns, and params (no copy rewrites)
       Definition of Done: Names and query params feel clean and consistent across the API, MCP, OpenAPI, docs, and tests.

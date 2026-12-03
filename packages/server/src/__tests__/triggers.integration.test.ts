@@ -1431,7 +1431,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .expect(201);
 
       // Configure human user policy for run_as: 'actor' test:
-      // - Can create/read/update own tasks (owner_id == $ACTOR_ID), concealing secret_audit_code
+      // - Can create/read/update own tasks (owner_id == $USER_ID), concealing secret_audit_code
       const humanPolRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1442,19 +1442,19 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
               table: 'tasks',
               action: 'create',
               columns: ['project_id', 'title', 'status', 'notes', 'owner_id'],
-              checkFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+              checkFilter: { owner_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'tasks',
               action: 'read',
               columns: ['id', 'project_id', 'title', 'status', 'notes', 'owner_id'],
-              rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_id: { _equals: '$USER_ID' } },
             },
             {
               table: 'tasks',
               action: 'update',
               columns: ['notes'],
-              rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_id: { _equals: '$USER_ID' } },
             },
           ],
         })

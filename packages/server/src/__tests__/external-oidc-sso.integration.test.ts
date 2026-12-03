@@ -181,7 +181,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
     expect(adminLoginRes.status).toBe(200);
     adminToken = readBody<ApiItemResponse<LoginPayload>>(adminLoginRes).data.access_token;
 
-    // Seed `member` role with $ACTOR_ID rowFilter & checkFilter on `projects`
+    // Seed `member` role with $USER_ID rowFilter & checkFilter on `projects`
     const roleRes = await request(openServer.app)
       .post('/system/roles')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -199,13 +199,13 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
             table: 'projects',
             action: 'read',
             columns: '*',
-            rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+            rowFilter: { owner_id: { _equals: '$USER_ID' } },
           },
           {
             table: 'projects',
             action: 'create',
             columns: '*',
-            checkFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+            checkFilter: { owner_id: { _equals: '$USER_ID' } },
           },
         ],
       });
@@ -343,7 +343,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
 
     const clerkUserId = provisioned.user_id;
 
-    // POST /projects under $ACTOR_ID checkFilter succeeds for own user_id and rejects spoofed owner_id
+    // POST /projects under $USER_ID checkFilter succeeds for own user_id and rejects spoofed owner_id
     const spoofedCreate = await request(openServer.app)
       .post('/projects')
       .set('Authorization', `Bearer ${clerkToken}`)
@@ -757,7 +757,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
         throw new Error('Expected provisioned WebSocket Clerk user');
       }
 
-      // Row created for a DIFFERENT user (Alice) must NOT be delivered due to $ACTOR_ID read policy
+      // Row created for a DIFFERENT user (Alice) must NOT be delivered due to $USER_ID read policy
       const alicePostRes = await request(openServer.app)
         .post('/projects')
         .set('Authorization', `Bearer ${adminToken}`)

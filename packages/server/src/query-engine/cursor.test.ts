@@ -775,7 +775,7 @@ describe('Cursor & Sort Helpers', () => {
 });
 
 describe('Filter Compiler & Query Executor', () => {
-  it('compiles comparisons, LIKE escaping, $ACTOR_ID, hidden column checks, and M2O/O2M/M2M EXISTS subqueries', async () => {
+  it('compiles comparisons, LIKE escaping, $USER_ID, hidden column checks, and M2O/O2M/M2M EXISTS subqueries', async () => {
     const db = createCompileOnlyDb();
     const { registry, postsTable } = buildBlogRegistry();
 
@@ -788,7 +788,7 @@ describe('Filter Compiler & Query Executor', () => {
               action: 'read',
               // Note: `owner_id` is hidden from client `allowedFields`!
               columns: ['id', 'title', 'score', 'author_id', 'created_at'],
-              rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+              rowFilter: { owner_id: { _equals: '$USER_ID' } },
             },
           ];
         }
@@ -818,7 +818,7 @@ describe('Filter Compiler & Query Executor', () => {
     });
 
     // 1. Policy rowFilter CAN filter on hidden `owner_id` when enforceFieldVisibility is false
-    const policyAst = defined(parseFilterInput({ owner_id: { _equals: '$ACTOR_ID' } }));
+    const policyAst = defined(parseFilterInput({ owner_id: { _equals: '$USER_ID' } }));
     const policyExpr = await compileFilterToSql(policyAst, postsTable, {
       schemaRegistry: registry,
       accessGate,
@@ -1115,7 +1115,7 @@ describe('Filter Compiler & Query Executor', () => {
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
   });
 
-  it('compiles anonymous $ACTOR_ID to false instead of IS NULL and strips it from _in arrays', async () => {
+  it('compiles anonymous $USER_ID to false instead of IS NULL and strips it from _in arrays', async () => {
     const db = createCompileOnlyDb();
     const { registry, postsTable } = buildBlogRegistry();
     const accessGate = createAccessGate({ bootstrapOpenAccess: true });
@@ -1129,7 +1129,7 @@ describe('Filter Compiler & Query Executor', () => {
       '_greaterThan',
       '_greaterThanOrEquals',
     ] as const) {
-      const ast = defined(parseFilterInput({ owner_id: { [op]: '$ACTOR_ID' } }));
+      const ast = defined(parseFilterInput({ owner_id: { [op]: '$USER_ID' } }));
       const expr = await compileFilterToSql(ast, postsTable, {
         schemaRegistry: registry,
         accessGate,
@@ -1142,7 +1142,7 @@ describe('Filter Compiler & Query Executor', () => {
       expect(compiled.parameters).toEqual([]);
     }
 
-    const singleInAst = defined(parseFilterInput({ owner_id: { _in: ['$ACTOR_ID'] } }));
+    const singleInAst = defined(parseFilterInput({ owner_id: { _in: ['$USER_ID'] } }));
     const singleInCompiled = sql`${await compileFilterToSql(singleInAst, postsTable, {
       schemaRegistry: registry,
       accessGate,
@@ -1154,7 +1154,7 @@ describe('Filter Compiler & Query Executor', () => {
 
     const mixedInAst = defined(
       parseFilterInput({
-        owner_id: { _in: ['$ACTOR_ID', 'public-id'] },
+        owner_id: { _in: ['$USER_ID', 'public-id'] },
       }),
     );
     const mixedInCompiled = sql`${await compileFilterToSql(mixedInAst, postsTable, {
@@ -1306,7 +1306,7 @@ describe('Filter Compiler & Query Executor', () => {
                 table: 'posts',
                 action: 'read',
                 columns: ['id', 'title', 'owner_id'],
-                rowFilter: { author_id: { _equals: '$ACTOR_ID' } },
+                rowFilter: { author_id: { _equals: '$USER_ID' } },
               },
             ];
           }

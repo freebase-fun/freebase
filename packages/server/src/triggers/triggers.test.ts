@@ -304,7 +304,7 @@ describe('row-policy-projector & trigger helpers', () => {
             table: 'orders',
             action: 'read',
             columns: ['id', 'owner_id', 'status', 'total', 'secret_notes'],
-            rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
+            rowFilter: { owner_id: { _equals: '$USER_ID' } },
           },
           {
             table: 'orders',
@@ -332,7 +332,7 @@ describe('row-policy-projector & trigger helpers', () => {
       internal_cost: '80.00',
     };
 
-    // Viewer matches rule 2 (status = 'paid'), NOT rule 1 (owner_id = $ACTOR_ID):
+    // Viewer matches rule 2 (status = 'paid'), NOT rule 1 (owner_id = $USER_ID):
     // - internal_cost is not in allowedFields -> omitted completely
     // - owner_id and secret_notes are in allowedFields via rule 1, but masked to null on this row!
     // - Even on 'delete' (useSnapshot: true), full readable/masked row is returned (not PK-only)

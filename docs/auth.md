@@ -229,7 +229,7 @@ Every passwordless and social login runs one transactional check so duplicate ac
 
 ## External Auth & Enterprise SSO (✅ Built)
 
-Already using **Clerk**, **Auth0**, **WorkOS**, **Okta**, **Microsoft Entra ID**, or **Google Workspace** for passkeys, 2FA, and enterprise login UIs? Keep their login experience on your frontend and pass their Bearer token straight to our REST API and WebSockets — every caller still resolves to `system_users` and runs through the exact same roles, policies, `$ACTOR_ID` row filters, and instant suspension checks.
+Already using **Clerk**, **Auth0**, **WorkOS**, **Okta**, **Microsoft Entra ID**, or **Google Workspace** for passkeys, 2FA, and enterprise login UIs? Keep their login experience on your frontend and pass their Bearer token straight to our REST API and WebSockets — every caller still resolves to `system_users` and runs through the exact same roles, policies, `$USER_ID` row filters, and instant suspension checks.
 
 ### How External Token Verification Works
 

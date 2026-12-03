@@ -547,19 +547,19 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
               table: 'system_files',
               action: 'read',
               columns: '*',
-              rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
             {
               table: 'system_files',
               action: 'update',
               columns: ['title', 'original_filename', 'metadata'],
-              rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
             {
               table: 'system_files',
               action: 'delete',
               columns: '*',
-              rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1207,7 +1207,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
               table: 'system_files',
               action: 'read',
               columns: '*',
-              rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });
@@ -1581,7 +1581,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
               table: 'system_files',
               action: 'read',
               columns: '*',
-              rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
+              rowFilter: { uploaded_by: { _equals: '$USER_ID' } },
             },
           ],
         });

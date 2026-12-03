@@ -303,7 +303,7 @@ function evaluateComparisonNode(
 
   let rawOperand = node.value;
   if (actor.userId === null) {
-    if (rawOperand === '$ACTOR_ID') {
+    if (rawOperand === '$USER_ID') {
       if (
         node.operator !== '_in' &&
         node.operator !== '_notIn' &&
@@ -313,7 +313,7 @@ function evaluateComparisonNode(
         return false;
       }
     } else if (Array.isArray(rawOperand)) {
-      rawOperand = rawOperand.filter((item) => item !== '$ACTOR_ID');
+      rawOperand = rawOperand.filter((item) => item !== '$USER_ID');
     }
   }
 

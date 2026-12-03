@@ -75,14 +75,14 @@ const COMPARISON_OPERATOR_DOCS: Readonly<
   Record<ComparisonOperator, ComparisonOperatorDoc>
 > = {
   _equals: {
-    operandType: 'scalar | "$ACTOR_ID" | "$NOW"',
+    operandType: 'scalar | "$USER_ID" | "$NOW"',
     sqlSemantics: '= $1',
     example: '{ "status": { "_equals": "published" } }',
     description:
       'Exact equality comparison. Use `_isNull` rather than `null` to test SQL `NULL`.',
   },
   _notEquals: {
-    operandType: 'scalar | "$ACTOR_ID" | "$NOW"',
+    operandType: 'scalar | "$USER_ID" | "$NOW"',
     sqlSemantics: '<> $1',
     example: '{ "status": { "_notEquals": "archived" } }',
     description: 'Inequality comparison on non-null column values.',
@@ -807,7 +807,7 @@ export function buildReferenceMarkdown(): string {
     '',
     '| Placeholder | Resolved Value | Anonymous / Edge Behavior |',
     '| --- | --- | --- |',
-    '| `$ACTOR_ID` | Authenticated `actor.userId` bound as a SQL parameter (`$1`). | Never interpolated into SQL text. When the caller is unauthenticated (`userId === null`), scalar comparisons safely evaluate to `FALSE` (never matching `IS NULL` rows) and `$ACTOR_ID` entries are stripped from `_in` / `_notIn` arrays. |',
+    '| `$USER_ID` | Authenticated `actor.userId` bound as a SQL parameter (`$1`). | Never interpolated into SQL text. When the caller is unauthenticated (`userId === null`), scalar comparisons safely evaluate to `FALSE` (never matching `IS NULL` rows) and `$USER_ID` entries are stripped from `_in` / `_notIn` arrays. |',
     '| `$NOW` | Server UTC timestamp (`new Date().toISOString()`) bound as a SQL parameter (`$1`). | Evaluated consistently across the query execution so date/timestamp comparisons remain deterministic. |',
     '',
     '### `include` Nested Relation Modifiers',
