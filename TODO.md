@@ -36,23 +36,6 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 
 --- ## Backlog ## ---
 
-### Email Pro Integrations
-
-> goal: Plug into pro email services (Resend, Postmark, SendGrid, Mailgun, SES, or your own relay) in 2 minutes via `.env` — don't reinvent email.
-
-- [ ] Plug-and-play pro providers
-  - [ ] add Postmark, SendGrid, Mailgun, and AWS SES alongside Resend, SMTP, and webhook
-  - [ ] save the provider's message ID so you can look up delivery and bounces in their dashboard
-- [ ] Sign custom email webhooks
-  - [ ] add an optional secret so forwarding to your own relay or worker is safe in production
-- [ ] Standard pro email options
-  - [ ] reply-to, custom sender, CC/BCC, multiple recipients, and duplicate-send protection
-  - [ ] pass through your provider's hosted templates + variables (no built-in template engine)
-  - [ ] attach files straight from `system_files`
-- [ ] Branded auth emails
-  - [ ] point password reset and magic-link emails at your provider's template, or swap in custom text/HTML without breaking the link
-        Definition of Done: Plugging in any major email service takes a few env vars, supports hosted templates and standard email options, brands auth emails cleanly, and leaves bounces and template design to the email service.
-
 ### Post-V1 Roadmap
 
 > goal: Gut-check the big ideas before building — decide what gets a spec, what gets parked, and what gets cut.

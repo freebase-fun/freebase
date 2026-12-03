@@ -1664,6 +1664,13 @@ describe('generateScopedOpenApiDocument', () => {
         createColumn({ name: 'text_body', isNullable: true }),
         createColumn({ name: 'html_body', isNullable: true }),
         createColumn({
+          name: 'template_data',
+          dataType: 'jsonb',
+          udtName: 'jsonb',
+          jsonType: 'object',
+          isNullable: true,
+        }),
+        createColumn({
           name: 'sent_by_user_id',
           dataType: 'uuid',
           udtName: 'uuid',
@@ -1754,8 +1761,76 @@ describe('generateScopedOpenApiDocument', () => {
     expect(sendPost).toBeDefined();
     expect(sendPost?.tags).toEqual(['Outbound Email']);
     expect(sendPost?.security).toEqual([{ bearerAuth: [] }]);
+
+    const sendRequestSchema = (
+      sendPost?.requestBody as
+        | {
+            content?: {
+              'application/json'?: {
+                schema?: {
+                  required?: string[];
+                  properties?: Record<string, unknown>;
+                  additionalProperties?: boolean;
+                };
+              };
+            };
+          }
+        | undefined
+    )?.content?.['application/json']?.schema;
+    expect(sendRequestSchema?.required).toEqual(['to']);
+    expect(sendRequestSchema?.additionalProperties).toBe(false);
+    expect(Object.keys(sendRequestSchema?.properties ?? {})).toEqual([
+      'to',
+      'from',
+      'replyTo',
+      'cc',
+      'bcc',
+      'subject',
+      'text',
+      'html',
+      'templateId',
+      'templateData',
+      'attachments',
+      'idempotencyKey',
+    ]);
+
     const sendResponses = sendPost?.responses as Record<string, unknown> | undefined;
     expect(sendResponses?.['202']).toBeDefined();
+    const send202DataSchema = (
+      sendResponses?.['202'] as
+        | {
+            content?: {
+              'application/json'?: {
+                schema?: {
+                  properties?: {
+                    data?: {
+                      required?: string[];
+                      properties?: Record<string, { enum?: string[] }>;
+                      additionalProperties?: boolean;
+                    };
+                  };
+                };
+              };
+            };
+          }
+        | undefined
+    )?.content?.['application/json']?.schema?.properties?.data;
+    expect(send202DataSchema?.required).toEqual([
+      'id',
+      'status',
+      'to_address',
+      'subject',
+      'created_at',
+    ]);
+    expect(send202DataSchema?.properties?.status?.enum).toEqual([
+      'pending',
+      'sending',
+      'sent',
+      'failed',
+    ]);
+    expect(send202DataSchema?.properties?.to_addresses).toBeDefined();
+    expect(send202DataSchema?.properties?.template_id).toBeDefined();
+    expect(send202DataSchema?.properties?.idempotency_key).toBeDefined();
     expect(sendResponses?.['400']).toBeDefined();
     expect(sendResponses?.['403']).toBeDefined();
     expect(sendResponses?.['404']).toBeDefined();
@@ -1771,7 +1846,7 @@ describe('generateScopedOpenApiDocument', () => {
     expect(unscopedPaths['/system/emails/{id}']?.patch).toBeUndefined();
     expect(unscopedSchemas.SystemEmailsWriteInput).toBeUndefined();
 
-    // 2. SystemEmailsRow conceals text_body and html_body
+    // 2. SystemEmailsRow conceals text_body, html_body, and template_data
     expect(unscopedSchemas.SystemEmailsRow).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.id).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.status).toBeDefined();
@@ -1779,6 +1854,7 @@ describe('generateScopedOpenApiDocument', () => {
     expect(unscopedSchemas.SystemEmailsRow?.properties.subject).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.text_body).toBeUndefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.html_body).toBeUndefined();
+    expect(unscopedSchemas.SystemEmailsRow?.properties.template_data).toBeUndefined();
 
     // Nested O2M relation to system_emails never advertises nested create or update
     const usersEmailsRelSchema = unscopedSchemas.SystemUsersWriteInput?.properties

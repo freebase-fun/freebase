@@ -183,6 +183,7 @@ export async function createBaasServer(
         accessGate,
         getSchemaRegistry: () => currentSchema,
         providerRegistry,
+        storageAdapter,
         ...(hasCustomMailer ? { customMailer: mailer } : {}),
       })
     : undefined;

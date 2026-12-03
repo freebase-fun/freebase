@@ -22,7 +22,7 @@ export const WRITE_ONLY_TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> 
     ['system_auth_codes', new Set(['token_hash'])],
     ['system_api_tokens', new Set(['token_hash'])],
     ['system_triggers', new Set(['signing_secret', 'webhook_secret_hash'])],
-    ['system_emails', new Set(['text_body', 'html_body'])],
+    ['system_emails', new Set(['text_body', 'html_body', 'template_data'])],
   ],
 );
 

@@ -22,6 +22,7 @@ import type {
   SchemaRegistry,
   TableSchema,
 } from '../schema/schema-types.js';
+import { verifySignedWebhookSignature } from '../triggers/webhook-signer.js';
 import { createEmailService, validateSendEmailPayload } from './email-service.js';
 import {
   EmailDeliveryError,
@@ -34,7 +35,11 @@ import {
   createDefaultEmailProviderRegistry,
   createEmailProviderRegistry,
   createLogEmailProvider,
+  createMailgunEmailProvider,
+  createPostmarkEmailProvider,
   createResendEmailProvider,
+  createSendGridEmailProvider,
+  createSesEmailProvider,
   createSmtpEmailProvider,
   createWebhookEmailProvider,
   MAX_PROVIDER_ERROR_RESPONSE_BYTES,
@@ -81,15 +86,28 @@ describe('createEmailProviderRegistry', () => {
     expect(delivered).toHaveLength(1);
   });
 
-  it('registers all four built-in providers in createDefaultEmailProviderRegistry', () => {
+  it('registers all eight built-in providers in createDefaultEmailProviderRegistry', () => {
     const registry = createDefaultEmailProviderRegistry({
       smtpPort: 587,
       smtpSecure: false,
     });
 
-    expect(registry.list()).toEqual(['log', 'resend', 'smtp', 'webhook']);
+    expect(registry.list()).toEqual([
+      'log',
+      'resend',
+      'postmark',
+      'sendgrid',
+      'mailgun',
+      'ses',
+      'smtp',
+      'webhook',
+    ]);
     expect(registry.get('log')?.name).toBe('log');
     expect(registry.get('resend')?.name).toBe('resend');
+    expect(registry.get('postmark')?.name).toBe('postmark');
+    expect(registry.get('sendgrid')?.name).toBe('sendgrid');
+    expect(registry.get('mailgun')?.name).toBe('mailgun');
+    expect(registry.get('ses')?.name).toBe('ses');
     expect(registry.get('smtp')?.name).toBe('smtp');
     expect(registry.get('webhook')?.name).toBe('webhook');
   });
@@ -223,7 +241,7 @@ describe('createResendEmailProvider', () => {
     });
   });
 
-  it('POSTs expected payload and Bearer Authorization header on 200 success', async () => {
+  it('POSTs expected payload and Bearer Authorization header on 200 success and captures providerMessageId', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(
@@ -235,7 +253,7 @@ describe('createResendEmailProvider', () => {
       baseUrl: 'https://api.resend.example///',
     });
 
-    await provider.send({
+    const result = await provider.send({
       from: 'billing@example.com',
       to: 'alex@example.com',
       subject: 'Your receipt is ready',
@@ -243,6 +261,7 @@ describe('createResendEmailProvider', () => {
       html: '<p>Thanks for your order!</p>',
     });
 
+    expect(result).toEqual({ providerMessageId: 're_msg_123' });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://api.resend.example/emails');
@@ -258,6 +277,65 @@ describe('createResendEmailProvider', () => {
       subject: 'Your receipt is ready',
       text: 'Thanks for your order!',
       html: '<p>Thanks for your order!</p>',
+    });
+  });
+
+  it('sends Idempotency-Key header, cc/bcc/reply_to, hosted template variables, and base64 attachments', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ id: 're_msg_456' }), { status: 200 }),
+      );
+
+    const provider = createResendEmailProvider({
+      apiKey: 're_live_key',
+      baseUrl: 'https://api.resend.example',
+    });
+
+    const result = await provider.send({
+      from: 'Acme <billing@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['finance@example.com'],
+      bcc: ['audit@example.com'],
+      replyTo: 'support@example.com',
+      subject: 'Invoice #42',
+      templateId: 'tpl_invoice_v2',
+      templateData: { invoiceNumber: 42, total: '$19.00' },
+      attachments: [
+        {
+          filename: 'invoice-42.pdf',
+          contentType: 'application/pdf',
+          content: Buffer.from('PDF-BINARY-DATA', 'utf8'),
+        },
+      ],
+      idempotencyKey: 'inv-42-attempt-1',
+    });
+
+    expect(result).toEqual({ providerMessageId: 're_msg_456' });
+    const [, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(requestInit.headers).toEqual({
+      Authorization: 'Bearer re_live_key',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'inv-42-attempt-1',
+    });
+    expect(JSON.parse(requestInit.body as string)).toEqual({
+      from: 'Acme <billing@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['finance@example.com'],
+      bcc: ['audit@example.com'],
+      reply_to: 'support@example.com',
+      subject: 'Invoice #42',
+      template: {
+        id: 'tpl_invoice_v2',
+        variables: { invoiceNumber: 42, total: '$19.00' },
+      },
+      attachments: [
+        {
+          filename: 'invoice-42.pdf',
+          content: Buffer.from('PDF-BINARY-DATA', 'utf8').toString('base64'),
+          content_type: 'application/pdf',
+        },
+      ],
     });
   });
 
@@ -343,6 +421,751 @@ describe('createResendEmailProvider', () => {
   });
 });
 
+describe('createPostmarkEmailProvider', () => {
+  it('throws a permanent EmailDeliveryError when apiKey is missing or blank', async () => {
+    const provider = createPostmarkEmailProvider({ apiKey: '  ' });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Hello',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      expect((err as EmailDeliveryError).permanent).toBe(true);
+      expect((err as EmailDeliveryError).message).toContain('EMAIL_API_KEY');
+      return true;
+    });
+  });
+
+  it('sends standard /email payload with X-Postmark-Server-Token, MessageStream, Cc/Bcc/ReplyTo, Attachments, and returns MessageID', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ MessageID: 'pm-msg-001' }), { status: 200 }),
+      );
+
+    const provider = createPostmarkEmailProvider({
+      apiKey: '  pm_server_token_123  ',
+      messageStream: ' outbound ',
+      baseUrl: 'https://api.postmark.example///',
+    });
+
+    const result = await provider.send({
+      from: 'Acme <billing@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['finance@example.com'],
+      bcc: ['audit@example.com', 'legal@example.com'],
+      replyTo: 'support@example.com',
+      subject: 'Monthly Invoice',
+      text: 'Plain invoice',
+      html: '<p>HTML invoice</p>',
+      attachments: [
+        {
+          filename: 'invoice.pdf',
+          contentType: 'application/pdf',
+          content: Buffer.from('PDF-BYTES', 'utf8'),
+        },
+      ],
+    });
+
+    expect(result).toEqual({ providerMessageId: 'pm-msg-001' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.postmark.example/email');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Postmark-Server-Token': 'pm_server_token_123',
+    });
+    expect(JSON.parse(init.body as string)).toEqual({
+      From: 'Acme <billing@example.com>',
+      To: 'alex@example.com, sam@example.com',
+      Cc: 'finance@example.com',
+      Bcc: 'audit@example.com, legal@example.com',
+      ReplyTo: 'support@example.com',
+      MessageStream: 'outbound',
+      Subject: 'Monthly Invoice',
+      TextBody: 'Plain invoice',
+      HtmlBody: '<p>HTML invoice</p>',
+      Attachments: [
+        {
+          Name: 'invoice.pdf',
+          Content: Buffer.from('PDF-BYTES', 'utf8').toString('base64'),
+          ContentType: 'application/pdf',
+        },
+      ],
+    });
+  });
+
+  it('POSTs /email/withTemplate for both numeric TemplateId and string TemplateAlias', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ MessageID: 'pm-tpl-num' }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ MessageID: 'pm-tpl-alias' }), { status: 200 }),
+      );
+
+    const provider = createPostmarkEmailProvider({
+      apiKey: 'pm_token',
+      baseUrl: 'https://api.postmark.example',
+    });
+
+    const numRes = await provider.send({
+      from: 'noreply@example.com',
+      to: 'alex@example.com',
+      templateId: '42910',
+      templateData: { name: 'Alex' },
+    });
+    expect(numRes).toEqual({ providerMessageId: 'pm-tpl-num' });
+
+    const [numUrl, numInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(numUrl).toBe('https://api.postmark.example/email/withTemplate');
+    expect(JSON.parse(numInit.body as string)).toEqual({
+      From: 'noreply@example.com',
+      To: 'alex@example.com',
+      TemplateId: 42910,
+      TemplateModel: { name: 'Alex' },
+    });
+
+    const aliasRes = await provider.send({
+      from: 'noreply@example.com',
+      to: 'alex@example.com',
+      templateId: 'welcome-email-v2',
+    });
+    expect(aliasRes).toEqual({ providerMessageId: 'pm-tpl-alias' });
+
+    const [aliasUrl, aliasInit] = fetchSpy.mock.calls[1] as [string, RequestInit];
+    expect(aliasUrl).toBe('https://api.postmark.example/email/withTemplate');
+    expect(JSON.parse(aliasInit.body as string)).toEqual({
+      From: 'noreply@example.com',
+      To: 'alex@example.com',
+      TemplateAlias: 'welcome-email-v2',
+      TemplateModel: {},
+    });
+  });
+
+  it('classifies permanent 422, transient 429 & 503, and redacts server token', async () => {
+    const secretToken = 'pm_secret_token_xyz';
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ Message: `Bad token ${secretToken} for recipient` }),
+          { status: 422 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ Message: 'Rate limited' }), { status: 429 }),
+      )
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+
+    const provider = createPostmarkEmailProvider({ apiKey: secretToken });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'bad@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.statusCode).toBe(422);
+      expect(deliveryErr.message).not.toContain(secretToken);
+      expect(deliveryErr.message).toContain('[REDACTED]');
+      return true;
+    });
+
+    for (const status of [429, 503]) {
+      await expect(
+        provider.send({
+          from: 'noreply@example.com',
+          to: 'alex@example.com',
+          subject: 'Hi',
+          text: 'Body',
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(EmailDeliveryError);
+        const deliveryErr = err as EmailDeliveryError;
+        expect(deliveryErr.permanent).toBe(false);
+        expect(deliveryErr.statusCode).toBe(status);
+        return true;
+      });
+    }
+  });
+});
+
+describe('createSendGridEmailProvider', () => {
+  it('throws a permanent EmailDeliveryError when apiKey is missing or blank', async () => {
+    const provider = createSendGridEmailProvider({ apiKey: '' });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Hello',
+        text: 'Body',
+      }),
+    ).rejects.toMatchObject({
+      name: 'EmailDeliveryError',
+      permanent: true,
+    });
+  });
+
+  it('POSTs /v3/mail/send with parsed Display Name addresses, cc/bcc/reply_to, attachments, and X-Message-Id capture', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, {
+        status: 202,
+        headers: { 'X-Message-Id': 'sg_msg_789' },
+      }),
+    );
+
+    const provider = createSendGridEmailProvider({
+      apiKey: 'SG.live_secret_key',
+      baseUrl: 'https://api.sendgrid.example/',
+    });
+
+    const result = await provider.send({
+      from: '"Acme Support" <support@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'Help Desk <help@example.com>',
+      subject: 'Order Shipped',
+      text: 'Your order shipped.',
+      html: '<p>Your order shipped.</p>',
+      attachments: [
+        {
+          filename: 'label.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('TRACK-123', 'utf8'),
+        },
+      ],
+    });
+
+    expect(result).toEqual({ providerMessageId: 'sg_msg_789' });
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.sendgrid.example/v3/mail/send');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      Authorization: 'Bearer SG.live_secret_key',
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(init.body as string)).toEqual({
+      personalizations: [
+        {
+          to: [{ email: 'alex@example.com' }, { email: 'sam@example.com' }],
+          cc: [{ email: 'cc@example.com' }],
+          bcc: [{ email: 'bcc@example.com' }],
+        },
+      ],
+      from: { name: 'Acme Support', email: 'support@example.com' },
+      reply_to: { name: 'Help Desk', email: 'help@example.com' },
+      subject: 'Order Shipped',
+      content: [
+        { type: 'text/plain', value: 'Your order shipped.' },
+        { type: 'text/html', value: '<p>Your order shipped.</p>' },
+      ],
+      attachments: [
+        {
+          filename: 'label.txt',
+          type: 'text/plain',
+          content: Buffer.from('TRACK-123', 'utf8').toString('base64'),
+          disposition: 'attachment',
+        },
+      ],
+    });
+  });
+
+  it('sends template_id with dynamic_template_data and plain email from without content array', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, {
+        status: 202,
+        headers: { 'x-message-id': 'sg_tpl_001' },
+      }),
+    );
+
+    const provider = createSendGridEmailProvider({
+      apiKey: 'SG.key',
+      baseUrl: 'https://api.sendgrid.example',
+    });
+
+    const result = await provider.send({
+      from: 'noreply@example.com',
+      to: 'alex@example.com',
+      templateId: 'd-abcdef123456',
+      templateData: { url: 'https://app.example.com/verify?t=1' },
+    });
+
+    expect(result).toEqual({ providerMessageId: 'sg_tpl_001' });
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      personalizations: [
+        {
+          to: [{ email: 'alex@example.com' }],
+          dynamic_template_data: { url: 'https://app.example.com/verify?t=1' },
+        },
+      ],
+      from: { email: 'noreply@example.com' },
+      template_id: 'd-abcdef123456',
+    });
+  });
+
+  it('classifies permanent vs transient errors and redacts API key from SendGrid errors array', async () => {
+    const apiKey = 'SG.ultra_secret_sendgrid_key';
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            errors: [{ message: `Permission denied for key ${apiKey}` }],
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ errors: [{ message: 'Too many requests' }] }), {
+          status: 429,
+        }),
+      )
+      .mockResolvedValueOnce(new Response('Upstream unavailable', { status: 503 }));
+
+    const provider = createSendGridEmailProvider({ apiKey });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.statusCode).toBe(401);
+      expect(deliveryErr.message).not.toContain(apiKey);
+      expect(deliveryErr.message).toContain('[REDACTED]');
+      return true;
+    });
+
+    for (const status of [429, 503]) {
+      await expect(
+        provider.send({
+          from: 'noreply@example.com',
+          to: 'alex@example.com',
+          subject: 'Hi',
+          text: 'Body',
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(EmailDeliveryError);
+        const deliveryErr = err as EmailDeliveryError;
+        expect(deliveryErr.permanent).toBe(false);
+        expect(deliveryErr.statusCode).toBe(status);
+        return true;
+      });
+    }
+  });
+});
+
+describe('createMailgunEmailProvider', () => {
+  it('throws permanent EmailDeliveryError when apiKey or MAILGUN_DOMAIN is missing', async () => {
+    const missingKey = createMailgunEmailProvider({ domain: 'mg.example.com' });
+    await expect(
+      missingKey.send({
+        from: 'noreply@mg.example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      expect((err as EmailDeliveryError).permanent).toBe(true);
+      expect((err as EmailDeliveryError).message).toContain('EMAIL_API_KEY');
+      return true;
+    });
+
+    const missingDomain = createMailgunEmailProvider({
+      apiKey: 'key-123',
+      domain: '   ',
+    });
+    await expect(
+      missingDomain.send({
+        from: 'noreply@mg.example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      expect((err as EmailDeliveryError).permanent).toBe(true);
+      expect((err as EmailDeliveryError).message).toContain('MAILGUN_DOMAIN');
+      return true;
+    });
+  });
+
+  it('sends FormData with Basic auth to US and EU endpoints, Reply-To, template variables, attachment Blob, and captures id', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: '<mg-us-1@mg.example.com>' }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: '<mg-eu-2@eu.example.com>' }), {
+          status: 200,
+        }),
+      );
+
+    const apiKey = 'key-mailgun-secret';
+    const expectedBasic = Buffer.from(`api:${apiKey}`, 'utf8').toString('base64');
+
+    const usProvider = createMailgunEmailProvider({
+      apiKey,
+      domain: 'mg.example.com',
+      region: 'us',
+    });
+
+    const usResult = await usProvider.send({
+      from: 'Acme <noreply@mg.example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Welcome',
+      text: 'Hello plain',
+      html: '<p>Hello html</p>',
+      attachments: [
+        {
+          filename: 'notes.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('ATTACHMENT-BODY', 'utf8'),
+        },
+      ],
+    });
+
+    expect(usResult).toEqual({ providerMessageId: '<mg-us-1@mg.example.com>' });
+    const [usUrl, usInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(usUrl).toBe('https://api.mailgun.net/v3/mg.example.com/messages');
+    expect(usInit.method).toBe('POST');
+    expect(usInit.headers).toEqual({
+      Authorization: `Basic ${expectedBasic}`,
+    });
+    expect(usInit.body).toBeInstanceOf(FormData);
+    const usForm = usInit.body as FormData;
+    expect(usForm.get('from')).toBe('Acme <noreply@mg.example.com>');
+    expect(usForm.getAll('to')).toEqual(['alex@example.com', 'sam@example.com']);
+    expect(usForm.getAll('cc')).toEqual(['cc@example.com']);
+    expect(usForm.getAll('bcc')).toEqual(['bcc@example.com']);
+    expect(usForm.get('h:Reply-To')).toBe('reply@example.com');
+    expect(usForm.get('subject')).toBe('Welcome');
+    expect(usForm.get('text')).toBe('Hello plain');
+    expect(usForm.get('html')).toBe('<p>Hello html</p>');
+    const uploadedFile = usForm.get('attachment');
+    expect(uploadedFile).toBeInstanceOf(File);
+    if (!(uploadedFile instanceof File)) {
+      throw new Error('Expected Mailgun attachment to be a File');
+    }
+    expect(uploadedFile.name).toBe('notes.txt');
+    expect(uploadedFile.type).toBe('text/plain');
+    expect(await uploadedFile.text()).toBe('ATTACHMENT-BODY');
+
+    const euProvider = createMailgunEmailProvider({
+      apiKey,
+      domain: 'eu.example.com',
+      region: 'eu',
+    });
+
+    const euResult = await euProvider.send({
+      from: 'noreply@eu.example.com',
+      to: 'alex@example.com',
+      templateId: 'password-reset',
+      templateData: { url: 'https://eu.example.com/reset' },
+    });
+
+    expect(euResult).toEqual({ providerMessageId: '<mg-eu-2@eu.example.com>' });
+    const [euUrl, euInit] = fetchSpy.mock.calls[1] as [string, RequestInit];
+    expect(euUrl).toBe('https://api.eu.mailgun.net/v3/eu.example.com/messages');
+    const euForm = euInit.body as FormData;
+    expect(euForm.get('template')).toBe('password-reset');
+    expect(euForm.get('h:X-Mailgun-Variables')).toBe(
+      JSON.stringify({ url: 'https://eu.example.com/reset' }),
+    );
+    expect(euForm.get('text')).toBeNull();
+  });
+
+  it('redacts both raw API key and base64 Basic auth token on errors and classifies permanent vs transient', async () => {
+    const apiKey = 'key-mg-super-secret-987';
+    const basicToken = Buffer.from(`api:${apiKey}`, 'utf8').toString('base64');
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            message: `Unauthorized raw=${apiKey} basic=${basicToken}`,
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+
+    const provider = createMailgunEmailProvider({
+      apiKey,
+      domain: 'mg.example.com',
+    });
+
+    await expect(
+      provider.send({
+        from: 'noreply@mg.example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.statusCode).toBe(401);
+      expect(deliveryErr.message).not.toContain(apiKey);
+      expect(deliveryErr.message).not.toContain(basicToken);
+      expect(deliveryErr.message).toContain('[REDACTED]');
+      return true;
+    });
+
+    await expect(
+      provider.send({
+        from: 'noreply@mg.example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toMatchObject({
+      name: 'EmailDeliveryError',
+      permanent: false,
+      statusCode: 503,
+    });
+  });
+});
+
+describe('createSesEmailProvider', () => {
+  it('throws permanent EmailDeliveryError when region, accessKeyId, or secretAccessKey is missing', async () => {
+    const cases = [
+      createSesEmailProvider({ accessKeyId: 'AKIA1', secretAccessKey: 'sec1' }),
+      createSesEmailProvider({ region: 'us-east-1', secretAccessKey: 'sec1' }),
+      createSesEmailProvider({ region: 'us-east-1', accessKeyId: 'AKIA1' }),
+    ];
+
+    for (const provider of cases) {
+      await expect(
+        provider.send({
+          from: 'noreply@example.com',
+          to: 'alex@example.com',
+          subject: 'Hi',
+          text: 'Body',
+        }),
+      ).rejects.toMatchObject({
+        name: 'EmailDeliveryError',
+        permanent: true,
+      });
+    }
+  });
+
+  it('signs POST /v2/email/outbound-emails with AWS SigV4, sends Simple + Attachments + ConfigurationSetName, and captures MessageId', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ MessageId: 'ses-msg-0001' }), { status: 200 }),
+      );
+
+    const provider = createSesEmailProvider({
+      region: 'us-west-2',
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+      secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+      configurationSet: 'transactional-events',
+    });
+
+    const result = await provider.send({
+      from: 'Acme <noreply@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Your Statement',
+      text: 'Statement attached',
+      html: '<p>Statement attached</p>',
+      attachments: [
+        {
+          filename: 'statement.pdf',
+          contentType: 'application/pdf',
+          content: Buffer.from('SES-PDF-DATA', 'utf8'),
+        },
+      ],
+    });
+
+    expect(result).toEqual({ providerMessageId: 'ses-msg-0001' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://email.us-west-2.amazonaws.com/v2/email/outbound-emails');
+    expect(init.method).toBe('POST');
+    const headers = init.headers as Record<string, string>;
+    expect(headers.authorization).toContain(
+      'AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/',
+    );
+    expect(headers.authorization).toContain('/us-west-2/ses/aws4_request');
+    expect(headers['x-amz-date']).toMatch(/^\d{8}T\d{6}Z$/);
+    expect(headers['x-amz-content-sha256']).toMatch(/^[0-9a-f]{64}$/);
+    expect(headers['content-type']).toBe('application/json');
+
+    expect(JSON.parse(init.body as string)).toEqual({
+      FromEmailAddress: 'Acme <noreply@example.com>',
+      Destination: {
+        ToAddresses: ['alex@example.com', 'sam@example.com'],
+        CcAddresses: ['cc@example.com'],
+        BccAddresses: ['bcc@example.com'],
+      },
+      ReplyToAddresses: ['reply@example.com'],
+      ConfigurationSetName: 'transactional-events',
+      Content: {
+        Simple: {
+          Subject: { Data: 'Your Statement', Charset: 'UTF-8' },
+          Body: {
+            Text: { Data: 'Statement attached', Charset: 'UTF-8' },
+            Html: { Data: '<p>Statement attached</p>', Charset: 'UTF-8' },
+          },
+          Attachments: [
+            {
+              FileName: 'statement.pdf',
+              RawContent: Buffer.from('SES-PDF-DATA', 'utf8').toString('base64'),
+              ContentType: 'application/pdf',
+              ContentDisposition: 'ATTACHMENT',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it('sends Template content to custom endpoint and rejects combining templateId with attachments', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ MessageId: 'ses-tpl-999' }), { status: 200 }),
+      );
+
+    const provider = createSesEmailProvider({
+      region: 'eu-central-1',
+      accessKeyId: 'AKIA_TEST',
+      secretAccessKey: 'secret_test_key',
+      endpoint: 'http://localhost:4566///',
+    });
+
+    const res = await provider.send({
+      from: 'noreply@example.com',
+      to: 'alex@example.com',
+      templateId: 'WelcomeTemplate',
+      templateData: { firstName: 'Alex' },
+    });
+
+    expect(res).toEqual({ providerMessageId: 'ses-tpl-999' });
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:4566/v2/email/outbound-emails');
+    expect(JSON.parse(init.body as string)).toEqual({
+      FromEmailAddress: 'noreply@example.com',
+      Destination: { ToAddresses: ['alex@example.com'] },
+      Content: {
+        Template: {
+          TemplateName: 'WelcomeTemplate',
+          TemplateData: JSON.stringify({ firstName: 'Alex' }),
+        },
+      },
+    });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        templateId: 'WelcomeTemplate',
+        attachments: [
+          {
+            filename: 'a.txt',
+            contentType: 'text/plain',
+            content: Buffer.from('hi', 'utf8'),
+          },
+        ],
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.message).toContain('do not support file attachments');
+      return true;
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('redacts AWS access key ID and secret access key on SES errors and classifies transient vs permanent', async () => {
+    const accessKeyId = 'AKIA_SECRET_ACCESS_ID';
+    const secretAccessKey = 'wJalrXUtnFEMI/SECRET_KEY_VALUE_999';
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            message: `Signature mismatch for ${accessKeyId} with ${secretAccessKey}`,
+          }),
+          { status: 403 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Throttling' }), { status: 429 }),
+      );
+
+    const provider = createSesEmailProvider({
+      region: 'us-east-1',
+      accessKeyId,
+      secretAccessKey,
+    });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.statusCode).toBe(403);
+      expect(deliveryErr.message).not.toContain(accessKeyId);
+      expect(deliveryErr.message).not.toContain(secretAccessKey);
+      expect(deliveryErr.message).toContain('[REDACTED]');
+      return true;
+    });
+
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toMatchObject({
+      name: 'EmailDeliveryError',
+      permanent: false,
+      statusCode: 429,
+    });
+  });
+});
+
 describe('createWebhookEmailProvider', () => {
   it('delivers JSON payload on 200 and distinguishes 400 permanent vs 502 / 429 transient errors', async () => {
     const fetchSpy = vi
@@ -356,12 +1179,13 @@ describe('createWebhookEmailProvider', () => {
       webhookUrl: 'https://hooks.example.com/email',
     });
 
-    await provider.send({
+    const emptyRes = await provider.send({
       from: 'noreply@example.com',
       to: 'alex@example.com',
       subject: 'Test',
       text: 'Hello webhook',
     });
+    expect(emptyRes).toEqual({});
 
     const [calledUrl, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(calledUrl).toBe('https://hooks.example.com/email');
@@ -413,6 +1237,118 @@ describe('createWebhookEmailProvider', () => {
       name: 'EmailDeliveryError',
       permanent: false,
       statusCode: 429,
+    });
+  });
+
+  it('signs requests with webhookSecret (verifiable via verifySignedWebhookSignature), sends base64 attachments, parses id/messageId, and redacts secrets', async () => {
+    const webhookSecret = 'whsec_email_signing_secret_42';
+    const webhookUrl = 'https://hooks.example.com/secret-endpoint';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'wh_msg_1' }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ messageId: 'wh_msg_2' }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(`Failed for ${webhookUrl} with ${webhookSecret}`, { status: 403 }),
+      );
+
+    const provider = createWebhookEmailProvider({
+      webhookUrl,
+      webhookSecret,
+    });
+
+    const res1 = await provider.send({
+      emailId: 'email-uuid-123',
+      from: 'Acme <noreply@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Signed Delivery',
+      text: 'Hello signed webhook',
+      templateId: 'tpl_1',
+      templateData: { foo: 'bar' },
+      idempotencyKey: 'idem-1',
+      attachments: [
+        {
+          filename: 'doc.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('DOC-BYTES', 'utf8'),
+        },
+      ],
+    });
+    expect(res1).toEqual({ providerMessageId: 'wh_msg_1' });
+
+    const [, init1] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    const rawBody1 = init1.body as string;
+    const headers1 = init1.headers as Record<string, string>;
+    expect(headers1['X-Baas-Event-Id']).toBe('email-uuid-123');
+    expect(headers1['X-Baas-Event']).toBe('email.send');
+    expect(headers1['X-Baas-Signature']).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+    expect(
+      verifySignedWebhookSignature({
+        rawBody: rawBody1,
+        signatureHeader: headers1['X-Baas-Signature'] ?? '',
+        signingSecret: webhookSecret,
+      }),
+    ).toBe(true);
+    expect(
+      verifySignedWebhookSignature({
+        rawBody: `${rawBody1}tampered`,
+        signatureHeader: headers1['X-Baas-Signature'] ?? '',
+        signingSecret: webhookSecret,
+      }),
+    ).toBe(false);
+
+    expect(JSON.parse(rawBody1)).toEqual({
+      from: 'Acme <noreply@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Signed Delivery',
+      text: 'Hello signed webhook',
+      templateId: 'tpl_1',
+      templateData: { foo: 'bar' },
+      idempotencyKey: 'idem-1',
+      attachments: [
+        {
+          filename: 'doc.txt',
+          contentType: 'text/plain',
+          contentBase64: Buffer.from('DOC-BYTES', 'utf8').toString('base64'),
+        },
+      ],
+    });
+
+    // Second call verifies `messageId` fallback field
+    const res2 = await provider.send({
+      from: 'noreply@example.com',
+      to: 'alex@example.com',
+      subject: 'Second',
+      text: 'Body',
+    });
+    expect(res2).toEqual({ providerMessageId: 'wh_msg_2' });
+
+    // Third call verifies secret & URL redaction
+    await expect(
+      provider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        subject: 'Fail',
+        text: 'Body',
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.statusCode).toBe(403);
+      expect(deliveryErr.message).not.toContain(webhookSecret);
+      expect(deliveryErr.message).not.toContain(webhookUrl);
+      expect(deliveryErr.message).toContain('[REDACTED]');
+      return true;
     });
   });
 });
@@ -494,6 +1430,76 @@ describe('smtp provider and isPermanentEmailError classification', () => {
       statusCode: 421,
     });
   });
+
+  it('passes cc/bcc/replyTo/multi-to/attachments, returns providerMessageId from info.messageId, and permanently rejects templateId without body', async () => {
+    const sendMailMock = vi.fn().mockResolvedValue({
+      messageId: '  <smtp-msg-99@smtp.example.com>  ',
+    });
+
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValue({
+      sendMail: sendMailMock,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const smtpProvider = createSmtpEmailProvider({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+    });
+
+    const attachmentBuf = Buffer.from('REPORT-DATA', 'utf8');
+    const result = await smtpProvider.send({
+      from: 'Acme <noreply@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Quarterly Report',
+      text: 'See attached',
+      html: '<p>See attached</p>',
+      attachments: [
+        {
+          filename: 'q4.csv',
+          contentType: 'text/csv',
+          content: attachmentBuf,
+        },
+      ],
+    });
+
+    expect(result).toEqual({ providerMessageId: '<smtp-msg-99@smtp.example.com>' });
+    expect(sendMailMock).toHaveBeenCalledWith({
+      from: 'Acme <noreply@example.com>',
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['cc@example.com'],
+      bcc: ['bcc@example.com'],
+      replyTo: 'reply@example.com',
+      subject: 'Quarterly Report',
+      text: 'See attached',
+      html: '<p>See attached</p>',
+      attachments: [
+        {
+          filename: 'q4.csv',
+          content: attachmentBuf,
+          contentType: 'text/csv',
+        },
+      ],
+    });
+
+    await expect(
+      smtpProvider.send({
+        from: 'noreply@example.com',
+        to: 'alex@example.com',
+        templateId: 'hosted-tpl-1',
+        templateData: { name: 'Alex' },
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      const deliveryErr = err as EmailDeliveryError;
+      expect(deliveryErr.permanent).toBe(true);
+      expect(deliveryErr.message).toContain('SMTP transport does not support hosted');
+      return true;
+    });
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('loadServerConfig email configuration', () => {
@@ -501,7 +1507,7 @@ describe('loadServerConfig email configuration', () => {
     DATABASE_URL: 'postgres://baas:baas@localhost:5432/baas',
   };
 
-  it('accepts log, resend, smtp, and webhook EMAIL_TRANSPORT values and defaults to log', () => {
+  it('accepts all eight EMAIL_TRANSPORT values and defaults to log', () => {
     expect(loadServerConfig({ ...baseEnv }).emailTransport).toBe('log');
     expect(loadServerConfig({ ...baseEnv, EMAIL_TRANSPORT: '   ' }).emailTransport).toBe(
       'log',
@@ -510,8 +1516,15 @@ describe('loadServerConfig email configuration', () => {
       'smtp',
     );
     expect(
-      loadServerConfig({ ...baseEnv, EMAIL_TRANSPORT: ' webhook ' }).emailTransport,
-    ).toBe('webhook');
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: ' webhook ',
+        EMAIL_WEBHOOK_SECRET: 'whsec_123',
+      }),
+    ).toMatchObject({
+      emailTransport: 'webhook',
+      emailWebhookSecret: 'whsec_123',
+    });
     expect(
       loadServerConfig({
         ...baseEnv,
@@ -522,23 +1535,222 @@ describe('loadServerConfig email configuration', () => {
       emailTransport: 'resend',
       emailApiKey: 're_live_123',
     });
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'Postmark',
+        EMAIL_API_KEY: 'pm_server_123',
+        POSTMARK_MESSAGE_STREAM: 'transactional',
+      }),
+    ).toMatchObject({
+      emailTransport: 'postmark',
+      emailApiKey: 'pm_server_123',
+      postmarkMessageStream: 'transactional',
+    });
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'SendGrid',
+        EMAIL_API_KEY: 'SG.live_123',
+      }),
+    ).toMatchObject({
+      emailTransport: 'sendgrid',
+      emailApiKey: 'SG.live_123',
+    });
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'mailgun',
+        EMAIL_API_KEY: 'key-mg-123',
+        MAILGUN_DOMAIN: 'mg.example.com',
+        MAILGUN_REGION: 'EU',
+      }),
+    ).toMatchObject({
+      emailTransport: 'mailgun',
+      emailApiKey: 'key-mg-123',
+      mailgunDomain: 'mg.example.com',
+      mailgunRegion: 'eu',
+    });
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'mailgun',
+        EMAIL_API_KEY: 'key-mg-123',
+        MAILGUN_DOMAIN: 'mg.example.com',
+      }).mailgunRegion,
+    ).toBe('us');
   });
 
-  it('requires EMAIL_API_KEY at boot when EMAIL_TRANSPORT is resend', () => {
-    expect(() =>
-      loadServerConfig({
-        ...baseEnv,
-        EMAIL_TRANSPORT: 'resend',
-      }),
-    ).toThrow('EMAIL_API_KEY is required when EMAIL_TRANSPORT is "resend"');
+  it('requires EMAIL_API_KEY for resend, postmark, sendgrid, and mailgun, plus MAILGUN_DOMAIN and valid MAILGUN_REGION', () => {
+    for (const transport of ['resend', 'postmark', 'sendgrid', 'mailgun']) {
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          EMAIL_TRANSPORT: transport,
+        }),
+      ).toThrow(`EMAIL_API_KEY is required when EMAIL_TRANSPORT is "${transport}"`);
+
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          EMAIL_TRANSPORT: transport,
+          EMAIL_API_KEY: '   ',
+        }),
+      ).toThrow(`EMAIL_API_KEY is required when EMAIL_TRANSPORT is "${transport}"`);
+    }
 
     expect(() =>
       loadServerConfig({
         ...baseEnv,
-        EMAIL_TRANSPORT: 'resend',
-        EMAIL_API_KEY: '   ',
+        EMAIL_TRANSPORT: 'mailgun',
+        EMAIL_API_KEY: 'key-mg-123',
       }),
-    ).toThrow('EMAIL_API_KEY is required when EMAIL_TRANSPORT is "resend"');
+    ).toThrow('MAILGUN_DOMAIN is required when EMAIL_TRANSPORT is "mailgun"');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'mailgun',
+        EMAIL_API_KEY: 'key-mg-123',
+        MAILGUN_DOMAIN: 'mg.example.com',
+        MAILGUN_REGION: 'ap-south',
+      }),
+    ).toThrow('MAILGUN_REGION must be "us" or "eu"');
+  });
+
+  it('loads SES config with SES_REGION / AWS_REGION fallback, SES_ENDPOINT, SES_CONFIGURATION_SET, and required credential checks', () => {
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        SES_REGION: 'us-west-2',
+        SES_ACCESS_KEY_ID: 'AKIA123',
+        SES_SECRET_ACCESS_KEY: 'secret123',
+        SES_ENDPOINT: 'http://localhost:4566///',
+        SES_CONFIGURATION_SET: 'prod-email',
+      }),
+    ).toMatchObject({
+      emailTransport: 'ses',
+      sesRegion: 'us-west-2',
+      sesAccessKeyId: 'AKIA123',
+      sesSecretAccessKey: 'secret123',
+      sesEndpoint: 'http://localhost:4566',
+      sesConfigurationSet: 'prod-email',
+    });
+
+    // Falls back to AWS_REGION when SES_REGION is unset
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        AWS_REGION: 'eu-west-1',
+        SES_ACCESS_KEY_ID: 'AKIA123',
+        SES_SECRET_ACCESS_KEY: 'secret123',
+      }).sesRegion,
+    ).toBe('eu-west-1');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        SES_ACCESS_KEY_ID: 'AKIA123',
+        SES_SECRET_ACCESS_KEY: 'secret123',
+      }),
+    ).toThrow('SES_REGION (or AWS_REGION) is required when EMAIL_TRANSPORT is "ses"');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        SES_REGION: 'us-east-1',
+        SES_SECRET_ACCESS_KEY: 'secret123',
+      }),
+    ).toThrow('SES_ACCESS_KEY_ID is required when EMAIL_TRANSPORT is "ses"');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        SES_REGION: 'us-east-1',
+        SES_ACCESS_KEY_ID: 'AKIA123',
+      }),
+    ).toThrow('SES_SECRET_ACCESS_KEY is required when EMAIL_TRANSPORT is "ses"');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'ses',
+        SES_REGION: 'us-east-1',
+        SES_ACCESS_KEY_ID: 'AKIA123',
+        SES_SECRET_ACCESS_KEY: 'secret123',
+        SES_ENDPOINT: 'ftp://invalid.example.com',
+      }),
+    ).toThrow('SES_ENDPOINT must use http:// or https:// protocol');
+  });
+
+  it('loads branded auth email env vars and enforces boot-time {{url}} guard and single-line subject checks', () => {
+    const cfg = loadServerConfig({
+      ...baseEnv,
+      EMAIL_PASSWORD_RESET_TEMPLATE_ID: 'tpl_reset',
+      EMAIL_PASSWORD_RESET_SUBJECT: 'Reset your Acme password',
+      EMAIL_PASSWORD_RESET_TEXT: 'Click {{url}} within {{expires_in_minutes}} minutes',
+      EMAIL_PASSWORD_RESET_HTML: '<a href="{{url}}">Reset</a>',
+      EMAIL_MAGIC_LINK_TEMPLATE_ID: 'tpl_magic',
+      EMAIL_MAGIC_LINK_SUBJECT: 'Sign in to Acme',
+      EMAIL_MAGIC_LINK_TEXT: 'Sign in: {{url}}',
+      EMAIL_MAGIC_LINK_HTML: '<a href="{{url}}">Sign in</a>',
+    });
+
+    expect(cfg).toMatchObject({
+      emailPasswordResetTemplateId: 'tpl_reset',
+      emailPasswordResetSubject: 'Reset your Acme password',
+      emailPasswordResetText: 'Click {{url}} within {{expires_in_minutes}} minutes',
+      emailPasswordResetHtml: '<a href="{{url}}">Reset</a>',
+      emailMagicLinkTemplateId: 'tpl_magic',
+      emailMagicLinkSubject: 'Sign in to Acme',
+      emailMagicLinkText: 'Sign in: {{url}}',
+      emailMagicLinkHtml: '<a href="{{url}}">Sign in</a>',
+    });
+
+    for (const bodyVar of [
+      'EMAIL_PASSWORD_RESET_TEXT',
+      'EMAIL_PASSWORD_RESET_HTML',
+      'EMAIL_MAGIC_LINK_TEXT',
+      'EMAIL_MAGIC_LINK_HTML',
+    ]) {
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          [bodyVar]: 'Missing placeholder link here',
+        }),
+      ).toThrow(`${bodyVar} must include the "{{url}}" placeholder`);
+
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          [bodyVar]: 'Has null \0 and {{url}}',
+        }),
+      ).toThrow(`${bodyVar} must not contain NUL characters`);
+    }
+
+    for (const subjectVar of [
+      'EMAIL_PASSWORD_RESET_SUBJECT',
+      'EMAIL_MAGIC_LINK_SUBJECT',
+    ]) {
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          [subjectVar]: 'Line 1\nBcc: evil@example.com',
+        }),
+      ).toThrow(`${subjectVar} must be a single line without newline characters`);
+
+      expect(() =>
+        loadServerConfig({
+          ...baseEnv,
+          [subjectVar]: 'Line 1\rLine 2',
+        }),
+      ).toThrow(`${subjectVar} must be a single line without newline characters`);
+    }
   });
 
   it('rejects unsupported EMAIL_TRANSPORT values', () => {
@@ -547,7 +1759,9 @@ describe('loadServerConfig email configuration', () => {
         ...baseEnv,
         EMAIL_TRANSPORT: 'carrier-pigeon',
       }),
-    ).toThrow('EMAIL_TRANSPORT must be "log", "resend", "smtp", or "webhook"');
+    ).toThrow(
+      'EMAIL_TRANSPORT must be "log", "resend", "postmark", "sendgrid", "mailgun", "ses", "smtp", or "webhook"',
+    );
   });
 
   it('documents EMAIL_API_KEY and updated EMAIL_TRANSPORT in SERVER_CONFIG_SPECS', () => {
@@ -559,15 +1773,20 @@ describe('loadServerConfig email configuration', () => {
       configKey: 'emailApiKey',
       category: 'Outbound Email',
       defaultValue: 'Unset',
-      productionRequirement: 'Required when EMAIL_TRANSPORT=resend',
+      productionRequirement:
+        'Required when EMAIL_TRANSPORT is resend, postmark, sendgrid, or mailgun',
       description:
-        'API key for the active cloud HTTPS email provider (required when `EMAIL_TRANSPORT=resend`).',
+        'API key / server token for the active cloud HTTPS email provider (`resend`, `postmark`, `sendgrid`, or `mailgun`).',
     });
 
     const transportSpec = SERVER_CONFIG_SPECS.find(
       (spec) => spec.envVar === 'EMAIL_TRANSPORT',
     );
     expect(transportSpec?.description).toContain('resend');
+    expect(transportSpec?.description).toContain('postmark');
+    expect(transportSpec?.description).toContain('sendgrid');
+    expect(transportSpec?.description).toContain('mailgun');
+    expect(transportSpec?.description).toContain('ses');
   });
 });
 
@@ -588,11 +1807,11 @@ describe('validateSendEmailPayload', () => {
           to: 'alex@example.com',
           subject: 'Hello',
           text: 'Body',
-          cc: 'other@example.com',
+          priority: 'high',
         }),
       {
         code: 'VALIDATION_ERROR',
-        details: { field: 'cc' },
+        details: { field: 'priority' },
       },
     );
   });
@@ -705,10 +1924,261 @@ describe('validateSendEmailPayload', () => {
         html: '<p>Thanks!</p>',
       }),
     ).toEqual({
-      to: 'alex@example.com',
+      to: ['alex@example.com'],
       subject: 'Receipt ready',
       html: '<p>Thanks!</p>',
     });
+  });
+
+  it('validates multi-recipient to/cc/bcc arrays and enforces the 50-recipient limit', () => {
+    expect(
+      validateSendEmailPayload({
+        to: ['  alex@example.com ', 'sam@example.com'],
+        cc: 'finance@example.com',
+        bcc: ['audit1@example.com', 'audit2@example.com'],
+        subject: 'Team update',
+        text: 'Hello team',
+      }),
+    ).toEqual({
+      to: ['alex@example.com', 'sam@example.com'],
+      cc: ['finance@example.com'],
+      bcc: ['audit1@example.com', 'audit2@example.com'],
+      subject: 'Team update',
+      text: 'Hello team',
+    });
+
+    // Empty arrays rejected
+    for (const field of ['to', 'cc', 'bcc'] as const) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: 'Hi',
+            text: 'Body',
+            [field]: [],
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field },
+        },
+      );
+    }
+
+    // >50 recipients rejected on to, cc, and bcc
+    const fiftyOne = Array.from({ length: 51 }, (_, i) => `user${i}@example.com`);
+    for (const field of ['to', 'cc', 'bcc'] as const) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: 'Hi',
+            text: 'Body',
+            [field]: fiftyOne,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field },
+        },
+      );
+    }
+
+    // Invalid address inside cc/bcc rejected
+    expectSyncAppError(
+      () =>
+        validateSendEmailPayload({
+          to: 'alex@example.com',
+          cc: ['ok@example.com', 'bad\n@example.com'],
+          subject: 'Hi',
+          text: 'Body',
+        }),
+      {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'cc' },
+      },
+    );
+  });
+
+  it('validates from and replyTo in plain or "Display Name <email>" format and rejects invalid or newline values', () => {
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        from: '  Acme Billing <billing@example.com>  ',
+        replyTo: '  support@example.com  ',
+        subject: 'Invoice',
+        text: 'Attached',
+      }),
+    ).toEqual({
+      to: ['alex@example.com'],
+      from: 'Acme Billing <billing@example.com>',
+      replyTo: 'support@example.com',
+      subject: 'Invoice',
+      text: 'Attached',
+    });
+
+    for (const field of ['from', 'replyTo'] as const) {
+      for (const badAddr of [
+        '',
+        '   ',
+        123,
+        'not-an-email',
+        '<noreply@example.com>',
+        'Name <not-an-email>',
+        'Acme\n <billing@example.com>',
+        'billing@example.com\r\nBcc: evil@example.com',
+        'billing\0@example.com',
+      ]) {
+        expectSyncAppError(
+          () =>
+            validateSendEmailPayload({
+              to: 'alex@example.com',
+              subject: 'Hi',
+              text: 'Body',
+              [field]: badAddr,
+            }),
+          {
+            code: 'VALIDATION_ERROR',
+            details: { field },
+          },
+        );
+      }
+    }
+  });
+
+  it('validates templateId and templateData rules', () => {
+    // Allows omitting subject/text/html when templateId is provided
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        templateId: '  welcome_v2  ',
+        templateData: { name: 'Alex', plan: 'pro' },
+      }),
+    ).toEqual({
+      to: ['alex@example.com'],
+      subject: '',
+      templateId: 'welcome_v2',
+      templateData: { name: 'Alex', plan: 'pro' },
+    });
+
+    // Rejects templateData without templateId
+    expectSyncAppError(
+      () =>
+        validateSendEmailPayload({
+          to: 'alex@example.com',
+          subject: 'Hi',
+          text: 'Body',
+          templateData: { name: 'Alex' },
+        }),
+      {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'templateData' },
+      },
+    );
+
+    // Rejects non-object templateData
+    for (const badData of [null, ['a'], 'string', 42, true]) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            templateId: 'tpl_1',
+            templateData: badData,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'templateData' },
+        },
+      );
+    }
+
+    // Rejects invalid templateId values
+    for (const badTemplateId of ['', '   ', 123, 'line1\nline2', 't'.repeat(256)]) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            templateId: badTemplateId,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'templateId' },
+        },
+      );
+    }
+  });
+
+  it('validates attachments UUID list, 10-file limit, and idempotencyKey', () => {
+    const upperUuid = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        subject: 'Files',
+        text: 'See attached',
+        attachments: [`  ${upperUuid}  `],
+        idempotencyKey: '  req-key-001  ',
+      }),
+    ).toEqual({
+      to: ['alex@example.com'],
+      subject: 'Files',
+      text: 'See attached',
+      attachments: [upperUuid.toLowerCase()],
+      idempotencyKey: 'req-key-001',
+    });
+
+    // Empty attachments array is normalized to omitted
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        subject: 'No files',
+        text: 'Body',
+        attachments: [],
+      }),
+    ).toEqual({
+      to: ['alex@example.com'],
+      subject: 'No files',
+      text: 'Body',
+    });
+
+    // Non-array, invalid UUID, and >10 attachments rejected
+    for (const badAttachments of [
+      'not-an-array',
+      ['not-a-uuid'],
+      [123],
+      Array.from(
+        { length: 11 },
+        (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      ),
+    ]) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: 'Files',
+            text: 'Body',
+            attachments: badAttachments,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'attachments' },
+        },
+      );
+    }
+
+    // Invalid idempotencyKey values rejected
+    for (const badKey of ['', '   ', 42, 'key\nnewline', 'key\0nul', 'k'.repeat(256)]) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: 'Hi',
+            text: 'Body',
+            idempotencyKey: badKey,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'idempotencyKey' },
+        },
+      );
+    }
   });
 });
 
@@ -928,7 +2398,9 @@ describe('createEmailService unit behavior', () => {
 
       if (compiled.sql.includes("SET status = 'sent'")) {
         const attempts = Number(compiled.parameters[0]);
-        const id = asRequiredStringParam(compiled.parameters[1]);
+        const id = asRequiredStringParam(
+          compiled.parameters[compiled.parameters.length - 1],
+        );
         const existing = rows.get(id);
         if (existing) {
           existing.status = 'sent';
@@ -944,7 +2416,9 @@ describe('createEmailService unit behavior', () => {
         const attempts = Number(compiled.parameters[0]);
         const nextRunAt = asRequiredStringParam(compiled.parameters[1]);
         const lastError = asRequiredStringParam(compiled.parameters[2]);
-        const id = asRequiredStringParam(compiled.parameters[3]);
+        const id = asRequiredStringParam(
+          compiled.parameters[compiled.parameters.length - 1],
+        );
         const existing = rows.get(id);
         if (existing) {
           existing.status = 'pending';
@@ -958,7 +2432,9 @@ describe('createEmailService unit behavior', () => {
       if (compiled.sql.includes("SET status = 'failed'")) {
         const attempts = Number(compiled.parameters[0]);
         const lastError = asRequiredStringParam(compiled.parameters[1]);
-        const id = asRequiredStringParam(compiled.parameters[2]);
+        const id = asRequiredStringParam(
+          compiled.parameters[compiled.parameters.length - 1],
+        );
         const existing = rows.get(id);
         if (existing) {
           existing.status = 'failed';
@@ -1413,7 +2889,9 @@ describe('createEmailService unit behavior', () => {
       }
 
       if (compiled.sql.includes("SET status = 'sent'")) {
-        const id = asRequiredStringParam(compiled.parameters[1]);
+        const id = asRequiredStringParam(
+          compiled.parameters[compiled.parameters.length - 1],
+        );
         const item = rows.get(id);
         if (item) {
           item.status = 'sent';

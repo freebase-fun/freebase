@@ -30,10 +30,118 @@ export function loadServerConfig(
   const rawEmailApiKey = overrides.emailApiKey ?? nonEmptyString(env.EMAIL_API_KEY);
   const emailApiKey =
     rawEmailApiKey !== undefined ? nonEmptyString(rawEmailApiKey) : undefined;
+  const postmarkMessageStream =
+    overrides.postmarkMessageStream !== undefined
+      ? nonEmptyString(overrides.postmarkMessageStream)
+      : nonEmptyString(env.POSTMARK_MESSAGE_STREAM);
+  const mailgunDomain =
+    overrides.mailgunDomain !== undefined
+      ? nonEmptyString(overrides.mailgunDomain)
+      : nonEmptyString(env.MAILGUN_DOMAIN);
+  const mailgunRegion = overrides.mailgunRegion ?? parseMailgunRegion(env.MAILGUN_REGION);
+  const sesRegion =
+    overrides.sesRegion !== undefined
+      ? nonEmptyString(overrides.sesRegion)
+      : (nonEmptyString(env.SES_REGION) ?? nonEmptyString(env.AWS_REGION));
+  const sesAccessKeyId =
+    overrides.sesAccessKeyId !== undefined
+      ? nonEmptyString(overrides.sesAccessKeyId)
+      : nonEmptyString(env.SES_ACCESS_KEY_ID);
+  const sesSecretAccessKey =
+    overrides.sesSecretAccessKey !== undefined
+      ? nonEmptyRawString(overrides.sesSecretAccessKey)
+      : nonEmptyRawString(env.SES_SECRET_ACCESS_KEY);
+  const rawSesEndpoint =
+    overrides.sesEndpoint !== undefined
+      ? nonEmptyString(overrides.sesEndpoint)
+      : nonEmptyString(env.SES_ENDPOINT);
+  const sesEndpoint =
+    rawSesEndpoint !== undefined
+      ? validateHttpUrl(rawSesEndpoint, 'SES_ENDPOINT').replace(/\/+$/, '')
+      : undefined;
+  const sesConfigurationSet =
+    overrides.sesConfigurationSet !== undefined
+      ? nonEmptyString(overrides.sesConfigurationSet)
+      : nonEmptyString(env.SES_CONFIGURATION_SET);
+  const emailWebhookSecret =
+    overrides.emailWebhookSecret !== undefined
+      ? nonEmptyRawString(overrides.emailWebhookSecret)
+      : nonEmptyRawString(env.EMAIL_WEBHOOK_SECRET);
 
-  if (emailTransport === 'resend') {
+  const emailPasswordResetTemplateId =
+    overrides.emailPasswordResetTemplateId !== undefined
+      ? nonEmptyString(overrides.emailPasswordResetTemplateId)
+      : nonEmptyString(env.EMAIL_PASSWORD_RESET_TEMPLATE_ID);
+  const emailPasswordResetSubject = validateOptionalAuthEmailSubject(
+    overrides.emailPasswordResetSubject !== undefined
+      ? nonEmptyString(overrides.emailPasswordResetSubject)
+      : nonEmptyString(env.EMAIL_PASSWORD_RESET_SUBJECT),
+    'EMAIL_PASSWORD_RESET_SUBJECT',
+  );
+  const emailPasswordResetText = validateOptionalAuthEmailBody(
+    overrides.emailPasswordResetText !== undefined
+      ? nonEmptyRawString(overrides.emailPasswordResetText)
+      : nonEmptyRawString(env.EMAIL_PASSWORD_RESET_TEXT),
+    'EMAIL_PASSWORD_RESET_TEXT',
+  );
+  const emailPasswordResetHtml = validateOptionalAuthEmailBody(
+    overrides.emailPasswordResetHtml !== undefined
+      ? nonEmptyRawString(overrides.emailPasswordResetHtml)
+      : nonEmptyRawString(env.EMAIL_PASSWORD_RESET_HTML),
+    'EMAIL_PASSWORD_RESET_HTML',
+  );
+
+  const emailMagicLinkTemplateId =
+    overrides.emailMagicLinkTemplateId !== undefined
+      ? nonEmptyString(overrides.emailMagicLinkTemplateId)
+      : nonEmptyString(env.EMAIL_MAGIC_LINK_TEMPLATE_ID);
+  const emailMagicLinkSubject = validateOptionalAuthEmailSubject(
+    overrides.emailMagicLinkSubject !== undefined
+      ? nonEmptyString(overrides.emailMagicLinkSubject)
+      : nonEmptyString(env.EMAIL_MAGIC_LINK_SUBJECT),
+    'EMAIL_MAGIC_LINK_SUBJECT',
+  );
+  const emailMagicLinkText = validateOptionalAuthEmailBody(
+    overrides.emailMagicLinkText !== undefined
+      ? nonEmptyRawString(overrides.emailMagicLinkText)
+      : nonEmptyRawString(env.EMAIL_MAGIC_LINK_TEXT),
+    'EMAIL_MAGIC_LINK_TEXT',
+  );
+  const emailMagicLinkHtml = validateOptionalAuthEmailBody(
+    overrides.emailMagicLinkHtml !== undefined
+      ? nonEmptyRawString(overrides.emailMagicLinkHtml)
+      : nonEmptyRawString(env.EMAIL_MAGIC_LINK_HTML),
+    'EMAIL_MAGIC_LINK_HTML',
+  );
+
+  if (
+    emailTransport === 'resend' ||
+    emailTransport === 'postmark' ||
+    emailTransport === 'sendgrid' ||
+    emailTransport === 'mailgun'
+  ) {
     if (!emailApiKey || emailApiKey.trim().length === 0) {
-      throw new Error('EMAIL_API_KEY is required when EMAIL_TRANSPORT is "resend"');
+      throw new Error(
+        `EMAIL_API_KEY is required when EMAIL_TRANSPORT is "${emailTransport}"`,
+      );
+    }
+  }
+
+  if (emailTransport === 'mailgun' && !mailgunDomain) {
+    throw new Error('MAILGUN_DOMAIN is required when EMAIL_TRANSPORT is "mailgun"');
+  }
+
+  if (emailTransport === 'ses') {
+    if (!sesRegion) {
+      throw new Error(
+        'SES_REGION (or AWS_REGION) is required when EMAIL_TRANSPORT is "ses"',
+      );
+    }
+    if (!sesAccessKeyId) {
+      throw new Error('SES_ACCESS_KEY_ID is required when EMAIL_TRANSPORT is "ses"');
+    }
+    if (!sesSecretAccessKey) {
+      throw new Error('SES_SECRET_ACCESS_KEY is required when EMAIL_TRANSPORT is "ses"');
     }
   }
 
@@ -251,12 +359,29 @@ export function loadServerConfig(
     emailTransport,
     emailFrom: overrides.emailFrom ?? env.EMAIL_FROM ?? 'noreply@localhost',
     emailApiKey,
+    postmarkMessageStream,
+    mailgunDomain,
+    mailgunRegion,
+    sesRegion,
+    sesAccessKeyId,
+    sesSecretAccessKey,
+    sesEndpoint,
+    sesConfigurationSet,
     smtpHost: overrides.smtpHost ?? env.SMTP_HOST ?? undefined,
     smtpPort: overrides.smtpPort ?? parsePositiveInt(env.SMTP_PORT, 587),
     smtpSecure: overrides.smtpSecure ?? parseBoolean(env.SMTP_SECURE, false),
     smtpUser: overrides.smtpUser ?? env.SMTP_USER ?? undefined,
     smtpPass: overrides.smtpPass ?? env.SMTP_PASS ?? undefined,
     emailWebhookUrl: overrides.emailWebhookUrl ?? env.EMAIL_WEBHOOK_URL ?? undefined,
+    emailWebhookSecret,
+    emailPasswordResetTemplateId,
+    emailPasswordResetSubject,
+    emailPasswordResetText,
+    emailPasswordResetHtml,
+    emailMagicLinkTemplateId,
+    emailMagicLinkSubject,
+    emailMagicLinkText,
+    emailMagicLinkHtml,
     passwordResetUrlBase,
     magicLinkUrlBase,
     storageDriver,
@@ -306,9 +431,10 @@ export function loadServerConfig(
   };
 }
 
-function parseEmailTransport(
-  raw: string | undefined,
-): 'log' | 'resend' | 'smtp' | 'webhook' {
+export type EmailTransportMode =
+  'log' | 'resend' | 'postmark' | 'sendgrid' | 'mailgun' | 'ses' | 'smtp' | 'webhook';
+
+function parseEmailTransport(raw: string | undefined): EmailTransportMode {
   if (raw === undefined || raw.trim() === '') {
     return 'log';
   }
@@ -316,12 +442,58 @@ function parseEmailTransport(
   if (
     normalized === 'log' ||
     normalized === 'resend' ||
+    normalized === 'postmark' ||
+    normalized === 'sendgrid' ||
+    normalized === 'mailgun' ||
+    normalized === 'ses' ||
     normalized === 'smtp' ||
     normalized === 'webhook'
   ) {
     return normalized;
   }
-  throw new Error('EMAIL_TRANSPORT must be "log", "resend", "smtp", or "webhook"');
+  throw new Error(
+    'EMAIL_TRANSPORT must be "log", "resend", "postmark", "sendgrid", "mailgun", "ses", "smtp", or "webhook"',
+  );
+}
+
+function parseMailgunRegion(raw: string | undefined): 'us' | 'eu' {
+  if (raw === undefined || raw.trim() === '') {
+    return 'us';
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'us' || normalized === 'eu') {
+    return normalized;
+  }
+  throw new Error('MAILGUN_REGION must be "us" or "eu"');
+}
+
+function validateOptionalAuthEmailSubject(
+  value: string | undefined,
+  envVarName: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value.includes('\r') || value.includes('\n') || value.includes('\0')) {
+    throw new Error(`${envVarName} must be a single line without newline characters`);
+  }
+  return value;
+}
+
+function validateOptionalAuthEmailBody(
+  value: string | undefined,
+  envVarName: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value.includes('\0')) {
+    throw new Error(`${envVarName} must not contain NUL characters`);
+  }
+  if (!value.includes('{{url}}')) {
+    throw new Error(`${envVarName} must include the "{{url}}" placeholder`);
+  }
+  return value;
 }
 
 function parseStorageDriver(raw: string | undefined): 'local' | 's3' {
@@ -591,15 +763,32 @@ export interface ServerConfig {
   adminEmail?: string;
   adminPassword?: string;
   enableSystemTables: boolean;
-  emailTransport: 'log' | 'resend' | 'smtp' | 'webhook';
+  emailTransport: EmailTransportMode;
   emailFrom: string;
   emailApiKey?: string;
+  postmarkMessageStream?: string;
+  mailgunDomain?: string;
+  mailgunRegion: 'us' | 'eu';
+  sesRegion?: string;
+  sesAccessKeyId?: string;
+  sesSecretAccessKey?: string;
+  sesEndpoint?: string;
+  sesConfigurationSet?: string;
   smtpHost?: string;
   smtpPort: number;
   smtpSecure: boolean;
   smtpUser?: string;
   smtpPass?: string;
   emailWebhookUrl?: string;
+  emailWebhookSecret?: string;
+  emailPasswordResetTemplateId?: string;
+  emailPasswordResetSubject?: string;
+  emailPasswordResetText?: string;
+  emailPasswordResetHtml?: string;
+  emailMagicLinkTemplateId?: string;
+  emailMagicLinkSubject?: string;
+  emailMagicLinkText?: string;
+  emailMagicLinkHtml?: string;
   passwordResetUrlBase: string;
   magicLinkUrlBase: string;
   storageDriver: 'local' | 's3';
@@ -966,8 +1155,10 @@ const SERVER_CONFIG_SPEC_MAP: {
     configKey: 'emailTransport',
     category: 'Outbound Email',
     defaultValue: 'log',
-    productionRequirement: 'Optional (`resend`, `smtp`, or `webhook` recommended)',
-    description: 'Outbound email transport mode (`log`, `resend`, `smtp`, or `webhook`).',
+    productionRequirement:
+      'Optional (`resend`, `postmark`, `sendgrid`, `mailgun`, `ses`, `smtp`, or `webhook` recommended)',
+    description:
+      'Outbound email transport mode (`log`, `resend`, `postmark`, `sendgrid`, `mailgun`, `ses`, `smtp`, or `webhook`).',
   },
   emailFrom: {
     envVar: 'EMAIL_FROM',
@@ -976,16 +1167,157 @@ const SERVER_CONFIG_SPEC_MAP: {
     defaultValue: 'noreply@localhost',
     productionRequirement: 'Optional',
     description:
-      'Sender `From` address used on password reset, magic-link sign-in, and transactional emails.',
+      'Default sender `From` address used on password reset, magic-link sign-in, and transactional emails.',
   },
   emailApiKey: {
     envVar: 'EMAIL_API_KEY',
     configKey: 'emailApiKey',
     category: 'Outbound Email',
     defaultValue: 'Unset',
-    productionRequirement: 'Required when EMAIL_TRANSPORT=resend',
+    productionRequirement:
+      'Required when EMAIL_TRANSPORT is resend, postmark, sendgrid, or mailgun',
     description:
-      'API key for the active cloud HTTPS email provider (required when `EMAIL_TRANSPORT=resend`).',
+      'API key / server token for the active cloud HTTPS email provider (`resend`, `postmark`, `sendgrid`, or `mailgun`).',
+  },
+  postmarkMessageStream: {
+    envVar: 'POSTMARK_MESSAGE_STREAM',
+    configKey: 'postmarkMessageStream',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional Postmark message stream ID (for example `outbound`) when `EMAIL_TRANSPORT=postmark`.',
+  },
+  mailgunDomain: {
+    envVar: 'MAILGUN_DOMAIN',
+    configKey: 'mailgunDomain',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Required when EMAIL_TRANSPORT=mailgun',
+    description: 'Verified Mailgun sending domain used when `EMAIL_TRANSPORT=mailgun`.',
+  },
+  mailgunRegion: {
+    envVar: 'MAILGUN_REGION',
+    configKey: 'mailgunRegion',
+    category: 'Outbound Email',
+    defaultValue: 'us',
+    productionRequirement: 'Optional',
+    description: 'Mailgun API region (`us` or `eu`) used when `EMAIL_TRANSPORT=mailgun`.',
+  },
+  sesRegion: {
+    envVar: 'SES_REGION',
+    configKey: 'sesRegion',
+    category: 'Outbound Email',
+    defaultValue: 'Unset (falls back to AWS_REGION)',
+    productionRequirement: 'Required when EMAIL_TRANSPORT=ses',
+    description:
+      'AWS region for SES v2 outbound email (falls back to `AWS_REGION`) when `EMAIL_TRANSPORT=ses`.',
+  },
+  sesAccessKeyId: {
+    envVar: 'SES_ACCESS_KEY_ID',
+    configKey: 'sesAccessKeyId',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Required when EMAIL_TRANSPORT=ses',
+    description:
+      'AWS IAM access key ID used to SigV4-sign requests when `EMAIL_TRANSPORT=ses`.',
+  },
+  sesSecretAccessKey: {
+    envVar: 'SES_SECRET_ACCESS_KEY',
+    configKey: 'sesSecretAccessKey',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Required when EMAIL_TRANSPORT=ses',
+    description:
+      'AWS IAM secret access key used to SigV4-sign requests when `EMAIL_TRANSPORT=ses`.',
+  },
+  sesEndpoint: {
+    envVar: 'SES_ENDPOINT',
+    configKey: 'sesEndpoint',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional custom SES v2 endpoint URL (for LocalStack or regional overrides) when `EMAIL_TRANSPORT=ses`.',
+  },
+  sesConfigurationSet: {
+    envVar: 'SES_CONFIGURATION_SET',
+    configKey: 'sesConfigurationSet',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional AWS SES configuration set name attached to outbound emails when `EMAIL_TRANSPORT=ses`.',
+  },
+  emailPasswordResetTemplateId: {
+    envVar: 'EMAIL_PASSWORD_RESET_TEMPLATE_ID',
+    configKey: 'emailPasswordResetTemplateId',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional hosted provider template ID/alias used for password reset emails (passes `{ url, expiresInMinutes, email }`).',
+  },
+  emailPasswordResetSubject: {
+    envVar: 'EMAIL_PASSWORD_RESET_SUBJECT',
+    configKey: 'emailPasswordResetSubject',
+    category: 'Outbound Email',
+    defaultValue: 'Reset your password',
+    productionRequirement: 'Optional',
+    description: 'Optional custom single-line subject for password reset emails.',
+  },
+  emailPasswordResetText: {
+    envVar: 'EMAIL_PASSWORD_RESET_TEXT',
+    configKey: 'emailPasswordResetText',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional custom plain-text password reset body (must include `{{url}}`; also supports `{{expires_in_minutes}}` and `{{email}}`).',
+  },
+  emailPasswordResetHtml: {
+    envVar: 'EMAIL_PASSWORD_RESET_HTML',
+    configKey: 'emailPasswordResetHtml',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional custom HTML password reset body (must include `{{url}}`; also supports `{{expires_in_minutes}}` and `{{email}}`).',
+  },
+  emailMagicLinkTemplateId: {
+    envVar: 'EMAIL_MAGIC_LINK_TEMPLATE_ID',
+    configKey: 'emailMagicLinkTemplateId',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional hosted provider template ID/alias used for magic-link sign-in emails (passes `{ url, expiresInMinutes, email }`).',
+  },
+  emailMagicLinkSubject: {
+    envVar: 'EMAIL_MAGIC_LINK_SUBJECT',
+    configKey: 'emailMagicLinkSubject',
+    category: 'Outbound Email',
+    defaultValue: 'Your sign-in link',
+    productionRequirement: 'Optional',
+    description: 'Optional custom single-line subject for magic-link sign-in emails.',
+  },
+  emailMagicLinkText: {
+    envVar: 'EMAIL_MAGIC_LINK_TEXT',
+    configKey: 'emailMagicLinkText',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional custom plain-text magic-link body (must include `{{url}}`; also supports `{{expires_in_minutes}}` and `{{email}}`).',
+  },
+  emailMagicLinkHtml: {
+    envVar: 'EMAIL_MAGIC_LINK_HTML',
+    configKey: 'emailMagicLinkHtml',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional',
+    description:
+      'Optional custom HTML magic-link body (must include `{{url}}`; also supports `{{expires_in_minutes}}` and `{{email}}`).',
   },
   passwordResetUrlBase: {
     envVar: 'PASSWORD_RESET_URL_BASE',
@@ -1052,6 +1384,15 @@ const SERVER_CONFIG_SPEC_MAP: {
     productionRequirement: 'Required when EMAIL_TRANSPORT=webhook',
     description:
       'HTTP(S) endpoint receiving JSON email payloads when `EMAIL_TRANSPORT=webhook`.',
+  },
+  emailWebhookSecret: {
+    envVar: 'EMAIL_WEBHOOK_SECRET',
+    configKey: 'emailWebhookSecret',
+    category: 'Outbound Email',
+    defaultValue: 'Unset',
+    productionRequirement: 'Optional (recommended in production)',
+    description:
+      'Optional HMAC-SHA256 signing secret used to sign outbound requests (`X-Baas-Signature`) when `EMAIL_TRANSPORT=webhook`.',
   },
   storageDriver: {
     envVar: 'STORAGE_DRIVER',

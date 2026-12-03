@@ -3,9 +3,10 @@ import {
   combineFiltersWithOr,
   type FilterNode,
 } from '@baas/filters';
-import { sql } from 'kysely';
+import { sql, type Expression, type SqlBool } from 'kysely';
 import type { AccessDecision } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';
+import type { KyselyExecutor } from '../db/database-types.js';
 import { AppError, mapDatabaseError } from '../errors/app-error.js';
 import { compileFilterToSql } from '../query-engine/filter-compiler.js';
 import {
@@ -14,27 +15,44 @@ import {
   type EmailService,
   type EmailServiceDependencies,
   type EmailStatus,
+  type OutboundEmailAttachment,
   type QueuedEmailSummary,
   type SendEmailInput,
+  type ValidatedSendEmailInput,
 } from './email-types.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_CONCURRENCY = 5;
 const DEFAULT_STALE_LOCK_MS = 60_000;
 const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_MAX_ATTACHMENT_BYTES = 26_214_400; // 25 MiB
 const MAX_BACKOFF_SECONDS = 300;
-const MAX_EMAIL_TO_LENGTH = 320;
+const MAX_EMAIL_ADDRESS_LENGTH = 320;
+const MAX_EMAIL_RECIPIENTS_PER_FIELD = 50;
 const MAX_EMAIL_SUBJECT_LENGTH = 998;
+const MAX_TEMPLATE_ID_LENGTH = 255;
+const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
+const MAX_EMAIL_ATTACHMENTS = 10;
 const MAX_LAST_ERROR_LENGTH = 1_000;
+const SYSTEM_SENDER_SENTINEL_UUID = '00000000-0000-0000-0000-000000000000';
 
 const ALLOWED_EMAIL_PAYLOAD_KEYS: ReadonlySet<string> = new Set([
   'to',
+  'from',
+  'replyTo',
+  'cc',
+  'bcc',
   'subject',
   'text',
   'html',
+  'templateId',
+  'templateData',
+  'attachments',
+  'idempotencyKey',
 ]);
 
-const SINGLE_EMAIL_ADDRESS_PATTERN = /^[^\s@,\r\n]+@[^\s@,\r\n]+\.[^\s@,\r\n]+$/;
+const SINGLE_EMAIL_ADDRESS_PATTERN = /^[^\s@,\r\n<>]+@[^\s@,\r\n<>]+\.[^\s@,\r\n<>]+$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createEmailService(deps: EmailServiceDependencies): EmailService {
   const schema = deps.config.databaseSchema;
@@ -42,6 +60,10 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
   const concurrency = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY);
   const staleLockMs = Math.max(1, deps.staleLockMs ?? DEFAULT_STALE_LOCK_MS);
   const maxAttempts = Math.max(1, deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
+  const maxAttachmentBytes = Math.max(
+    1,
+    deps.maxAttachmentBytes ?? DEFAULT_MAX_ATTACHMENT_BYTES,
+  );
 
   const activeTickPromises = new Set<Promise<void>>();
   const activeClaims = new Set<Promise<ClaimedEmailRow[]>>();
@@ -116,33 +138,186 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
         RETURNING
           e.id,
           e.to_address,
+          e.to_addresses,
+          e.from_address,
+          e.reply_to,
+          e.cc_addresses,
+          e.bcc_addresses,
           e.subject,
           e.text_body,
           e.html_body,
+          e.template_id,
+          e.template_data,
+          e.attachment_file_ids,
+          e.idempotency_key,
           e.attempts
       `.execute(trx);
 
-      return res.rows.map((row) => ({
-        id: row.id,
-        to_address: row.to_address,
-        subject: row.subject,
-        text_body: row.text_body ?? null,
-        html_body: row.html_body ?? null,
-        attempts:
-          typeof row.attempts === 'number' ? row.attempts : Number(row.attempts) || 0,
-      }));
+      return res.rows.map((row) => {
+        const parsedTo = normalizeDbStringArray(row.to_addresses);
+        return {
+          id: row.id,
+          to_address: row.to_address,
+          to_addresses: parsedTo.length > 0 ? parsedTo : [row.to_address],
+          from_address: row.from_address ?? null,
+          reply_to: row.reply_to ?? null,
+          cc_addresses: normalizeNullableDbStringArray(row.cc_addresses),
+          bcc_addresses: normalizeNullableDbStringArray(row.bcc_addresses),
+          subject: row.subject,
+          text_body: row.text_body ?? null,
+          html_body: row.html_body ?? null,
+          template_id: row.template_id ?? null,
+          template_data: normalizeNullableJsonObject(row.template_data),
+          attachment_file_ids: normalizeNullableDbStringArray(row.attachment_file_ids),
+          idempotency_key: row.idempotency_key ?? null,
+          attempts:
+            typeof row.attempts === 'number' ? row.attempts : Number(row.attempts) || 0,
+        };
+      });
     });
   };
 
-  const deliverViaActiveTransport = async (row: ClaimedEmailRow): Promise<void> => {
+  const loadAttachmentsForDelivery = async (
+    fileIds: readonly string[],
+  ): Promise<OutboundEmailAttachment[]> => {
+    if (fileIds.length === 0) {
+      return [];
+    }
+    if (!deps.storageAdapter) {
+      throw new EmailDeliveryError(
+        'File storage adapter is not configured for email attachments',
+        { permanent: true },
+      );
+    }
+
+    const uniqueIds = Array.from(new Set(fileIds));
+    const fileRows = await deps.dbClient.withTimeout(async (trx) => {
+      const res = await sql<AttachmentFileMetadataRow>`
+        SELECT id, storage_key, original_filename, mime_type, size_bytes
+        FROM ${sql.id(schema, 'system_files')}
+        WHERE id IN (${sql.join(
+          uniqueIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})
+      `.execute(trx);
+      return res.rows;
+    });
+
+    const byId = new Map<string, AttachmentFileMetadataRow>();
+    for (const row of fileRows) {
+      byId.set(row.id, row);
+    }
+
+    let declaredTotalBytes = 0;
+    for (const fileId of fileIds) {
+      const meta = byId.get(fileId);
+      if (!meta) {
+        throw new EmailDeliveryError(
+          `Attachment file "${fileId}" was deleted before email delivery`,
+          { permanent: true },
+        );
+      }
+      const sizeBytes = Number(meta.size_bytes);
+      if (!Number.isFinite(sizeBytes) || sizeBytes < 0) {
+        throw new EmailDeliveryError(
+          `Attachment file "${fileId}" has invalid size metadata`,
+          { permanent: true },
+        );
+      }
+      declaredTotalBytes += sizeBytes;
+      if (declaredTotalBytes > maxAttachmentBytes) {
+        throw new EmailDeliveryError(
+          `Total attachment size exceeds ${maxAttachmentBytes} bytes`,
+          { permanent: true },
+        );
+      }
+    }
+
+    const loadedByFileId = new Map<string, Buffer>();
+    const attachments: OutboundEmailAttachment[] = [];
+    let actualTotalBytes = 0;
+
+    for (const fileId of fileIds) {
+      const meta = byId.get(fileId);
+      if (!meta) {
+        throw new EmailDeliveryError(
+          `Attachment file "${fileId}" was deleted before email delivery`,
+          { permanent: true },
+        );
+      }
+      let content = loadedByFileId.get(fileId);
+      if (!content) {
+        let obj;
+        try {
+          obj = await deps.storageAdapter.getObject(meta.storage_key);
+        } catch (err: unknown) {
+          if (err instanceof AppError && err.code === 'NOT_FOUND') {
+            throw new EmailDeliveryError(
+              `Attachment file "${fileId}" is missing from storage`,
+              { permanent: true, cause: err },
+            );
+          }
+          throw err;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of obj.stream) {
+          actualTotalBytes += chunk.byteLength;
+          if (actualTotalBytes > maxAttachmentBytes) {
+            throw new EmailDeliveryError(
+              `Total attachment size exceeds ${maxAttachmentBytes} bytes`,
+              { permanent: true },
+            );
+          }
+          chunks.push(chunk);
+        }
+        content = Buffer.concat(chunks);
+        loadedByFileId.set(fileId, content);
+      } else {
+        actualTotalBytes += content.byteLength;
+        if (actualTotalBytes > maxAttachmentBytes) {
+          throw new EmailDeliveryError(
+            `Total attachment size exceeds ${maxAttachmentBytes} bytes`,
+            { permanent: true },
+          );
+        }
+      }
+
+      attachments.push({
+        filename: meta.original_filename,
+        contentType: meta.mime_type,
+        content,
+      });
+    }
+
+    return attachments;
+  };
+
+  const deliverViaActiveTransport = async (
+    row: ClaimedEmailRow,
+  ): Promise<{ providerName: string; providerMessageId?: string }> => {
+    const attachments =
+      row.attachment_file_ids && row.attachment_file_ids.length > 0
+        ? await loadAttachmentsForDelivery(row.attachment_file_ids)
+        : undefined;
+
     if (deps.customMailer) {
       await deps.customMailer.send({
         to: row.to_address,
+        ...(row.to_addresses.length > 1 ? { toAddresses: row.to_addresses } : {}),
+        ...(row.from_address !== null ? { from: row.from_address } : {}),
+        ...(row.reply_to !== null ? { replyTo: row.reply_to } : {}),
+        ...(row.cc_addresses !== null ? { cc: row.cc_addresses } : {}),
+        ...(row.bcc_addresses !== null ? { bcc: row.bcc_addresses } : {}),
         subject: row.subject,
         text: row.text_body ?? '',
         ...(row.html_body !== null ? { html: row.html_body } : {}),
+        ...(row.template_id !== null ? { templateId: row.template_id } : {}),
+        ...(row.template_data !== null ? { templateData: row.template_data } : {}),
+        ...(attachments !== undefined ? { attachments } : {}),
+        ...(row.idempotency_key !== null ? { idempotencyKey: row.idempotency_key } : {}),
       });
-      return;
+      return { providerName: deps.config.emailTransport };
     }
 
     const provider = deps.providerRegistry.get(deps.config.emailTransport);
@@ -153,25 +328,46 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
       );
     }
 
-    await provider.send({
-      from: deps.config.emailFrom,
-      to: row.to_address,
-      subject: row.subject,
+    const result = await provider.send({
+      emailId: row.id,
+      from: row.from_address ?? deps.config.emailFrom,
+      to: row.to_addresses.length === 1 ? row.to_address : row.to_addresses,
+      ...(row.cc_addresses !== null ? { cc: row.cc_addresses } : {}),
+      ...(row.bcc_addresses !== null ? { bcc: row.bcc_addresses } : {}),
+      ...(row.reply_to !== null ? { replyTo: row.reply_to } : {}),
+      ...(row.subject.length > 0 ? { subject: row.subject } : {}),
       ...(row.text_body !== null ? { text: row.text_body } : {}),
       ...(row.html_body !== null ? { html: row.html_body } : {}),
+      ...(row.template_id !== null ? { templateId: row.template_id } : {}),
+      ...(row.template_data !== null ? { templateData: row.template_data } : {}),
+      ...(attachments !== undefined ? { attachments } : {}),
+      ...(row.idempotency_key !== null ? { idempotencyKey: row.idempotency_key } : {}),
     });
+
+    const providerMessageId =
+      result && typeof result.providerMessageId === 'string'
+        ? result.providerMessageId
+        : undefined;
+    return {
+      providerName: provider.name,
+      ...(providerMessageId !== undefined ? { providerMessageId } : {}),
+    };
   };
 
   const deliverClaimedEmail = async (row: ClaimedEmailRow): Promise<void> => {
     const attemptNumber = row.attempts + 1;
+    let deliveryInfo: { providerName: string; providerMessageId?: string };
 
     try {
-      await deliverViaActiveTransport(row);
+      deliveryInfo = await deliverViaActiveTransport(row);
     } catch (err: unknown) {
       const errorMessage = sanitizeDeliveryErrorMessage(err, [
         deps.config.emailApiKey,
+        deps.config.sesAccessKeyId,
+        deps.config.sesSecretAccessKey,
         deps.config.smtpPass,
         deps.config.emailWebhookUrl,
+        deps.config.emailWebhookSecret,
       ]);
       const permanent = isPermanentEmailError(err);
 
@@ -189,7 +385,8 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
                 attempts = ${attemptNumber},
                 next_run_at = ${nextRunAtIso}::timestamptz,
                 locked_at = NULL,
-                last_error = ${errorMessage}
+                last_error = ${errorMessage},
+                provider = ${deps.config.emailTransport}
             WHERE id = ${row.id}::uuid
           `.execute(trx);
         });
@@ -203,8 +400,10 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
               attempts = ${attemptNumber},
               text_body = NULL,
               html_body = NULL,
+              template_data = NULL,
               locked_at = NULL,
-              last_error = ${errorMessage}
+              last_error = ${errorMessage},
+              provider = ${deps.config.emailTransport}
           WHERE id = ${row.id}::uuid
         `.execute(trx);
       });
@@ -228,8 +427,11 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
             attempts = ${attemptNumber},
             text_body = NULL,
             html_body = NULL,
+            template_data = NULL,
             locked_at = NULL,
             last_error = NULL,
+            provider = ${deliveryInfo.providerName},
+            provider_message_id = ${deliveryInfo.providerMessageId ?? null},
             sent_at = now()
         WHERE id = ${row.id}::uuid
       `.execute(trx);
@@ -420,6 +622,97 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
     scheduleBackgroundDrain();
   };
 
+  const authorizeAndValidateAttachments = async (
+    actor: RequestActor,
+    attachmentIds: readonly string[],
+    trx: KyselyExecutor,
+  ): Promise<void> => {
+    if (attachmentIds.length === 0) {
+      return;
+    }
+    if (!deps.storageAdapter) {
+      throw new AppError(
+        'INTERNAL_ERROR',
+        'File storage adapter is not configured for email attachments',
+      );
+    }
+
+    const schemaRegistry = deps.getSchemaRegistry();
+    const filesTable = schemaRegistry.tables.get('system_files');
+    if (!filesTable || filesTable.isInternal) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const fileReadDecision = await deps.accessGate.authorizeTableAction(
+      actor,
+      'system_files',
+      'read',
+      trx,
+    );
+    if (!fileReadDecision.allowed) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const uniqueIds = Array.from(new Set(attachmentIds));
+    let rowFilterExpr: Expression<SqlBool> | null = null;
+    if (!actor.isAdmin && fileReadDecision.rowFilter !== null) {
+      rowFilterExpr = await compileFilterToSql(fileReadDecision.rowFilter, filesTable, {
+        schemaRegistry,
+        accessGate: deps.accessGate,
+        actor,
+        alias: 'f',
+        executor: trx,
+        ...(deps.config.maxNestingDepth !== undefined
+          ? { maxDepth: deps.config.maxNestingDepth }
+          : {}),
+        enforceFieldVisibility: false,
+      });
+    }
+
+    const idListSql = sql.join(
+      uniqueIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    );
+    const filesRes =
+      rowFilterExpr !== null
+        ? await sql<{ id: string; size_bytes: string | number | bigint }>`
+            SELECT f.id, f.size_bytes
+            FROM ${sql.id(schema, 'system_files')} AS f
+            WHERE f.id IN (${idListSql})
+              AND (${rowFilterExpr})
+          `.execute(trx)
+        : await sql<{ id: string; size_bytes: string | number | bigint }>`
+            SELECT f.id, f.size_bytes
+            FROM ${sql.id(schema, 'system_files')} AS f
+            WHERE f.id IN (${idListSql})
+          `.execute(trx);
+
+    if (filesRes.rows.length !== uniqueIds.length) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const sizeById = new Map<string, number>();
+    for (const row of filesRes.rows) {
+      sizeById.set(row.id, Number(row.size_bytes));
+    }
+
+    let totalBytes = 0;
+    for (const fileId of attachmentIds) {
+      const size = sizeById.get(fileId);
+      if (size === undefined || !Number.isFinite(size) || size < 0) {
+        throw new AppError('NOT_FOUND');
+      }
+      totalBytes += size;
+      if (totalBytes > maxAttachmentBytes) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Total attachment size exceeds maximum of ${maxAttachmentBytes} bytes`,
+          { field: 'attachments' },
+        );
+      }
+    }
+  };
+
   const sendEmail = async (
     actor: RequestActor,
     rawInput: unknown,
@@ -428,9 +721,9 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
       throw new AppError('NOT_FOUND');
     }
 
-    let queued: QueuedEmailSummary;
+    let enqueueResult: { summary: QueuedEmailSummary; deduplicated: boolean };
     try {
-      queued = await deps.dbClient.withTimeout(async (trx) => {
+      enqueueResult = await deps.dbClient.withTimeout(async (trx) => {
         const emailTable = deps.getSchemaRegistry().tables.get('system_emails');
         if (!emailTable || emailTable.isInternal) {
           throw new AppError('NOT_FOUND');
@@ -453,34 +746,151 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           actor.isAdmin,
         );
 
-        const insertRes = await sql<RawInsertedEmailDbRow>`
-          INSERT INTO ${sql.id(schema, 'system_emails')} (
-            status,
-            to_address,
-            subject,
-            text_body,
-            html_body,
-            sent_by_user_id
-          )
-          VALUES (
-            'pending',
-            ${validated.to},
-            ${validated.subject},
-            ${validated.text ?? null},
-            ${validated.html ?? null},
-            ${actor.userId ?? null}
-          )
-          RETURNING
-            ctid::text AS __baas_ctid,
-            id,
-            status,
-            to_address,
-            subject,
-            created_at
-        `.execute(trx);
+        if (validated.attachments && validated.attachments.length > 0) {
+          await authorizeAndValidateAttachments(actor, validated.attachments, trx);
+        }
+
+        const templateDataJson =
+          validated.templateData !== undefined
+            ? JSON.stringify(validated.templateData)
+            : null;
+        const primaryTo = validated.to[0];
+        if (!primaryTo) {
+          throw new AppError(
+            'VALIDATION_ERROR',
+            'A valid recipient email address ("to") is required',
+            { field: 'to' },
+          );
+        }
+
+        const insertRes = validated.idempotencyKey
+          ? await sql<RawInsertedEmailDbRow>`
+              INSERT INTO ${sql.id(schema, 'system_emails')} (
+                status,
+                to_address,
+                subject,
+                text_body,
+                html_body,
+                sent_by_user_id,
+                to_addresses,
+                from_address,
+                reply_to,
+                cc_addresses,
+                bcc_addresses,
+                template_id,
+                template_data,
+                attachment_file_ids,
+                idempotency_key
+              )
+              VALUES (
+                'pending',
+                ${primaryTo},
+                ${validated.subject},
+                ${validated.text ?? null},
+                ${validated.html ?? null},
+                ${actor.userId ?? null},
+                ${validated.to},
+                ${validated.from ?? null},
+                ${validated.replyTo ?? null},
+                ${validated.cc ?? null},
+                ${validated.bcc ?? null},
+                ${validated.templateId ?? null},
+                ${templateDataJson}::jsonb,
+                ${validated.attachments ?? null}::uuid[],
+                ${validated.idempotencyKey}
+              )
+              ON CONFLICT (
+                COALESCE(sent_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid),
+                idempotency_key
+              )
+              WHERE idempotency_key IS NOT NULL
+              DO NOTHING
+              RETURNING
+                ctid::text AS __baas_ctid,
+                id,
+                status,
+                to_address,
+                to_addresses,
+                subject,
+                template_id,
+                idempotency_key,
+                created_at
+            `.execute(trx)
+          : await sql<RawInsertedEmailDbRow>`
+              INSERT INTO ${sql.id(schema, 'system_emails')} (
+                status,
+                to_address,
+                subject,
+                text_body,
+                html_body,
+                sent_by_user_id,
+                to_addresses,
+                from_address,
+                reply_to,
+                cc_addresses,
+                bcc_addresses,
+                template_id,
+                template_data,
+                attachment_file_ids,
+                idempotency_key
+              )
+              VALUES (
+                'pending',
+                ${primaryTo},
+                ${validated.subject},
+                ${validated.text ?? null},
+                ${validated.html ?? null},
+                ${actor.userId ?? null},
+                ${validated.to},
+                ${validated.from ?? null},
+                ${validated.replyTo ?? null},
+                ${validated.cc ?? null},
+                ${validated.bcc ?? null},
+                ${validated.templateId ?? null},
+                ${templateDataJson}::jsonb,
+                ${validated.attachments ?? null}::uuid[],
+                ${null}
+              )
+              RETURNING
+                ctid::text AS __baas_ctid,
+                id,
+                status,
+                to_address,
+                to_addresses,
+                subject,
+                template_id,
+                idempotency_key,
+                created_at
+            `.execute(trx);
 
         const insertedRow = insertRes.rows[0];
         if (!insertedRow) {
+          if (validated.idempotencyKey) {
+            const existingRes = await sql<RawSummaryEmailDbRow>`
+              SELECT
+                id,
+                status,
+                to_address,
+                to_addresses,
+                subject,
+                template_id,
+                idempotency_key,
+                created_at
+              FROM ${sql.id(schema, 'system_emails')}
+              WHERE COALESCE(sent_by_user_id, ${SYSTEM_SENDER_SENTINEL_UUID}::uuid) =
+                    COALESCE(${actor.userId ?? null}::uuid, ${SYSTEM_SENDER_SENTINEL_UUID}::uuid)
+                AND idempotency_key = ${validated.idempotencyKey}
+              LIMIT 1
+            `.execute(trx);
+
+            const existingRow = existingRes.rows[0];
+            if (existingRow) {
+              return {
+                summary: buildQueuedEmailSummary(existingRow),
+                deduplicated: true,
+              };
+            }
+          }
           throw new AppError('INTERNAL_ERROR', 'Failed to enqueue email');
         }
 
@@ -510,22 +920,19 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           }
         }
 
-        const createdAtIso = formatCreatedAtIso(insertedRow.created_at);
-
         return {
-          id: insertedRow.id,
-          status: insertedRow.status,
-          to_address: insertedRow.to_address,
-          subject: insertedRow.subject,
-          created_at: createdAtIso,
+          summary: buildQueuedEmailSummary(insertedRow),
+          deduplicated: false,
         };
       });
     } catch (err: unknown) {
       throw mapDatabaseError(err);
     }
 
-    wake();
-    return queued;
+    if (!enqueueResult.deduplicated) {
+      wake();
+    }
+    return enqueueResult.summary;
   };
 
   const enqueueSystemEmail = async (input: SendEmailInput): Promise<void> => {
@@ -534,6 +941,18 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
     }
 
     const validated = validateSendEmailPayload(input);
+    const templateDataJson =
+      validated.templateData !== undefined
+        ? JSON.stringify(validated.templateData)
+        : null;
+    const primaryTo = validated.to[0];
+    if (!primaryTo) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A valid recipient email address ("to") is required',
+        { field: 'to' },
+      );
+    }
 
     let insertedId: string;
     try {
@@ -545,15 +964,33 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
             subject,
             text_body,
             html_body,
-            sent_by_user_id
+            sent_by_user_id,
+            to_addresses,
+            from_address,
+            reply_to,
+            cc_addresses,
+            bcc_addresses,
+            template_id,
+            template_data,
+            attachment_file_ids,
+            idempotency_key
           )
           VALUES (
             'pending',
-            ${validated.to},
+            ${primaryTo},
             ${validated.subject},
             ${validated.text ?? null},
             ${validated.html ?? null},
-            ${null}
+            ${null},
+            ${validated.to},
+            ${validated.from ?? null},
+            ${validated.replyTo ?? null},
+            ${validated.cc ?? null},
+            ${validated.bcc ?? null},
+            ${validated.templateId ?? null},
+            ${templateDataJson}::jsonb,
+            ${validated.attachments ?? null}::uuid[],
+            ${validated.idempotencyKey ?? null}
           )
           RETURNING id
         `.execute(trx);
@@ -590,7 +1027,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
   };
 }
 
-export function validateSendEmailPayload(raw: unknown): SendEmailInput {
+export function validateSendEmailPayload(raw: unknown): ValidatedSendEmailInput {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new AppError('BAD_REQUEST', 'Request body must be a JSON object');
   }
@@ -605,57 +1042,83 @@ export function validateSendEmailPayload(raw: unknown): SendEmailInput {
     }
   }
 
-  const rawTo = record.to;
-  if (
-    typeof rawTo !== 'string' ||
-    rawTo.includes('\r') ||
-    rawTo.includes('\n') ||
-    rawTo.includes('\0')
-  ) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      'A valid single recipient email address ("to") is required',
-      { field: 'to' },
-    );
-  }
+  const to = validateRecipientField(record.to, 'to', true);
+  const cc = validateRecipientField(record.cc, 'cc', false);
+  const bcc = validateRecipientField(record.bcc, 'bcc', false);
+  const from = validateOptionalHeaderAddress(record.from, 'from');
+  const replyTo = validateOptionalHeaderAddress(record.replyTo, 'replyTo');
+  const templateId = validateOptionalSingleLineString(
+    record.templateId,
+    'templateId',
+    MAX_TEMPLATE_ID_LENGTH,
+  );
 
-  const to = rawTo.trim();
-  if (
-    to.length === 0 ||
-    to.length > MAX_EMAIL_TO_LENGTH ||
-    !SINGLE_EMAIL_ADDRESS_PATTERN.test(to)
-  ) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      'A valid single recipient email address ("to") is required',
-      { field: 'to' },
-    );
+  let templateData: Record<string, unknown> | undefined;
+  if (record.templateData !== undefined) {
+    if (templateId === undefined) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Email "templateData" requires "templateId"',
+        { field: 'templateData' },
+      );
+    }
+    if (
+      record.templateData === null ||
+      typeof record.templateData !== 'object' ||
+      Array.isArray(record.templateData)
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Email "templateData" must be a JSON object',
+        {
+          field: 'templateData',
+        },
+      );
+    }
+    if (containsNulCharacter(record.templateData)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Email "templateData" must not contain NUL characters',
+        { field: 'templateData' },
+      );
+    }
+    templateData = record.templateData as Record<string, unknown>;
   }
 
   const rawSubject = record.subject;
-  if (typeof rawSubject !== 'string' || rawSubject.includes('\0')) {
-    throw new AppError('VALIDATION_ERROR', 'Email "subject" is required', {
-      field: 'subject',
-    });
-  }
-
-  if (rawSubject.includes('\r') || rawSubject.includes('\n')) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      'Email "subject" must be a single line without newline characters',
-      { field: 'subject' },
-    );
-  }
-
-  const subject = rawSubject.trim();
-  if (subject.length === 0 || subject.length > MAX_EMAIL_SUBJECT_LENGTH) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      subject.length === 0
-        ? 'Email "subject" must not be empty'
-        : `Email "subject" must be at most ${MAX_EMAIL_SUBJECT_LENGTH} characters`,
-      { field: 'subject' },
-    );
+  let subject = '';
+  if (rawSubject === undefined) {
+    if (templateId === undefined) {
+      throw new AppError('VALIDATION_ERROR', 'Email "subject" is required', {
+        field: 'subject',
+      });
+    }
+  } else {
+    if (typeof rawSubject !== 'string' || rawSubject.includes('\0')) {
+      throw new AppError('VALIDATION_ERROR', 'Email "subject" is required', {
+        field: 'subject',
+      });
+    }
+    if (rawSubject.includes('\r') || rawSubject.includes('\n')) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Email "subject" must be a single line without newline characters',
+        { field: 'subject' },
+      );
+    }
+    subject = rawSubject.trim();
+    if (subject.length === 0 && templateId === undefined) {
+      throw new AppError('VALIDATION_ERROR', 'Email "subject" must not be empty', {
+        field: 'subject',
+      });
+    }
+    if (subject.length > MAX_EMAIL_SUBJECT_LENGTH) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Email "subject" must be at most ${MAX_EMAIL_SUBJECT_LENGTH} characters`,
+        { field: 'subject' },
+      );
+    }
   }
 
   const rawText = record.text;
@@ -674,19 +1137,222 @@ export function validateSendEmailPayload(raw: unknown): SendEmailInput {
 
   const hasText = rawText !== undefined && rawText.length > 0;
   const hasHtml = rawHtml !== undefined && rawHtml.length > 0;
-  if (!hasText && !hasHtml) {
+  if (templateId === undefined && !hasText && !hasHtml) {
     throw new AppError(
       'VALIDATION_ERROR',
       'At least one of "text" or "html" must be provided',
     );
   }
 
+  const attachments = validateOptionalAttachments(record.attachments);
+  const idempotencyKey = validateOptionalSingleLineString(
+    record.idempotencyKey,
+    'idempotencyKey',
+    MAX_IDEMPOTENCY_KEY_LENGTH,
+  );
+
   return {
-    to,
+    to: to ?? [],
+    ...(from !== undefined ? { from } : {}),
+    ...(replyTo !== undefined ? { replyTo } : {}),
+    ...(cc !== undefined ? { cc } : {}),
+    ...(bcc !== undefined ? { bcc } : {}),
     subject,
     ...(hasText ? { text: rawText } : {}),
     ...(hasHtml ? { html: rawHtml } : {}),
+    ...(templateId !== undefined ? { templateId } : {}),
+    ...(templateData !== undefined ? { templateData } : {}),
+    ...(attachments !== undefined ? { attachments } : {}),
+    ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
   };
+}
+
+function validateRecipientField(
+  raw: unknown,
+  field: 'to' | 'cc' | 'bcc',
+  required: boolean,
+): string[] | undefined {
+  if (raw === undefined) {
+    if (required) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A valid recipient email address ("to") is required',
+        { field },
+      );
+    }
+    return undefined;
+  }
+
+  const rawList = Array.isArray(raw) ? raw : [raw];
+  if (rawList.length === 0) {
+    if (required) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A valid recipient email address ("to") is required',
+        { field },
+      );
+    }
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" must contain at least one valid email address`,
+      { field },
+    );
+  }
+
+  if (rawList.length > MAX_EMAIL_RECIPIENTS_PER_FIELD) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" supports at most ${MAX_EMAIL_RECIPIENTS_PER_FIELD} recipients`,
+      { field },
+    );
+  }
+
+  const normalized: string[] = [];
+  for (const item of rawList) {
+    if (
+      typeof item !== 'string' ||
+      item.includes('\r') ||
+      item.includes('\n') ||
+      item.includes('\0')
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `A valid email address is required in "${field}"`,
+        { field },
+      );
+    }
+    const trimmed = item.trim();
+    if (
+      trimmed.length === 0 ||
+      trimmed.length > MAX_EMAIL_ADDRESS_LENGTH ||
+      !SINGLE_EMAIL_ADDRESS_PATTERN.test(trimmed)
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `A valid email address is required in "${field}"`,
+        { field },
+      );
+    }
+    normalized.push(trimmed);
+  }
+
+  return normalized;
+}
+
+function validateOptionalHeaderAddress(
+  raw: unknown,
+  field: 'from' | 'replyTo',
+): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (
+    typeof raw !== 'string' ||
+    raw.includes('\r') ||
+    raw.includes('\n') ||
+    raw.includes('\0')
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" must be a valid email address`,
+      { field },
+    );
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_EMAIL_ADDRESS_LENGTH) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" must be a valid email address`,
+      { field },
+    );
+  }
+
+  if (SINGLE_EMAIL_ADDRESS_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+
+  const angleMatch =
+    /^([^<>\r\n]+)<\s*([^<>\s@,\r\n]+@[^<>\s@,\r\n]+\.[^<>\s@,\r\n]+)\s*>$/.exec(trimmed);
+  if (angleMatch) {
+    const display = (angleMatch[1] ?? '').trim();
+    const addr = (angleMatch[2] ?? '').trim();
+    if (display.length > 0 && SINGLE_EMAIL_ADDRESS_PATTERN.test(addr)) {
+      return `${display} <${addr}>`;
+    }
+  }
+
+  throw new AppError(
+    'VALIDATION_ERROR',
+    `Email "${field}" must be a valid email address or "Display Name <email@domain.com>"`,
+    { field },
+  );
+}
+
+function validateOptionalSingleLineString(
+  raw: unknown,
+  field: 'templateId' | 'idempotencyKey',
+  maxLength: number,
+): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (
+    typeof raw !== 'string' ||
+    raw.includes('\r') ||
+    raw.includes('\n') ||
+    raw.includes('\0')
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" must be a single-line string`,
+      { field },
+    );
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLength) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "${field}" must be between 1 and ${maxLength} characters`,
+      { field },
+    );
+  }
+  return trimmed;
+}
+
+function validateOptionalAttachments(raw: unknown): string[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw)) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Email "attachments" must be an array of system_files UUIDs',
+      { field: 'attachments' },
+    );
+  }
+  if (raw.length === 0) {
+    return undefined;
+  }
+  if (raw.length > MAX_EMAIL_ATTACHMENTS) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "attachments" supports at most ${MAX_EMAIL_ATTACHMENTS} files`,
+      { field: 'attachments' },
+    );
+  }
+
+  const validated: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !UUID_PATTERN.test(item.trim())) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Each item in "attachments" must be a valid system_files UUID',
+        { field: 'attachments' },
+      );
+    }
+    validated.push(item.trim().toLowerCase());
+  }
+  return validated;
 }
 
 function isEmailColumnAllowedInSet(
@@ -699,17 +1365,37 @@ function isEmailColumnAllowedInSet(
   switch (columnName) {
     case 'to_address':
       return fieldSet.has('to_address') || fieldSet.has('to');
+    case 'to_addresses':
+      return (
+        fieldSet.has('to_addresses') || fieldSet.has('to_address') || fieldSet.has('to')
+      );
+    case 'from_address':
+      return fieldSet.has('from_address') || fieldSet.has('from');
+    case 'reply_to':
+      return fieldSet.has('reply_to') || fieldSet.has('replyTo');
+    case 'cc_addresses':
+      return fieldSet.has('cc_addresses') || fieldSet.has('cc');
+    case 'bcc_addresses':
+      return fieldSet.has('bcc_addresses') || fieldSet.has('bcc');
     case 'subject':
       return fieldSet.has('subject');
     case 'text_body':
       return fieldSet.has('text_body') || fieldSet.has('text');
     case 'html_body':
       return fieldSet.has('html_body') || fieldSet.has('html');
+    case 'template_id':
+      return fieldSet.has('template_id') || fieldSet.has('templateId');
+    case 'template_data':
+      return fieldSet.has('template_data') || fieldSet.has('templateData');
+    case 'attachment_file_ids':
+      return fieldSet.has('attachment_file_ids') || fieldSet.has('attachments');
+    case 'idempotency_key':
+      return fieldSet.has('idempotency_key') || fieldSet.has('idempotencyKey');
   }
 }
 
 function resolveEmailCreatePolicyFilter(
-  validated: SendEmailInput,
+  validated: ValidatedSendEmailInput,
   decision: AccessDecision,
   isAdmin: boolean,
 ): FilterNode | null {
@@ -717,12 +1403,42 @@ function resolveEmailCreatePolicyFilter(
     return null;
   }
 
-  const writtenColumns: EmailWritableColumn[] = ['to_address', 'subject'];
+  const writtenColumns: EmailWritableColumn[] = ['to_address'];
+  if (validated.to.length > 1) {
+    writtenColumns.push('to_addresses');
+  }
+  if (validated.subject.length > 0 || validated.templateId === undefined) {
+    writtenColumns.push('subject');
+  }
+  if (validated.from !== undefined) {
+    writtenColumns.push('from_address');
+  }
+  if (validated.replyTo !== undefined) {
+    writtenColumns.push('reply_to');
+  }
+  if (validated.cc !== undefined) {
+    writtenColumns.push('cc_addresses');
+  }
+  if (validated.bcc !== undefined) {
+    writtenColumns.push('bcc_addresses');
+  }
   if (validated.text !== undefined) {
     writtenColumns.push('text_body');
   }
   if (validated.html !== undefined) {
     writtenColumns.push('html_body');
+  }
+  if (validated.templateId !== undefined) {
+    writtenColumns.push('template_id');
+  }
+  if (validated.templateData !== undefined) {
+    writtenColumns.push('template_data');
+  }
+  if (validated.attachments !== undefined) {
+    writtenColumns.push('attachment_file_ids');
+  }
+  if (validated.idempotencyKey !== undefined) {
+    writtenColumns.push('idempotency_key');
   }
 
   for (const col of writtenColumns) {
@@ -764,6 +1480,63 @@ function resolveEmailCreatePolicyFilter(
   return combineFiltersWithAnd(perFieldCheckFilters);
 }
 
+function buildQueuedEmailSummary(row: RawSummaryEmailDbRow): QueuedEmailSummary {
+  const toAddresses = normalizeDbStringArray(row.to_addresses);
+  const summary: QueuedEmailSummary = {
+    id: row.id,
+    status: row.status,
+    to_address: row.to_address,
+    subject: row.subject,
+    created_at: formatCreatedAtIso(row.created_at),
+  };
+  if (toAddresses.length > 1) {
+    summary.to_addresses = toAddresses;
+  }
+  if (typeof row.template_id === 'string' && row.template_id.length > 0) {
+    summary.template_id = row.template_id;
+  }
+  if (typeof row.idempotency_key === 'string' && row.idempotency_key.length > 0) {
+    summary.idempotency_key = row.idempotency_key;
+  }
+  return summary;
+}
+
+function normalizeDbStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function normalizeNullableDbStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const filtered = value.filter((item): item is string => typeof item === 'string');
+  return filtered.length > 0 ? filtered : null;
+}
+
+function normalizeNullableJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
 function sanitizeDeliveryErrorMessage(
   err: unknown,
   secrets: readonly (string | undefined)[],
@@ -800,7 +1573,37 @@ function formatCreatedAtIso(value: unknown): string {
   return new Date().toISOString();
 }
 
-type EmailWritableColumn = 'to_address' | 'subject' | 'text_body' | 'html_body';
+function containsNulCharacter(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.includes('\0');
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => containsNulCharacter(item));
+  }
+  if (typeof value === 'object' && value !== null) {
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (key.includes('\0') || containsNulCharacter(entry)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+type EmailWritableColumn =
+  | 'to_address'
+  | 'to_addresses'
+  | 'from_address'
+  | 'reply_to'
+  | 'cc_addresses'
+  | 'bcc_addresses'
+  | 'subject'
+  | 'text_body'
+  | 'html_body'
+  | 'template_id'
+  | 'template_data'
+  | 'attachment_file_ids'
+  | 'idempotency_key';
 
 interface EmailWorkerState {
   pollTimer: ReturnType<typeof setInterval> | null;
@@ -811,29 +1614,61 @@ interface EmailWorkerState {
   needsDrainOnSlotFree: boolean;
 }
 
-interface RawInsertedEmailDbRow {
-  __baas_ctid: string;
+interface RawSummaryEmailDbRow {
   id: string;
   status: EmailStatus;
   to_address: string;
+  to_addresses?: string[] | null;
   subject: string;
+  template_id?: string | null;
+  idempotency_key?: string | null;
   created_at: unknown;
+}
+
+interface RawInsertedEmailDbRow extends RawSummaryEmailDbRow {
+  __baas_ctid: string;
 }
 
 interface RawClaimedEmailDbRow {
   id: string;
   to_address: string;
+  to_addresses?: string[] | null;
+  from_address?: string | null;
+  reply_to?: string | null;
+  cc_addresses?: string[] | null;
+  bcc_addresses?: string[] | null;
   subject: string;
   text_body: string | null;
   html_body: string | null;
+  template_id?: string | null;
+  template_data?: unknown;
+  attachment_file_ids?: string[] | null;
+  idempotency_key?: string | null;
   attempts: number | string;
 }
 
 interface ClaimedEmailRow {
   id: string;
   to_address: string;
+  to_addresses: string[];
+  from_address: string | null;
+  reply_to: string | null;
+  cc_addresses: string[] | null;
+  bcc_addresses: string[] | null;
   subject: string;
   text_body: string | null;
   html_body: string | null;
+  template_id: string | null;
+  template_data: Record<string, unknown> | null;
+  attachment_file_ids: string[] | null;
+  idempotency_key: string | null;
   attempts: number;
+}
+
+interface AttachmentFileMetadataRow {
+  id: string;
+  storage_key: string;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: string | number | bigint;
 }

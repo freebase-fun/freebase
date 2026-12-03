@@ -1,11 +1,19 @@
+import { createHmac } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
 import {
   createBaasServer,
+  createMailgunEmailProvider,
+  createPostmarkEmailProvider,
   createResendEmailProvider,
+  createSendGridEmailProvider,
+  verifySignedWebhookSignature,
   type BaasServerInstance,
   type ManagedSchemaSnapshot,
   type QueuedEmailSummary,
@@ -111,9 +119,20 @@ interface RawDbEmailRow {
   id: string;
   status: string;
   to_address: string;
+  to_addresses: string[];
+  from_address: string | null;
+  reply_to: string | null;
+  cc_addresses: string[] | null;
+  bcc_addresses: string[] | null;
   subject: string;
   text_body: string | null;
   html_body: string | null;
+  template_id: string | null;
+  template_data: Record<string, unknown> | null;
+  attachment_file_ids: string[] | null;
+  idempotency_key: string | null;
+  provider: string | null;
+  provider_message_id: string | null;
   sent_by_user_id: string | null;
   attempts: number;
   next_run_at: Date | string;
@@ -362,9 +381,20 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
          id,
          status,
          to_address,
+         to_addresses,
+         from_address,
+         reply_to,
+         cc_addresses,
+         bcc_addresses,
          subject,
          text_body,
          html_body,
+         template_id,
+         template_data,
+         attachment_file_ids,
+         idempotency_key,
+         provider,
+         provider_message_id,
          sent_by_user_id,
          attempts,
          next_run_at,
@@ -392,9 +422,20 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         'id',
         'status',
         'to_address',
+        'to_addresses',
+        'from_address',
+        'reply_to',
+        'cc_addresses',
+        'bcc_addresses',
         'subject',
         'text_body',
         'html_body',
+        'template_id',
+        'template_data',
+        'attachment_file_ids',
+        'idempotency_key',
+        'provider',
+        'provider_message_id',
         'sent_by_user_id',
         'attempts',
         'next_run_at',
@@ -467,11 +508,22 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const exposedColumnNames = emailsTable?.columns.map((c) => c.name) ?? [];
       expect(exposedColumnNames).not.toContain('text_body');
       expect(exposedColumnNames).not.toContain('html_body');
+      expect(exposedColumnNames).not.toContain('template_data');
       expect(exposedColumnNames).toEqual([
         'id',
         'status',
         'to_address',
+        'to_addresses',
+        'from_address',
+        'reply_to',
+        'cc_addresses',
+        'bcc_addresses',
         'subject',
+        'template_id',
+        'attachment_file_ids',
+        'idempotency_key',
+        'provider',
+        'provider_message_id',
         'sent_by_user_id',
         'attempts',
         'next_run_at',
@@ -503,6 +555,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         adminOpenApi.components?.schemas?.SystemEmailsRow?.properties ?? {};
       expect(emailsRowProps.text_body).toBeUndefined();
       expect(emailsRowProps.html_body).toBeUndefined();
+      expect(emailsRowProps.template_data).toBeUndefined();
       expect(emailsRowProps.to_address).toBeDefined();
 
       const senderOpenApiRes = await request(server.app)
@@ -742,19 +795,19 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         expect(readBody<ApiErrorResponse>(badToRes).error.code).toBe('VALIDATION_ERROR');
       }
 
-      // Unknown properties (e.g. cc or from) -> 422 VALIDATION_ERROR
+      // Unknown properties (e.g. headers or customExtraField) -> 422 VALIDATION_ERROR
       for (const extraPayload of [
         {
           to: 'alex@allowed.example',
           subject: 'Hi',
           text: 'Body',
-          cc: 'extra@allowed.example',
+          headers: { 'X-Custom': 'nope' },
         },
         {
           to: 'alex@allowed.example',
           subject: 'Hi',
           text: 'Body',
-          from: 'spoofed@allowed.example',
+          customExtraField: 'unexpected',
         },
       ]) {
         const unknownPropRes = await request(server.app)
@@ -820,6 +873,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         (m) => m.to === 'vip@example.com' && m.subject === 'Sensitive Magic Link',
       );
       expect(recordedMsg).toEqual({
+        from: 'noreply@baas.example',
         to: 'vip@example.com',
         subject: 'Sensitive Magic Link',
         text: `Plain text link: ${secretToken}`,
@@ -1750,7 +1804,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const sendEmailToolDef = emailBotTools.find((t) => t.name === 'send_email');
       expect(sendEmailToolDef?.inputSchema).toMatchObject({
         type: 'object',
-        required: ['to', 'subject'],
+        required: ['to'],
       });
 
       // Calling send_email queues and delivers the email with sent_by_user_id = emailBotId
@@ -2300,6 +2354,1386 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         },
         (count) => count === 50,
       );
+    });
+  });
+
+  describe('9. Email Pro Integrations (HTTPS Providers, Signed Webhooks, Idempotency, Templates, Attachments & Branded Auth Emails)', () => {
+    it('delivers across Postmark, SendGrid, Mailgun, AWS SES, and Resend HTTPS providers and persists provider + provider_message_id on system_emails', async () => {
+      interface CapturedProviderHttpCall {
+        method: string;
+        path: string;
+        headers: Record<string, string | string[] | undefined>;
+        rawBody: string;
+      }
+
+      const capturedCalls: CapturedProviderHttpCall[] = [];
+
+      const mockHttpServer = createServer((req: IncomingMessage, res: ServerResponse) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => {
+          chunks.push(chunk);
+        });
+        req.on('end', () => {
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          const urlPath = req.url ?? '/';
+          capturedCalls.push({
+            method: req.method ?? 'GET',
+            path: urlPath,
+            headers: req.headers,
+            rawBody,
+          });
+
+          if (urlPath === '/email') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ MessageID: 'pm_msg_1001' }));
+            return;
+          }
+
+          if (urlPath === '/v3/mail/send') {
+            res.writeHead(202, { 'X-Message-Id': 'sg_msg_2002' });
+            res.end();
+            return;
+          }
+
+          if (urlPath === '/v3/mg.example.com/messages') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: '<mg_msg_3003@mg.example.com>' }));
+            return;
+          }
+
+          if (urlPath === '/v2/email/outbound-emails') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ MessageId: 'ses_msg_4004' }));
+            return;
+          }
+
+          if (urlPath === '/emails') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: 're_msg_5005' }));
+            return;
+          }
+
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `Unexpected path ${urlPath}` }));
+        });
+      });
+
+      await new Promise<void>((resolve) => {
+        mockHttpServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const mockAddr = mockHttpServer.address();
+      const mockPort = mockAddr && typeof mockAddr === 'object' ? mockAddr.port : 0;
+      const mockBaseUrl = `http://127.0.0.1:${mockPort}`;
+
+      await server.emailService?.stop();
+
+      try {
+        // 1. Postmark (/email -> { MessageID })
+        {
+          const postmarkServer = await createBaasServer({
+            dbClient: server.dbClient,
+            config: {
+              databaseUrl: pg.connectionString,
+              enableSystemTables: true,
+              bootstrapOpenAccess: false,
+              jwtSecret: server.config.jwtSecret,
+              cursorSecret: server.config.cursorSecret,
+              emailTransport: 'postmark',
+              emailFrom: 'postmark@baas.example',
+              emailApiKey: 'pm_server_token_test_123',
+              postmarkMessageStream: 'outbound',
+              triggersWorkerEnabled: false,
+              logRequests: false,
+            },
+          });
+          postmarkServer.mailer.registry?.register(
+            createPostmarkEmailProvider({
+              apiKey: 'pm_server_token_test_123',
+              messageStream: 'outbound',
+              baseUrl: mockBaseUrl,
+            }),
+          );
+
+          try {
+            const sendRes = await request(postmarkServer.app)
+              .post('/system/emails/send')
+              .set('Authorization', `Bearer ${adminAccessToken}`)
+              .send({
+                to: 'pm-user@example.com',
+                subject: 'Postmark Hello',
+                text: 'Postmark plain body',
+                html: '<p>Postmark html body</p>',
+              });
+            expect(sendRes.status).toBe(202);
+            const emailId =
+              readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+            const dbRow = await pollUntil(
+              () => getRawDbEmail(emailId),
+              (row) => row?.status === 'sent',
+            );
+            expect(dbRow).toMatchObject({
+              status: 'sent',
+              provider: 'postmark',
+              provider_message_id: 'pm_msg_1001',
+              text_body: null,
+              html_body: null,
+            });
+
+            const getRes = await request(postmarkServer.app)
+              .get(`/system/emails/${emailId}`)
+              .set('Authorization', `Bearer ${adminAccessToken}`);
+            expect(getRes.status).toBe(200);
+            expect(
+              readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+            ).toMatchObject({
+              id: emailId,
+              provider: 'postmark',
+              provider_message_id: 'pm_msg_1001',
+            });
+
+            const pmCall = capturedCalls.find((c) => c.path === '/email');
+            expect(pmCall).toBeDefined();
+            expect(pmCall?.headers['x-postmark-server-token']).toBe(
+              'pm_server_token_test_123',
+            );
+            expect(JSON.parse(pmCall?.rawBody ?? '{}')).toMatchObject({
+              From: 'postmark@baas.example',
+              To: 'pm-user@example.com',
+              Subject: 'Postmark Hello',
+              TextBody: 'Postmark plain body',
+              HtmlBody: '<p>Postmark html body</p>',
+              MessageStream: 'outbound',
+            });
+          } finally {
+            await postmarkServer.stop();
+          }
+        }
+
+        // 2. SendGrid (/v3/mail/send -> 202 + X-Message-Id header)
+        {
+          const sendGridServer = await createBaasServer({
+            dbClient: server.dbClient,
+            config: {
+              databaseUrl: pg.connectionString,
+              enableSystemTables: true,
+              bootstrapOpenAccess: false,
+              jwtSecret: server.config.jwtSecret,
+              cursorSecret: server.config.cursorSecret,
+              emailTransport: 'sendgrid',
+              emailFrom: 'SendGrid Sender <sg@baas.example>',
+              emailApiKey: 'SG.test_api_key_456',
+              triggersWorkerEnabled: false,
+              logRequests: false,
+            },
+          });
+          sendGridServer.mailer.registry?.register(
+            createSendGridEmailProvider({
+              apiKey: 'SG.test_api_key_456',
+              baseUrl: mockBaseUrl,
+            }),
+          );
+
+          try {
+            const sendRes = await request(sendGridServer.app)
+              .post('/system/emails/send')
+              .set('Authorization', `Bearer ${adminAccessToken}`)
+              .send({
+                to: 'sg-user@example.com',
+                subject: 'SendGrid Hello',
+                text: 'SendGrid plain body',
+              });
+            expect(sendRes.status).toBe(202);
+            const emailId =
+              readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+            const dbRow = await pollUntil(
+              () => getRawDbEmail(emailId),
+              (row) => row?.status === 'sent',
+            );
+            expect(dbRow).toMatchObject({
+              status: 'sent',
+              provider: 'sendgrid',
+              provider_message_id: 'sg_msg_2002',
+            });
+
+            const getRes = await request(sendGridServer.app)
+              .get(`/system/emails/${emailId}`)
+              .set('Authorization', `Bearer ${adminAccessToken}`);
+            expect(getRes.status).toBe(200);
+            expect(
+              readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+            ).toMatchObject({
+              id: emailId,
+              provider: 'sendgrid',
+              provider_message_id: 'sg_msg_2002',
+            });
+
+            const sgCall = capturedCalls.find((c) => c.path === '/v3/mail/send');
+            expect(sgCall).toBeDefined();
+            expect(sgCall?.headers.authorization).toBe('Bearer SG.test_api_key_456');
+            expect(JSON.parse(sgCall?.rawBody ?? '{}')).toMatchObject({
+              from: { name: 'SendGrid Sender', email: 'sg@baas.example' },
+              personalizations: [{ to: [{ email: 'sg-user@example.com' }] }],
+              subject: 'SendGrid Hello',
+              content: [{ type: 'text/plain', value: 'SendGrid plain body' }],
+            });
+          } finally {
+            await sendGridServer.stop();
+          }
+        }
+
+        // 3. Mailgun (/v3/mg.example.com/messages -> { id })
+        {
+          const mailgunServer = await createBaasServer({
+            dbClient: server.dbClient,
+            config: {
+              databaseUrl: pg.connectionString,
+              enableSystemTables: true,
+              bootstrapOpenAccess: false,
+              jwtSecret: server.config.jwtSecret,
+              cursorSecret: server.config.cursorSecret,
+              emailTransport: 'mailgun',
+              emailFrom: 'mg@mg.example.com',
+              emailApiKey: 'key-mailgun-test-789',
+              mailgunDomain: 'mg.example.com',
+              triggersWorkerEnabled: false,
+              logRequests: false,
+            },
+          });
+          mailgunServer.mailer.registry?.register(
+            createMailgunEmailProvider({
+              apiKey: 'key-mailgun-test-789',
+              domain: 'mg.example.com',
+              baseUrl: mockBaseUrl,
+            }),
+          );
+
+          try {
+            const sendRes = await request(mailgunServer.app)
+              .post('/system/emails/send')
+              .set('Authorization', `Bearer ${adminAccessToken}`)
+              .send({
+                to: 'mg-user@example.com',
+                subject: 'Mailgun Hello',
+                text: 'Mailgun plain body',
+              });
+            expect(sendRes.status).toBe(202);
+            const emailId =
+              readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+            const dbRow = await pollUntil(
+              () => getRawDbEmail(emailId),
+              (row) => row?.status === 'sent',
+            );
+            expect(dbRow).toMatchObject({
+              status: 'sent',
+              provider: 'mailgun',
+              provider_message_id: '<mg_msg_3003@mg.example.com>',
+            });
+
+            const getRes = await request(mailgunServer.app)
+              .get(`/system/emails/${emailId}`)
+              .set('Authorization', `Bearer ${adminAccessToken}`);
+            expect(getRes.status).toBe(200);
+            expect(
+              readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+            ).toMatchObject({
+              id: emailId,
+              provider: 'mailgun',
+              provider_message_id: '<mg_msg_3003@mg.example.com>',
+            });
+
+            const mgCall = capturedCalls.find(
+              (c) => c.path === '/v3/mg.example.com/messages',
+            );
+            expect(mgCall).toBeDefined();
+            const expectedBasic = Buffer.from(
+              'api:key-mailgun-test-789',
+              'utf8',
+            ).toString('base64');
+            expect(mgCall?.headers.authorization).toBe(`Basic ${expectedBasic}`);
+            expect(mgCall?.rawBody).toContain('mg-user@example.com');
+            expect(mgCall?.rawBody).toContain('Mailgun Hello');
+            expect(mgCall?.rawBody).toContain('Mailgun plain body');
+          } finally {
+            await mailgunServer.stop();
+          }
+        }
+
+        // 4. AWS SES (/v2/email/outbound-emails -> SigV4 + { MessageId })
+        {
+          const sesServer = await createBaasServer({
+            dbClient: server.dbClient,
+            config: {
+              databaseUrl: pg.connectionString,
+              enableSystemTables: true,
+              bootstrapOpenAccess: false,
+              jwtSecret: server.config.jwtSecret,
+              cursorSecret: server.config.cursorSecret,
+              emailTransport: 'ses',
+              emailFrom: 'ses@baas.example',
+              sesRegion: 'us-east-1',
+              sesAccessKeyId: 'AKIAEXAMPLETEST12345',
+              sesSecretAccessKey: 'ses_secret_access_key_test_999',
+              sesEndpoint: mockBaseUrl,
+              triggersWorkerEnabled: false,
+              logRequests: false,
+            },
+          });
+
+          try {
+            const sendRes = await request(sesServer.app)
+              .post('/system/emails/send')
+              .set('Authorization', `Bearer ${adminAccessToken}`)
+              .send({
+                to: 'ses-user@example.com',
+                subject: 'SES SigV4 Hello',
+                text: 'SES plain body',
+              });
+            expect(sendRes.status).toBe(202);
+            const emailId =
+              readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+            const dbRow = await pollUntil(
+              () => getRawDbEmail(emailId),
+              (row) => row?.status === 'sent',
+            );
+            expect(dbRow).toMatchObject({
+              status: 'sent',
+              provider: 'ses',
+              provider_message_id: 'ses_msg_4004',
+            });
+
+            const getRes = await request(sesServer.app)
+              .get(`/system/emails/${emailId}`)
+              .set('Authorization', `Bearer ${adminAccessToken}`);
+            expect(getRes.status).toBe(200);
+            expect(
+              readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+            ).toMatchObject({
+              id: emailId,
+              provider: 'ses',
+              provider_message_id: 'ses_msg_4004',
+            });
+
+            const sesCall = capturedCalls.find(
+              (c) => c.path === '/v2/email/outbound-emails',
+            );
+            expect(sesCall).toBeDefined();
+            const authHeader =
+              typeof sesCall?.headers.authorization === 'string'
+                ? sesCall.headers.authorization
+                : '';
+            expect(authHeader.startsWith('AWS4-HMAC-SHA256 ')).toBe(true);
+            expect(authHeader).toContain('/us-east-1/ses/aws4_request');
+            expect(JSON.parse(sesCall?.rawBody ?? '{}')).toMatchObject({
+              FromEmailAddress: 'ses@baas.example',
+              Destination: { ToAddresses: ['ses-user@example.com'] },
+              Content: {
+                Simple: {
+                  Subject: { Data: 'SES SigV4 Hello', Charset: 'UTF-8' },
+                  Body: { Text: { Data: 'SES plain body', Charset: 'UTF-8' } },
+                },
+              },
+            });
+          } finally {
+            await sesServer.stop();
+          }
+        }
+
+        // 5. Resend (/emails -> Idempotency-Key header + { id })
+        {
+          const resendServer = await createBaasServer({
+            dbClient: server.dbClient,
+            config: {
+              databaseUrl: pg.connectionString,
+              enableSystemTables: true,
+              bootstrapOpenAccess: false,
+              jwtSecret: server.config.jwtSecret,
+              cursorSecret: server.config.cursorSecret,
+              emailTransport: 'resend',
+              emailFrom: 'resend@baas.example',
+              emailApiKey: 're_pro_test_key_001',
+              triggersWorkerEnabled: false,
+              logRequests: false,
+            },
+          });
+          resendServer.mailer.registry?.register(
+            createResendEmailProvider({
+              apiKey: 're_pro_test_key_001',
+              baseUrl: mockBaseUrl,
+            }),
+          );
+
+          try {
+            const sendRes = await request(resendServer.app)
+              .post('/system/emails/send')
+              .set('Authorization', `Bearer ${adminAccessToken}`)
+              .send({
+                to: 'resend-pro@example.com',
+                subject: 'Resend Pro Hello',
+                text: 'Resend plain body',
+                idempotencyKey: 'resend-header-idem-key-001',
+              });
+            expect(sendRes.status).toBe(202);
+            const emailId =
+              readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+            const dbRow = await pollUntil(
+              () => getRawDbEmail(emailId),
+              (row) => row?.status === 'sent',
+            );
+            expect(dbRow).toMatchObject({
+              status: 'sent',
+              provider: 'resend',
+              provider_message_id: 're_msg_5005',
+              idempotency_key: 'resend-header-idem-key-001',
+            });
+
+            const getRes = await request(resendServer.app)
+              .get(`/system/emails/${emailId}`)
+              .set('Authorization', `Bearer ${adminAccessToken}`);
+            expect(getRes.status).toBe(200);
+            expect(
+              readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+            ).toMatchObject({
+              id: emailId,
+              provider: 'resend',
+              provider_message_id: 're_msg_5005',
+              idempotency_key: 'resend-header-idem-key-001',
+            });
+
+            const resendCall = capturedCalls.find((c) => c.path === '/emails');
+            expect(resendCall).toBeDefined();
+            expect(resendCall?.headers.authorization).toBe('Bearer re_pro_test_key_001');
+            expect(resendCall?.headers['idempotency-key']).toBe(
+              'resend-header-idem-key-001',
+            );
+            expect(JSON.parse(resendCall?.rawBody ?? '{}')).toMatchObject({
+              from: 'resend@baas.example',
+              to: ['resend-pro@example.com'],
+              subject: 'Resend Pro Hello',
+              text: 'Resend plain body',
+            });
+          } finally {
+            await resendServer.stop();
+          }
+        }
+      } finally {
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockHttpServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+      }
+    });
+
+    it('signs outbound webhook email requests with X-Baas-Event / X-Baas-Signature / X-Baas-Signature-256 and stores returned id as provider_message_id', async () => {
+      const signingSecret = 'whsec_email_pro_signing_secret_2026';
+
+      interface CapturedSignedWebhook {
+        path: string;
+        headers: Record<string, string | string[] | undefined>;
+        rawBody: string;
+      }
+
+      const received: CapturedSignedWebhook[] = [];
+
+      const mockWebhookServer = createServer(
+        (req: IncomingMessage, res: ServerResponse) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            received.push({
+              path: req.url ?? '/',
+              headers: req.headers,
+              rawBody: Buffer.concat(chunks).toString('utf8'),
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: 'wh_msg_42' }));
+          });
+        },
+      );
+
+      await new Promise<void>((resolve) => {
+        mockWebhookServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const addr = mockWebhookServer.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      const webhookUrl = `http://127.0.0.1:${port}/signed-email-hook`;
+
+      await server.emailService?.stop();
+
+      const signedWebhookServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          emailTransport: 'webhook',
+          emailFrom: 'signed-hooks@baas.example',
+          emailWebhookUrl: webhookUrl,
+          emailWebhookSecret: signingSecret,
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+
+      try {
+        const sendRes = await request(signedWebhookServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'signed-recipient@example.com',
+            subject: 'Signed Webhook Email',
+            text: 'Authenticated webhook body',
+          });
+        expect(sendRes.status).toBe(202);
+        const emailId = readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+        const dbRow = await pollUntil(
+          () => getRawDbEmail(emailId),
+          (row) => row?.status === 'sent',
+        );
+        expect(dbRow).toMatchObject({
+          status: 'sent',
+          provider: 'webhook',
+          provider_message_id: 'wh_msg_42',
+          text_body: null,
+        });
+
+        const getRes = await request(signedWebhookServer.app)
+          .get(`/system/emails/${emailId}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(getRes.status).toBe(200);
+        expect(
+          readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data,
+        ).toMatchObject({
+          id: emailId,
+          provider: 'webhook',
+          provider_message_id: 'wh_msg_42',
+        });
+
+        expect(received).toHaveLength(1);
+        const hookCall = received[0];
+        if (!hookCall) {
+          throw new Error('Expected signed webhook request');
+        }
+        expect(hookCall.path).toBe('/signed-email-hook');
+        expect(hookCall.headers['x-baas-event']).toBe('email.send');
+
+        const sigHeader =
+          typeof hookCall.headers['x-baas-signature'] === 'string'
+            ? hookCall.headers['x-baas-signature']
+            : '';
+        const sig256Header =
+          typeof hookCall.headers['x-baas-signature-256'] === 'string'
+            ? hookCall.headers['x-baas-signature-256']
+            : '';
+
+        expect(sigHeader.length).toBeGreaterThan(0);
+        expect(sig256Header).toBe(
+          createHmac('sha256', signingSecret)
+            .update(hookCall.rawBody, 'utf8')
+            .digest('hex'),
+        );
+        expect(
+          verifySignedWebhookSignature({
+            rawBody: hookCall.rawBody,
+            signatureHeader: sigHeader,
+            signingSecret,
+          }),
+        ).toBe(true);
+        expect(
+          verifySignedWebhookSignature({
+            rawBody: `${hookCall.rawBody}tampered`,
+            signatureHeader: sigHeader,
+            signingSecret,
+          }),
+        ).toBe(false);
+        expect(
+          verifySignedWebhookSignature({
+            rawBody: hookCall.rawBody,
+            signatureHeader: sigHeader,
+            signingSecret: 'wrong_secret',
+          }),
+        ).toBe(false);
+      } finally {
+        await signedWebhookServer.stop();
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockWebhookServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+      }
+    });
+
+    it('supports from, replyTo, multi-recipient to, cc, bcc, and per-sender idempotencyKey deduplication', async () => {
+      const sharedIdemKey = 'invoice-2026-12-shared-idem-key';
+
+      const firstRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          from: 'Billing Team <billing@baas.example>',
+          replyTo: 'support@baas.example',
+          to: ['primary-rec@example.com', 'secondary-rec@example.com'],
+          cc: ['cc-one@example.com', 'cc-two@example.com'],
+          bcc: ['bcc-audit@example.com'],
+          subject: 'Monthly Invoice Ready',
+          text: 'Your December invoice is ready.',
+          idempotencyKey: sharedIdemKey,
+        });
+      expect(firstRes.status).toBe(202);
+      const firstSummary = readBody<ApiItemResponse<QueuedEmailSummary>>(firstRes).data;
+      expect(firstSummary).toMatchObject({
+        to_address: 'primary-rec@example.com',
+        to_addresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
+        subject: 'Monthly Invoice Ready',
+        idempotency_key: sharedIdemKey,
+      });
+
+      const deliveredFirst = await pollUntil(
+        () => getRawDbEmail(firstSummary.id),
+        (row) => row?.status === 'sent',
+      );
+      expect(deliveredFirst).toMatchObject({
+        status: 'sent',
+        to_address: 'primary-rec@example.com',
+        to_addresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
+        from_address: 'Billing Team <billing@baas.example>',
+        reply_to: 'support@baas.example',
+        cc_addresses: ['cc-one@example.com', 'cc-two@example.com'],
+        bcc_addresses: ['bcc-audit@example.com'],
+        idempotency_key: sharedIdemKey,
+        sent_by_user_id: adminUserId,
+      });
+
+      const envelopeRes = await request(server.app)
+        .get(`/system/emails/${firstSummary.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      expect(envelopeRes.status).toBe(200);
+      expect(
+        readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(envelopeRes).data,
+      ).toMatchObject({
+        id: firstSummary.id,
+        from_address: 'Billing Team <billing@baas.example>',
+        reply_to: 'support@baas.example',
+        to_address: 'primary-rec@example.com',
+        to_addresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
+        cc_addresses: ['cc-one@example.com', 'cc-two@example.com'],
+        bcc_addresses: ['bcc-audit@example.com'],
+        idempotency_key: sharedIdemKey,
+      });
+
+      const deliveredMessagesForAdminKey = (): number =>
+        server.mailer.sentMessages.filter(
+          (m) => m.idempotencyKey === sharedIdemKey && m.to === 'primary-rec@example.com',
+        ).length;
+      expect(deliveredMessagesForAdminKey()).toBe(1);
+
+      const firstSentMsg = server.mailer.sentMessages.find(
+        (m) => m.idempotencyKey === sharedIdemKey && m.to === 'primary-rec@example.com',
+      );
+      expect(firstSentMsg).toMatchObject({
+        from: 'Billing Team <billing@baas.example>',
+        replyTo: 'support@baas.example',
+        to: 'primary-rec@example.com',
+        toAddresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
+        cc: ['cc-one@example.com', 'cc-two@example.com'],
+        bcc: ['bcc-audit@example.com'],
+        subject: 'Monthly Invoice Ready',
+        text: 'Your December invoice is ready.',
+        idempotencyKey: sharedIdemKey,
+      });
+
+      // Re-sending with the exact same idempotencyKey as the SAME user returns 202 with exact same id
+      // and does NOT create a second DB row or trigger a second delivery
+      const duplicateRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          from: 'Billing Team <billing@baas.example>',
+          replyTo: 'support@baas.example',
+          to: ['primary-rec@example.com', 'secondary-rec@example.com'],
+          cc: ['cc-one@example.com', 'cc-two@example.com'],
+          bcc: ['bcc-audit@example.com'],
+          subject: 'Monthly Invoice Ready',
+          text: 'Your December invoice is ready.',
+          idempotencyKey: sharedIdemKey,
+        });
+      expect(duplicateRes.status).toBe(202);
+      expect(readBody<ApiItemResponse<QueuedEmailSummary>>(duplicateRes).data.id).toBe(
+        firstSummary.id,
+      );
+
+      await waitMs(100);
+      expect(deliveredMessagesForAdminKey()).toBe(1);
+
+      const adminKeyCountRes = await pg.pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM system_emails
+         WHERE idempotency_key = $1 AND sent_by_user_id = $2::uuid`,
+        [sharedIdemKey, adminUserId],
+      );
+      expect(adminKeyCountRes.rows[0]?.count).toBe('1');
+
+      // Sending with the SAME idempotencyKey as a DIFFERENT authorized user creates a separate row
+      const otherUserRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${senderAccessToken}`)
+        .send({
+          to: 'colleague@allowed.example',
+          subject: 'Different Sender Same Key',
+          text: 'Scoped per sender',
+          idempotencyKey: sharedIdemKey,
+        });
+      expect(otherUserRes.status).toBe(202);
+      const otherSummary =
+        readBody<ApiItemResponse<QueuedEmailSummary>>(otherUserRes).data;
+      expect(otherSummary.id).not.toBe(firstSummary.id);
+
+      const deliveredOther = await pollUntil(
+        () => getRawDbEmail(otherSummary.id),
+        (row) => row?.status === 'sent',
+      );
+      expect(deliveredOther).toMatchObject({
+        id: otherSummary.id,
+        status: 'sent',
+        idempotency_key: sharedIdemKey,
+        sent_by_user_id: senderUserId,
+      });
+
+      const totalKeyCountRes = await pg.pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM system_emails
+         WHERE idempotency_key = $1`,
+        [sharedIdemKey],
+      );
+      expect(totalKeyCountRes.rows[0]?.count).toBe('2');
+    });
+
+    it('delivers hosted provider templates without subject/text/html, conceals template_data from all queries, and wipes template_data to NULL after delivery', async () => {
+      const receivedTemplatePayloads: Array<Record<string, unknown>> = [];
+
+      const mockTemplateServer = createServer(
+        (req: IncomingMessage, res: ServerResponse) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            receivedTemplatePayloads.push(
+              JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+                string,
+                unknown
+              >,
+            );
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: 'tpl_msg_777' }));
+          });
+        },
+      );
+
+      await new Promise<void>((resolve) => {
+        mockTemplateServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const addr = mockTemplateServer.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      await server.emailService?.stop();
+
+      const tplServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          emailTransport: 'webhook',
+          emailFrom: 'templates@baas.example',
+          emailWebhookUrl: `http://127.0.0.1:${port}/template-hook`,
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+      // Pause worker so we can verify concealment while status='pending' before delivery
+      await tplServer.emailService?.stop();
+
+      try {
+        const sendRes = await request(tplServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'tpl-user@example.com',
+            templateId: 'welcome-pro-v2',
+            templateData: {
+              firstName: 'Ada',
+              inviteSecret: 'SECRET_TEMPLATE_DATA_998877',
+            },
+          });
+        expect(sendRes.status).toBe(202);
+        const queued = readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data;
+        expect(queued.template_id).toBe('welcome-pro-v2');
+
+        // While pending, raw Postgres stores template_data, but REST API conceals it completely
+        const pendingRaw = await getRawDbEmail(queued.id);
+        expect(pendingRaw?.status).toBe('pending');
+        expect(pendingRaw?.template_id).toBe('welcome-pro-v2');
+        expect(pendingRaw?.template_data).toEqual({
+          firstName: 'Ada',
+          inviteSecret: 'SECRET_TEMPLATE_DATA_998877',
+        });
+
+        const pendingGetRes = await request(tplServer.app)
+          .get(`/system/emails/${queued.id}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(pendingGetRes.status).toBe(200);
+        const pendingData = readBody<ApiItemResponse>(pendingGetRes).data;
+        expect(pendingData.template_id).toBe('welcome-pro-v2');
+        expect('template_data' in pendingData).toBe(false);
+        expect(JSON.stringify(pendingGetRes.body)).not.toContain(
+          'SECRET_TEMPLATE_DATA_998877',
+        );
+
+        // Selecting, filtering, or sorting on template_data is rejected with 400 UNKNOWN_COLUMN
+        const badTemplateQueries = [
+          '/system/emails?select=id,template_data',
+          `/system/emails?filter=${encodeURIComponent(JSON.stringify({ template_data: { _isNull: false } }))}`,
+          '/system/emails?sort=template_data',
+        ];
+        for (const queryUrl of badTemplateQueries) {
+          const badRes = await request(tplServer.app)
+            .get(queryUrl)
+            .set('Authorization', `Bearer ${adminAccessToken}`);
+          expect(badRes.status).toBe(400);
+          expect(readBody<ApiErrorResponse>(badRes).error.code).toBe('UNKNOWN_COLUMN');
+        }
+
+        // Trigger delivery and verify provider receives templateId + templateData
+        await tplServer.emailService?.processDueEmailsOnce();
+
+        expect(receivedTemplatePayloads).toHaveLength(1);
+        expect(receivedTemplatePayloads[0]).toMatchObject({
+          from: 'templates@baas.example',
+          to: 'tpl-user@example.com',
+          templateId: 'welcome-pro-v2',
+          templateData: {
+            firstName: 'Ada',
+            inviteSecret: 'SECRET_TEMPLATE_DATA_998877',
+          },
+        });
+
+        // After delivery, Postgres template_data is wiped to NULL while template_id remains
+        const sentRaw = await getRawDbEmail(queued.id);
+        expect(sentRaw).toMatchObject({
+          status: 'sent',
+          template_id: 'welcome-pro-v2',
+          template_data: null,
+          provider: 'webhook',
+          provider_message_id: 'tpl_msg_777',
+        });
+
+        const sentGetRes = await request(tplServer.app)
+          .get(`/system/emails/${queued.id}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(sentGetRes.status).toBe(200);
+        const sentEnvelope =
+          readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(sentGetRes).data;
+        expect(sentEnvelope.template_id).toBe('welcome-pro-v2');
+        expect('template_data' in sentEnvelope).toBe(false);
+      } finally {
+        await tplServer.stop();
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockTemplateServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+      }
+    });
+
+    it('attaches system_files bytes to outbound emails and returns 404 NOT_FOUND when caller lacks read permission on the file', async () => {
+      const tmpStorageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-email-attach-'));
+      const receivedAttachPayloads: Array<Record<string, unknown>> = [];
+
+      const mockAttachServer = createServer(
+        (req: IncomingMessage, res: ServerResponse) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            receivedAttachPayloads.push(
+              JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+                string,
+                unknown
+              >,
+            );
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: 'att_msg_888' }));
+          });
+        },
+      );
+
+      await new Promise<void>((resolve) => {
+        mockAttachServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const addr = mockAttachServer.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      await server.emailService?.stop();
+
+      const attachServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          storageDriver: 'local',
+          storageLocalDir: tmpStorageDir,
+          emailTransport: 'webhook',
+          emailFrom: 'files@baas.example',
+          emailWebhookUrl: `http://127.0.0.1:${port}/attach-hook`,
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+
+      try {
+        const pdfBytes = Buffer.from([
+          0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x00, 0x01, 0xff, 0x0a,
+        ]);
+
+        const uploadRes = await request(attachServer.app)
+          .post('/system/files/upload')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .attach('file', pdfBytes, {
+            filename: 'invoice-q4.pdf',
+            contentType: 'application/pdf',
+          });
+        expect(uploadRes.status).toBe(201);
+        const uploadedFileId =
+          readBody<ApiItemResponse<{ id: string }>>(uploadRes).data.id;
+
+        // Admin attaches the file and sends email
+        const adminSendRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'accounting@example.com',
+            subject: 'Q4 Invoice Attached',
+            text: 'See attached PDF.',
+            attachments: [uploadedFileId],
+          });
+        expect(adminSendRes.status).toBe(202);
+        const emailId =
+          readBody<ApiItemResponse<QueuedEmailSummary>>(adminSendRes).data.id;
+
+        const delivered = await pollUntil(
+          () => getRawDbEmail(emailId),
+          (row) => row?.status === 'sent',
+        );
+        expect(delivered).toMatchObject({
+          status: 'sent',
+          attachment_file_ids: [uploadedFileId],
+          provider: 'webhook',
+          provider_message_id: 'att_msg_888',
+        });
+
+        const getRes = await request(attachServer.app)
+          .get(`/system/emails/${emailId}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(getRes.status).toBe(200);
+        expect(
+          readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(getRes).data
+            .attachment_file_ids,
+        ).toEqual([uploadedFileId]);
+
+        expect(receivedAttachPayloads).toHaveLength(1);
+        const payload = receivedAttachPayloads[0] as {
+          attachments?: Array<{
+            filename: string;
+            contentType: string;
+            contentBase64: string;
+          }>;
+        };
+        expect(payload.attachments).toHaveLength(1);
+        const receivedAtt = payload.attachments?.[0];
+        expect(receivedAtt?.filename).toBe('invoice-q4.pdf');
+        expect(receivedAtt?.contentType).toBe('application/pdf');
+        expect(
+          Buffer.from(receivedAtt?.contentBase64 ?? '', 'base64').equals(pdfBytes),
+        ).toBe(true);
+
+        // Non-admin user with create on system_emails but NO read on system_files gets 404 NOT_FOUND
+        const unauthorizedAttachRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${senderAccessToken}`)
+          .send({
+            to: 'colleague@allowed.example',
+            subject: 'Unauthorized File Attach',
+            text: 'Should be concealed as 404',
+            attachments: [uploadedFileId],
+          });
+        expect(unauthorizedAttachRes.status).toBe(404);
+        expect(readBody<ApiErrorResponse>(unauthorizedAttachRes).error.code).toBe(
+          'NOT_FOUND',
+        );
+
+        const rejectedCountRes = await pg.pool.query<{ count: string }>(
+          `SELECT count(*)::text AS count
+           FROM system_emails
+           WHERE to_address = 'colleague@allowed.example'
+             AND subject = 'Unauthorized File Attach'`,
+        );
+        expect(rejectedCountRes.rows[0]?.count).toBe('0');
+      } finally {
+        await attachServer.stop();
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockAttachServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+        await rm(tmpStorageDir, { recursive: true, force: true });
+      }
+    });
+
+    it('renders branded password reset & magic link emails (custom subject/text/html with HTML escaping AND hosted templateId mode with DB wipe)', async () => {
+      const extractToken = (urlOrText: string): string => {
+        const match = /[?&]token=([^\s&"'<>]+)/.exec(urlOrText);
+        const token = match?.[1];
+        if (!token) {
+          throw new Error(`Expected token query parameter in: ${urlOrText}`);
+        }
+        return decodeURIComponent(token);
+      };
+
+      const customUserEmail = 'branded-custom@example.com';
+      const hostedUserEmail = 'branded-hosted@example.com';
+
+      for (const email of [customUserEmail, hostedUserEmail]) {
+        const createUserRes = await request(server.app)
+          .post('/system/users')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            email,
+            password: 'InitialBrandedPassword123!',
+            kind: 'human',
+            is_admin: false,
+            status: 'active',
+          });
+        expect(createUserRes.status).toBe(201);
+      }
+
+      await server.emailService?.stop();
+
+      try {
+        // 6a. Custom EMAIL_PASSWORD_RESET_* and EMAIL_MAGIC_LINK_* subject/text/html
+        const customAuthServer = await createBaasServer({
+          dbClient: server.dbClient,
+          config: {
+            databaseUrl: pg.connectionString,
+            enableSystemTables: true,
+            bootstrapOpenAccess: false,
+            jwtSecret: server.config.jwtSecret,
+            cursorSecret: server.config.cursorSecret,
+            emailTransport: 'log',
+            emailFrom: 'brand@baas.example',
+            passwordResetUrlBase: 'https://app.baas.example/reset?source=web',
+            passwordResetTtlSeconds: 1800,
+            magicLinkUrlBase: 'https://app.baas.example/magic?next=dashboard',
+            magicLinkTtlSeconds: 900,
+            emailPasswordResetSubject: 'Acme Brand: Reset your password',
+            emailPasswordResetText:
+              'Reset for {{email}} (valid {{expires_in_minutes}}m): {{url}}',
+            emailPasswordResetHtml:
+              '<p>Reset for {{email}} ({{expires_in_minutes}}m): <a href="{{url}}">Reset Now</a></p>',
+            emailMagicLinkSubject: 'Acme Brand: Magic sign-in',
+            emailMagicLinkText:
+              'Sign in {{email}} (valid {{expires_in_minutes}}m): {{url}}',
+            emailMagicLinkHtml:
+              '<p>Sign in {{email}} ({{expires_in_minutes}}m): <a href="{{url}}">Sign In</a></p>',
+            triggersWorkerEnabled: false,
+            logRequests: false,
+          },
+        });
+
+        try {
+          // Branded password reset
+          const resetReqRes = await request(customAuthServer.app)
+            .post('/system/password_reset/request')
+            .send({ email: customUserEmail });
+          expect(resetReqRes.status).toBe(200);
+
+          const resetMsg = customAuthServer.mailer.sentMessages.find(
+            (m) =>
+              m.to === customUserEmail && m.subject === 'Acme Brand: Reset your password',
+          );
+          expect(resetMsg).toBeDefined();
+          expect(resetMsg?.text).toContain(
+            `Reset for ${customUserEmail} (valid 30m): https://app.baas.example/reset?source=web&token=`,
+          );
+          // HTML escapes '&' in the substituted URL to '&amp;'
+          expect(resetMsg?.html).toContain(
+            `<p>Reset for ${customUserEmail} (30m): <a href="https://app.baas.example/reset?source=web&amp;token=`,
+          );
+
+          const resetToken = extractToken(resetMsg?.text ?? '');
+          const confirmRes = await request(customAuthServer.app)
+            .post('/system/password_reset/confirm')
+            .send({
+              token: resetToken,
+              new_password: 'NewBrandedPassword456!',
+            });
+          expect(confirmRes.status).toBe(200);
+
+          const newPasswordLoginRes = await request(customAuthServer.app)
+            .post('/system/login')
+            .send({
+              email: customUserEmail,
+              password: 'NewBrandedPassword456!',
+            });
+          expect(newPasswordLoginRes.status).toBe(200);
+
+          // Branded magic link
+          const magicReqRes = await request(customAuthServer.app)
+            .post('/system/magic_link/request')
+            .send({ email: customUserEmail });
+          expect(magicReqRes.status).toBe(200);
+
+          const magicMsg = customAuthServer.mailer.sentMessages.find(
+            (m) => m.to === customUserEmail && m.subject === 'Acme Brand: Magic sign-in',
+          );
+          expect(magicMsg).toBeDefined();
+          expect(magicMsg?.text).toContain(
+            `Sign in ${customUserEmail} (valid 15m): https://app.baas.example/magic?next=dashboard&token=`,
+          );
+          expect(magicMsg?.html).toContain(
+            `<p>Sign in ${customUserEmail} (15m): <a href="https://app.baas.example/magic?next=dashboard&amp;token=`,
+          );
+
+          const magicToken = extractToken(magicMsg?.text ?? '');
+          const magicLoginRes = await request(customAuthServer.app)
+            .post('/system/login')
+            .send({ provider: 'magic_link', token: magicToken });
+          expect(magicLoginRes.status).toBe(200);
+          expect(
+            readBody<ApiItemResponse<LoginPayload>>(magicLoginRes).data.user.email,
+          ).toBe(customUserEmail);
+        } finally {
+          await customAuthServer.stop();
+        }
+
+        // 6b. Hosted template mode (EMAIL_PASSWORD_RESET_TEMPLATE_ID & EMAIL_MAGIC_LINK_TEMPLATE_ID)
+        const receivedAuthTemplateCalls: Array<Record<string, unknown>> = [];
+        const mockAuthTemplateServer = createServer(
+          (req: IncomingMessage, res: ServerResponse) => {
+            const chunks: Buffer[] = [];
+            req.on('data', (chunk: Buffer) => {
+              chunks.push(chunk);
+            });
+            req.on('end', () => {
+              receivedAuthTemplateCalls.push(
+                JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+                  string,
+                  unknown
+                >,
+              );
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ id: 'auth_tpl_msg_999' }));
+            });
+          },
+        );
+
+        await new Promise<void>((resolve) => {
+          mockAuthTemplateServer.listen(0, '127.0.0.1', () => {
+            resolve();
+          });
+        });
+
+        const addr = mockAuthTemplateServer.address();
+        const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+        const hostedAuthServer = await createBaasServer({
+          dbClient: server.dbClient,
+          config: {
+            databaseUrl: pg.connectionString,
+            enableSystemTables: true,
+            bootstrapOpenAccess: false,
+            jwtSecret: server.config.jwtSecret,
+            cursorSecret: server.config.cursorSecret,
+            emailTransport: 'webhook',
+            emailFrom: 'hosted-auth@baas.example',
+            emailWebhookUrl: `http://127.0.0.1:${port}/auth-tpl`,
+            passwordResetUrlBase: 'https://app.baas.example/reset-hosted',
+            passwordResetTtlSeconds: 2400,
+            magicLinkUrlBase: 'https://app.baas.example/magic-hosted',
+            magicLinkTtlSeconds: 600,
+            emailPasswordResetTemplateId: 'tpl_password_reset_v1',
+            emailMagicLinkTemplateId: 'tpl_magic_link_v1',
+            triggersWorkerEnabled: false,
+            logRequests: false,
+          },
+        });
+
+        try {
+          // Hosted template password reset
+          const hostedResetReq = await request(hostedAuthServer.app)
+            .post('/system/password_reset/request')
+            .send({ email: hostedUserEmail });
+          expect(hostedResetReq.status).toBe(200);
+
+          const resetTemplatePayload = receivedAuthTemplateCalls.find(
+            (p) => p.templateId === 'tpl_password_reset_v1',
+          );
+          expect(resetTemplatePayload).toBeDefined();
+          const resetTemplateData = resetTemplatePayload?.templateData as {
+            url?: string;
+            expiresInMinutes?: number;
+            email?: string;
+          };
+          expect(resetTemplateData).toMatchObject({
+            expiresInMinutes: 40,
+            email: hostedUserEmail,
+          });
+          expect(resetTemplateData.url).toContain(
+            'https://app.baas.example/reset-hosted?token=',
+          );
+
+          // Confirm password reset token from hosted template actually works
+          const hostedResetConfirm = await request(hostedAuthServer.app)
+            .post('/system/password_reset/confirm')
+            .send({
+              token: extractToken(resetTemplateData.url ?? ''),
+              new_password: 'HostedNewPassword789!',
+            });
+          expect(hostedResetConfirm.status).toBe(200);
+
+          // Verify Postgres wiped template_data to NULL immediately after delivery
+          const resetDbRes = await pg.pool.query<{
+            status: string;
+            template_id: string | null;
+            template_data: unknown;
+          }>(
+            `SELECT status, template_id, template_data
+             FROM system_emails
+             WHERE to_address = $1 AND template_id = 'tpl_password_reset_v1'`,
+            [hostedUserEmail],
+          );
+          expect(resetDbRes.rows).toHaveLength(1);
+          expect(resetDbRes.rows[0]).toEqual({
+            status: 'sent',
+            template_id: 'tpl_password_reset_v1',
+            template_data: null,
+          });
+
+          // Hosted template magic link
+          const hostedMagicReq = await request(hostedAuthServer.app)
+            .post('/system/magic_link/request')
+            .send({ email: hostedUserEmail });
+          expect(hostedMagicReq.status).toBe(200);
+
+          const magicTemplatePayload = receivedAuthTemplateCalls.find(
+            (p) => p.templateId === 'tpl_magic_link_v1',
+          );
+          expect(magicTemplatePayload).toBeDefined();
+          const magicTemplateData = magicTemplatePayload?.templateData as {
+            url?: string;
+            expiresInMinutes?: number;
+            email?: string;
+          };
+          expect(magicTemplateData).toMatchObject({
+            expiresInMinutes: 10,
+            email: hostedUserEmail,
+          });
+          expect(magicTemplateData.url).toContain(
+            'https://app.baas.example/magic-hosted?token=',
+          );
+
+          // Confirm magic link token from hosted template actually logs in
+          const hostedMagicLogin = await request(hostedAuthServer.app)
+            .post('/system/login')
+            .send({
+              provider: 'magic_link',
+              token: extractToken(magicTemplateData.url ?? ''),
+            });
+          expect(hostedMagicLogin.status).toBe(200);
+          expect(
+            readBody<ApiItemResponse<LoginPayload>>(hostedMagicLogin).data.user.email,
+          ).toBe(hostedUserEmail);
+
+          // Verify Postgres wiped template_data to NULL immediately after delivery
+          const magicDbRes = await pg.pool.query<{
+            status: string;
+            template_id: string | null;
+            template_data: unknown;
+          }>(
+            `SELECT status, template_id, template_data
+             FROM system_emails
+             WHERE to_address = $1 AND template_id = 'tpl_magic_link_v1'`,
+            [hostedUserEmail],
+          );
+          expect(magicDbRes.rows).toHaveLength(1);
+          expect(magicDbRes.rows[0]).toEqual({
+            status: 'sent',
+            template_id: 'tpl_magic_link_v1',
+            template_data: null,
+          });
+        } finally {
+          await hostedAuthServer.stop();
+          await new Promise<void>((resolve, reject) => {
+            mockAuthTemplateServer.close((err) => {
+              if (err) {
+                reject(err);
+              } else {
+                resolve();
+              }
+            });
+          });
+        }
+      } finally {
+        server.emailService?.start();
+      }
     });
   });
 });
