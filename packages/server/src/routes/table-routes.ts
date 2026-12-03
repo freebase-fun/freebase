@@ -17,26 +17,26 @@ import { executeFilterDelete, executeSingleWrite } from '../write-engine/index.j
 
 export function createDynamicTableHandlers(deps: TableRouteDependencies): TableHandlers {
   const resolveQueryParams = (req: Request) => {
-    const fields = readStringOrArrayQuery(req.query.fields);
+    const select = readStringOrArrayQuery(req.query.select);
     const filter = readSingleStringQuery(req.query.filter);
     const sort = readCommaJoinedQuery(req.query.sort);
     const limit = readOptionalIntQuery(req.query.limit, 'limit');
     const offset = readOptionalIntQuery(req.query.offset, 'offset');
     const after = readSingleStringQuery(req.query.after);
-    const deep = readSingleStringQuery(req.query.deep);
-    const meta = readStringOrArrayQuery(req.query.meta);
+    const include = readSingleStringQuery(req.query.include);
+    const count = readOptionalBoolQuery(req.query.count, 'count');
     const aggregate = readSingleStringQuery(req.query.aggregate);
     const groupBy = readStringOrArrayQuery(req.query.groupBy);
 
     return {
-      fields,
+      select,
       filter,
       sort,
       limit,
       offset,
       after,
-      deep,
-      meta,
+      include,
+      count,
       aggregate,
       groupBy,
     };
@@ -88,14 +88,14 @@ export function createDynamicTableHandlers(deps: TableRouteDependencies): TableH
           actor: req.actor,
           table,
           accessDecision,
-          fields: params.fields,
+          select: params.select,
           filter: params.filter,
           sort: params.sort,
           limit: params.limit,
           offset: params.offset,
           after: params.after,
-          deep: params.deep,
-          meta: params.meta,
+          include: params.include,
+          count: params.count,
         });
       });
 
@@ -121,8 +121,8 @@ export function createDynamicTableHandlers(deps: TableRouteDependencies): TableH
           throw new AppError('NOT_FOUND');
         }
 
-        const fields = readStringOrArrayQuery(req.query.fields);
-        const deep = readSingleStringQuery(req.query.deep);
+        const select = readStringOrArrayQuery(req.query.select);
+        const include = readSingleStringQuery(req.query.include);
 
         return executeGetByIdQuery({
           db: trx,
@@ -133,8 +133,8 @@ export function createDynamicTableHandlers(deps: TableRouteDependencies): TableH
           table,
           accessDecision,
           id,
-          fields,
-          deep,
+          select,
+          include,
         });
       });
 
@@ -380,6 +380,24 @@ function readOptionalIntQuery(raw: unknown, paramName: string): number | undefin
     );
   }
   return Number.parseInt(str, 10);
+}
+
+function readOptionalBoolQuery(raw: unknown, paramName: string): boolean | undefined {
+  const str = readSingleStringQuery(raw);
+  if (str === undefined || str === '') {
+    return undefined;
+  }
+  const normalized = str.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1') {
+    return true;
+  }
+  if (normalized === 'false' || normalized === '0') {
+    return false;
+  }
+  throw new AppError(
+    'BAD_REQUEST',
+    `Query parameter "${paramName}" must be "true" or "false"`,
+  );
 }
 
 export interface TableRouteDependencies {

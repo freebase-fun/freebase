@@ -49,7 +49,7 @@ TOKEN=$(printf '%s' "$LOGIN_JSON" | node -pe 'JSON.parse(fs.readFileSync(0,"utf8
 ADMIN_ID=$(printf '%s' "$LOGIN_JSON" | node -pe 'JSON.parse(fs.readFileSync(0,"utf8")).data.user.id')
 ```
 
-Now open [`http://localhost:3000/system/docs`](http://localhost:3000/system/docs) in your browser, paste `$TOKEN` into the top Bearer bar, and click **Load Spec**. That loads the live Scalar API explorer with your admin permissions — every table or field you create below shows up there as soon as you reload the spec, and Try-It calls send your token automatically.
+Now open [`http://localhost:3000/system/docs`](http://localhost:3000/system/docs) in your browser, paste `$TOKEN` into the top Bearer bar, and click **Load Spec**. That loads the live Scalar API explorer with your admin permissions — every table or column you create below shows up there as soon as you reload the spec, and Try-It calls send your token automatically.
 
 ## 3. Create `projects` and `tasks` Over HTTP
 
@@ -61,7 +61,7 @@ curl -s -X POST http://localhost:3000/system/schema/tables \
   -H "Content-Type: application/json" \
   -d '{
     "name": "projects",
-    "fields": [
+    "columns": [
       { "name": "name", "type": "text", "nullable": false },
       {
         "name": "owner_id",
@@ -79,7 +79,7 @@ curl -s -X POST http://localhost:3000/system/schema/tables \
   -H "Content-Type: application/json" \
   -d '{
     "name": "tasks",
-    "fields": [
+    "columns": [
       { "name": "title", "type": "text", "nullable": false },
       { "name": "done", "type": "boolean", "nullable": false, "defaultValue": false }
     ]
@@ -126,7 +126,7 @@ Both the parent row (`id: "1"`) and its child tasks save together. If any nested
 
 ## 5. Create a Regular User and Owner-Only Policy
 
-Regular users start with zero access. Create an account for Ava, define an owner-only policy using `$CURRENT_USER`, and attach it to her:
+Regular users start with zero access. Create an account for Ava, define an owner-only policy using `$ACTOR_ID`, and attach it to her:
 
 ```bash
 AVA_JSON=$(curl -s -X POST http://localhost:3000/system/users \
@@ -148,14 +148,14 @@ POLICY_JSON=$(curl -s -X POST http://localhost:3000/system/policies \
       {
         "table": "projects",
         "action": "*",
-        "fields": "*",
-        "rowFilter": { "owner_id": { "_equals": "$CURRENT_USER" } }
+        "columns": "*",
+        "rowFilter": { "owner_id": { "_equals": "$ACTOR_ID" } }
       },
       {
         "table": "tasks",
         "action": "*",
-        "fields": "*",
-        "rowFilter": { "project": { "owner_id": { "_equals": "$CURRENT_USER" } } }
+        "columns": "*",
+        "rowFilter": { "project": { "owner_id": { "_equals": "$ACTOR_ID" } } }
       }
     ]
   }')
@@ -194,7 +194,7 @@ curl -s -X POST http://localhost:3000/projects \
 Fetch projects with their nested tasks as Ava — she gets back only her own project and its tasks in one SQL query:
 
 ```bash
-curl -s "http://localhost:3000/projects?fields=id,name,tasks.id,tasks.title,tasks.done" \
+curl -s "http://localhost:3000/projects?select=id,name,tasks.id,tasks.title,tasks.done" \
   -H "Authorization: Bearer $AVA_TOKEN"
 ```
 
@@ -231,9 +231,9 @@ Status `404` — identical to asking for `GET /projects/999999`. Callers can nev
 ## Next Steps
 
 - **See how the pieces fit together:** [`architecture.md`](architecture.md)
-- **Model tables, fields, and links:** [`tables-and-links.md`](tables-and-links.md)
+- **Model tables, columns, and links:** [`tables-and-links.md`](tables-and-links.md)
 - **Filter, page, and summarize data:** [`reading-data.md`](reading-data.md)
 - **Run nested and multi-step writes:** [`writing-data.md`](writing-data.md)
 - **Sign in users and mint API tokens:** [`auth.md`](auth.md)
-- **Lock down roles, rows, and fields:** [`permissions.md`](permissions.md)
+- **Lock down roles, rows, and columns:** [`permissions.md`](permissions.md)
 - **Look up every operator, env var, and error code:** [`reference.md`](reference.md) or live at `GET /system/docs`

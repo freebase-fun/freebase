@@ -327,9 +327,9 @@ export function createWebSocketHub(deps: WebSocketHubDependencies): WebSocketHub
         (decision.allowedFields !== '*' && !decision.allowedFields.has(col.name))
       ) {
         throw new AppError(
-          'UNKNOWN_FIELD',
-          `Unknown field "${rawField}" on table "${table.name}"`,
-          { table: table.name, field: rawField },
+          'UNKNOWN_COLUMN',
+          `Unknown column "${rawField}" on table "${table.name}"`,
+          { table: table.name, column: rawField },
         );
       }
 
@@ -339,11 +339,11 @@ export function createWebSocketHub(deps: WebSocketHubDependencies): WebSocketHub
       }
     }
 
-    if (selected.length > deps.config.maxFieldsPerRequest) {
+    if (selected.length > deps.config.maxColumnsPerRequest) {
       throw new AppError(
         'LIMIT_EXCEEDED',
-        `Requested field count (${selected.length}) exceeds maximum of ${deps.config.maxFieldsPerRequest}`,
-        { maxFieldsPerRequest: deps.config.maxFieldsPerRequest },
+        `Requested column count (${selected.length}) exceeds maximum of ${deps.config.maxColumnsPerRequest}`,
+        { maxColumnsPerRequest: deps.config.maxColumnsPerRequest },
       );
     }
 
@@ -610,33 +610,33 @@ export function createWebSocketHub(deps: WebSocketHubDependencies): WebSocketHub
       }
 
       let explicitFields: string[] | null = null;
-      if (parsed.fields !== undefined) {
-        if (!Array.isArray(parsed.fields) || parsed.fields.length === 0) {
+      if (parsed.columns !== undefined) {
+        if (!Array.isArray(parsed.columns) || parsed.columns.length === 0) {
           sendMessage(conn, {
             type: 'error',
             id: candidateId,
             code: 'BAD_REQUEST',
-            message: '"fields" must be a non-empty array of scalar column names',
+            message: '"columns" must be a non-empty array of scalar column names',
           });
           return;
         }
-        if (parsed.fields.length > deps.config.maxFieldsPerRequest) {
+        if (parsed.columns.length > deps.config.maxColumnsPerRequest) {
           sendMessage(conn, {
             type: 'error',
             id: candidateId,
             code: 'LIMIT_EXCEEDED',
-            message: `Requested field count (${parsed.fields.length}) exceeds maximum of ${deps.config.maxFieldsPerRequest}`,
+            message: `Requested column count (${parsed.columns.length}) exceeds maximum of ${deps.config.maxColumnsPerRequest}`,
           });
           return;
         }
         const validatedFieldStrings: string[] = [];
-        for (const item of parsed.fields) {
+        for (const item of parsed.columns) {
           if (typeof item !== 'string' || item.trim().length === 0) {
             sendMessage(conn, {
               type: 'error',
               id: candidateId,
               code: 'BAD_REQUEST',
-              message: '"fields" entries must be non-empty column name strings',
+              message: '"columns" entries must be non-empty column name strings',
             });
             return;
           }

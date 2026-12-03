@@ -81,18 +81,18 @@ curl -s -X POST http://localhost:3000/system/logout \
 
 ### Password Reset Flow
 
-1. **Request a reset link:** `POST /system/password-reset/request` queues `${PASSWORD_RESET_URL_BASE}?token=<token>` via `system_emails` (valid for `PASSWORD_RESET_TTL_SECONDS`, default `1 hour`, with a 60-second cooldown per user). Always returns `200 { "data": { "success": true } }` even when the email doesn't exist so callers can't probe valid accounts:
+1. **Request a reset link:** `POST /system/password_reset/request` queues `${PASSWORD_RESET_URL_BASE}?token=<token>` via `system_emails` (valid for `PASSWORD_RESET_TTL_SECONDS`, default `1 hour`, with a 60-second cooldown per user). Always returns `200 { "data": { "success": true } }` even when the email doesn't exist so callers can't probe valid accounts:
 
 ```bash
-curl -s -X POST http://localhost:3000/system/password-reset/request \
+curl -s -X POST http://localhost:3000/system/password_reset/request \
   -H "Content-Type: application/json" \
   -d '{"email": "sam@example.com"}'
 ```
 
-2. **Confirm new password:** `POST /system/password-reset/confirm` hashes the new password (`8–256` bytes), burns the single-use reset token, and clears all existing `system_sessions` refresh sessions for that user:
+2. **Confirm new password:** `POST /system/password_reset/confirm` hashes the new password (`8–256` bytes), burns the single-use reset token, and clears all existing `system_sessions` refresh sessions for that user:
 
 ```bash
-curl -s -X POST http://localhost:3000/system/password-reset/confirm \
+curl -s -X POST http://localhost:3000/system/password_reset/confirm \
   -H "Content-Type: application/json" \
   -d '{"token": "reset-token-from-email", "new_password": "new-strong-password-456"}'
 ```
@@ -101,10 +101,10 @@ curl -s -X POST http://localhost:3000/system/password-reset/confirm \
 
 Short 15-minute JWTs fit browser sessions that rotate refresh tokens, while AI agents (Cursor, Claude Desktop), CLI tools, and CI jobs need a revocable Bearer token that doesn't expire mid-task.
 
-Mint a `baas_...` API token with `POST /system/api-tokens`. Admins can mint tokens for any `"ai"` or `"human"` `user_id`; signed-in human users can also mint personal tokens for their own scripts by omitting `user_id` (or passing their own ID):
+Mint a `baas_...` API token with `POST /system/api_tokens`. Admins can mint tokens for any `"ai"` or `"human"` `user_id`; signed-in human users can also mint personal tokens for their own scripts by omitting `user_id` (or passing their own ID):
 
 ```bash
-curl -s -X POST http://localhost:3000/system/api-tokens \
+curl -s -X POST http://localhost:3000/system/api_tokens \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -190,14 +190,14 @@ Every passwordless and social login runs one transactional check so duplicate ac
    - Active `'human'` user found → link `(provider, provider_user_id)` in `system_identities` (on OAuth) leaving `password_hash` and existing roles untouched, then sign in as that user.
    - `'suspended'` user or `'ai'` user → reject (`401 UNAUTHORIZED`).
 4. **Unknown email (invite-only vs open sign-up):**
-   - `AUTH_SIGNUP_MODE=invite_only` _(default)_ → reject (`401 UNAUTHORIZED`; `POST /system/magic-link/request` quietly returns `200 { "data": { "success": true } }` so callers cannot fish for valid emails).
+   - `AUTH_SIGNUP_MODE=invite_only` _(default)_ → reject (`401 UNAUTHORIZED`; `POST /system/magic_link/request` quietly returns `200 { "data": { "success": true } }` so callers cannot fish for valid emails).
    - `AUTH_SIGNUP_MODE=open` → create an active `'human'` `system_users` row (`password_hash = null`), assign `AUTH_DEFAULT_ROLE` (if configured and present in `system_roles`), link `system_identities` (on OAuth), and issue the session.
 
 ### Routes & Flows
 
 #### 1. Magic Links
 
-- **`POST /system/magic-link/request`** — Accepts `{ "email": "sam@example.com", "redirect_to"?: "https://app.example.com/login" }`.
+- **`POST /system/magic_link/request`** — Accepts `{ "email": "sam@example.com", "redirect_to"?: "https://app.example.com/login" }`.
   - Validates any `redirect_to` against `AUTH_REDIRECT_URLS` (defaulting to `MAGIC_LINK_URL_BASE`).
   - Applies a 60-second cooldown per email, marks prior unused `magic_link` rows for that email used, inserts a hashed `magic_link` row (`MAGIC_LINK_TTL_SECONDS`, default `900` / 15 min) — without creating a `system_users` row yet when `AUTH_SIGNUP_MODE=open` — and queues `${redirectUrl}?token=<token>` via `system_emails`.
   - Always returns `200 { "data": { "success": true } }`.
@@ -229,7 +229,7 @@ Every passwordless and social login runs one transactional check so duplicate ac
 
 ## External Auth & Enterprise SSO (✅ Built)
 
-Already using **Clerk**, **Auth0**, **WorkOS**, **Okta**, **Microsoft Entra ID**, or **Google Workspace** for passkeys, 2FA, and enterprise login UIs? Keep their login experience on your frontend and pass their Bearer token straight to our REST API and WebSockets — every caller still resolves to `system_users` and runs through the exact same roles, policies, `$CURRENT_USER` row filters, and instant suspension checks.
+Already using **Clerk**, **Auth0**, **WorkOS**, **Okta**, **Microsoft Entra ID**, or **Google Workspace** for passkeys, 2FA, and enterprise login UIs? Keep their login experience on your frontend and pass their Bearer token straight to our REST API and WebSockets — every caller still resolves to `system_users` and runs through the exact same roles, policies, `$ACTOR_ID` row filters, and instant suspension checks.
 
 ### How External Token Verification Works
 

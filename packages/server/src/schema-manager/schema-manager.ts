@@ -71,7 +71,7 @@ export interface CreateTableRequest {
   name: string;
   primaryKey?: ManagedPrimaryKeyKind;
   timestamps?: boolean;
-  fields?: CreateFieldInput[];
+  columns?: CreateFieldInput[];
 }
 
 export interface RenameTableRequest {
@@ -1043,7 +1043,6 @@ async function findManagedPolymorphicCheckConstraints(
   const prefixes: string[] = [];
   for (const srcName of candidateSourceNames) {
     prefixes.push(buildSafeIdentifierBase([srcName, relationName, 'poly_check']));
-    prefixes.push(buildSafeIdentifierBase([srcName, relationName, 'm2a_check']));
   }
 
   const matched: string[] = [];
@@ -2471,10 +2470,10 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
       }
       const includeTimestamps = input.timestamps !== false;
 
-      if (input.fields !== undefined && !Array.isArray(input.fields)) {
-        throw new AppError('BAD_REQUEST', 'fields must be an array');
+      if (input.columns !== undefined && !Array.isArray(input.columns)) {
+        throw new AppError('BAD_REQUEST', 'columns must be an array');
       }
-      const rawFields: unknown[] = input.fields ?? [];
+      const rawFields: unknown[] = input.columns ?? [];
 
       await deps.dbClient.withTimeout(async (trx) => {
         await acquireSchemaDdlLock(trx, schemaName);
@@ -4628,7 +4627,7 @@ export function createSchemaManager(deps: SchemaManagerDependencies): SchemaMana
                     {
                       table: table.name,
                       constraintName,
-                      fields: colsToDrop,
+                      columns: colsToDrop,
                       rowCount,
                     },
                   ),

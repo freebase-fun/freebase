@@ -312,7 +312,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           {
             table: 'system_emails',
             action: 'create',
-            fields: '*',
+            columns: '*',
             checkFilter: {
               to_address: { _endsWith: '@allowed.example' },
             },
@@ -340,7 +340,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       readBody<ApiItemResponse<LoginPayload>>(senderLogin).data.access_token;
 
     const mintSenderToken = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({ user_id: senderUserId, name: 'sender-personal-token' });
     expect(mintSenderToken.status).toBe(201);
@@ -492,13 +492,13 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         onDelete: 'set_null',
       });
 
-      // 1d. Caller-scoped OpenAPI conceals text_body/html_body and scopes /system/email/send
+      // 1d. Caller-scoped OpenAPI conceals text_body/html_body and scopes /system/emails/send
       const adminOpenApiRes = await request(server.app)
         .get('/system/openapi.json')
         .set('Authorization', `Bearer ${adminAccessToken}`);
       expect(adminOpenApiRes.status).toBe(200);
       const adminOpenApi = readBody<OpenApiDocument>(adminOpenApiRes);
-      expect(adminOpenApi.paths['/system/email/send']?.post).toBeDefined();
+      expect(adminOpenApi.paths['/system/emails/send']?.post).toBeDefined();
       const emailsRowProps =
         adminOpenApi.components?.schemas?.SystemEmailsRow?.properties ?? {};
       expect(emailsRowProps.text_body).toBeUndefined();
@@ -510,7 +510,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .set('Authorization', `Bearer ${senderAccessToken}`);
       expect(senderOpenApiRes.status).toBe(200);
       const senderOpenApi = readBody<OpenApiDocument>(senderOpenApiRes);
-      expect(senderOpenApi.paths['/system/email/send']?.post).toBeDefined();
+      expect(senderOpenApi.paths['/system/emails/send']?.post).toBeDefined();
       expect(senderOpenApi.paths['/system/emails']).toBeUndefined();
 
       const unprivOpenApiRes = await request(server.app)
@@ -518,20 +518,20 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .set('Authorization', `Bearer ${unprivilegedAccessToken}`);
       expect(unprivOpenApiRes.status).toBe(200);
       const unprivOpenApi = readBody<OpenApiDocument>(unprivOpenApiRes);
-      expect(unprivOpenApi.paths['/system/email/send']).toBeUndefined();
+      expect(unprivOpenApi.paths['/system/emails/send']).toBeUndefined();
       expect(unprivOpenApi.paths['/system/emails']).toBeUndefined();
     });
   });
 
-  describe('2. Access Control, Policy checkFilter & Payload Validation on POST /system/email/send', () => {
+  describe('2. Access Control, Policy checkFilter & Payload Validation on POST /system/emails/send', () => {
     it('returns 404 NOT_FOUND to anonymous callers and signed-in users without policy (even with invalid body or BOOTSTRAP_OPEN_ACCESS=true)', async () => {
       // Anonymous caller with empty invalid body {} -> 404 NOT_FOUND (never leaks validation error!)
-      const anonEmptyRes = await request(server.app).post('/system/email/send').send({});
+      const anonEmptyRes = await request(server.app).post('/system/emails/send').send({});
       expect(anonEmptyRes.status).toBe(404);
       expect(readBody<ApiErrorResponse>(anonEmptyRes).error.code).toBe('NOT_FOUND');
 
       // Anonymous caller with valid-looking payload -> 404 NOT_FOUND
-      const anonValidRes = await request(server.app).post('/system/email/send').send({
+      const anonValidRes = await request(server.app).post('/system/emails/send').send({
         to: 'alex@allowed.example',
         subject: 'Hello',
         text: 'Body',
@@ -541,14 +541,14 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Signed-in human user without create policy -> 404 NOT_FOUND (even with invalid body {})
       const unprivEmptyRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${unprivilegedAccessToken}`)
         .send({});
       expect(unprivEmptyRes.status).toBe(404);
       expect(readBody<ApiErrorResponse>(unprivEmptyRes).error.code).toBe('NOT_FOUND');
 
       const unprivValidRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${unprivilegedAccessToken}`)
         .send({
           to: 'alex@allowed.example',
@@ -574,12 +574,12 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       try {
         const openAnonRes = await request(openBootstrapServer.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .send({ to: 'alex@allowed.example', subject: 'Open?', text: 'No' });
         expect(openAnonRes.status).toBe(404);
 
         const openUnprivRes = await request(openBootstrapServer.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${unprivilegedAccessToken}`)
           .send({ to: 'alex@allowed.example', subject: 'Open?', text: 'No' });
         expect(openUnprivRes.status).toBe(404);
@@ -588,10 +588,10 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       }
     });
 
-    it('enforces policy checkFilter on POST /system/email/send: 202 Accepted for allowed domain, 403 FORBIDDEN with clean rollback for disallowed domain', async () => {
+    it('enforces policy checkFilter on POST /system/emails/send: 202 Accepted for allowed domain, 403 FORBIDDEN with clean rollback for disallowed domain', async () => {
       // Allowed recipient via human JWT -> 202 Accepted
       const allowedRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderAccessToken}`)
         .send({
           to: 'alex@allowed.example',
@@ -610,7 +610,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Allowed recipient via human personal API token (baas_...) -> 202 Accepted
       const tokenAllowedRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderApiToken}`)
         .send({
           to: 'billing@allowed.example',
@@ -649,7 +649,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Disallowed recipient violating checkFilter -> 403 FORBIDDEN and zero row in system_emails
       const forbiddenRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderAccessToken}`)
         .send({
           to: 'mallory@evil.example',
@@ -668,7 +668,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
     it('validates email payloads strictly for authorized callers (400 for non-object, 422 for bad fields/newlines/missing body)', async () => {
       // Non-object JSON array body -> 400 BAD_REQUEST
       const arrayBodyRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderAccessToken}`)
         .set('Content-Type', 'application/json')
         .send('["not", "an", "object"]');
@@ -677,7 +677,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Missing both text and html -> 422 VALIDATION_ERROR
       const missingBodyRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderAccessToken}`)
         .send({
           to: 'alex@allowed.example',
@@ -690,7 +690,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Both text and html empty "" -> 422 VALIDATION_ERROR
       const emptyBodyRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderAccessToken}`)
         .send({
           to: 'alex@allowed.example',
@@ -710,7 +710,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         '   ',
       ]) {
         const badSubjectRes = await request(server.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${senderAccessToken}`)
           .send({
             to: 'alex@allowed.example',
@@ -731,7 +731,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         '',
       ]) {
         const badToRes = await request(server.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${senderAccessToken}`)
           .send({
             to: badTo,
@@ -758,7 +758,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         },
       ]) {
         const unknownPropRes = await request(server.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${senderAccessToken}`)
           .send(extraPayload);
         expect(unknownPropRes.status).toBe(422);
@@ -797,7 +797,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       // 3b. Queue real email with secret token in both text and html
       const secretToken = 'SUPER_SECRET_LETTER_TOKEN_998877';
       const sendRes = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({
           to: 'vip@example.com',
@@ -883,10 +883,10 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect('text_body' in (listData[0] ?? {})).toBe(false);
       expect('html_body' in (listData[0] ?? {})).toBe(false);
 
-      // Verify ?fields=, ?filter=, and ?sort= referencing text_body or html_body all return 400 UNKNOWN_FIELD
+      // Verify ?select=, ?filter=, and ?sort= referencing text_body or html_body all return 400 UNKNOWN_COLUMN
       const badQueries = [
-        '/system/emails?fields=text_body',
-        '/system/emails?fields=id,html_body',
+        '/system/emails?select=text_body',
+        '/system/emails?select=id,html_body',
         `/system/emails?filter=${encodeURIComponent(JSON.stringify({ text_body: { _isNull: false } }))}`,
         `/system/emails?filter=${encodeURIComponent(JSON.stringify({ html_body: { _contains: 'link' } }))}`,
         '/system/emails?sort=html_body',
@@ -898,7 +898,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           .get(url)
           .set('Authorization', `Bearer ${adminAccessToken}`);
         expect(res.status).toBe(400);
-        expect(readBody<ApiErrorResponse>(res).error.code).toBe('UNKNOWN_FIELD');
+        expect(readBody<ApiErrorResponse>(res).error.code).toBe('UNKNOWN_COLUMN');
       }
 
       // 3c. Deleting a user preserves their historical envelope log with sent_by_user_id = null (ON DELETE SET NULL)
@@ -945,7 +945,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
   describe('4. Built-in Auth Password Reset Queues into system_emails & Wipes Reset Token', () => {
     it('queues password reset email into system_emails with sent_by_user_id = null, delivers it, and wipes text_body & html_body to NULL in Postgres', async () => {
       const resetReqRes = await request(server.app)
-        .post('/system/password-reset/request')
+        .post('/system/password_reset/request')
         .send({ email: 'unpriv@example.com' });
       expect(resetReqRes.status).toBe(200);
       expect(readBody<ApiItemResponse<{ success: boolean }>>(resetReqRes).data).toEqual({
@@ -1134,7 +1134,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         });
 
         const transientSendRes = await request(resendServer.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${adminAccessToken}`)
           .send({
             to: 'transient@example.com',
@@ -1213,7 +1213,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             : { status: 200, body: { id: 're_429_ok' } },
         );
         const rateLimitSendRes = await request(resendServer.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${adminAccessToken}`)
           .send({
             to: 'ratelimited@example.com',
@@ -1256,7 +1256,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         }));
 
         const perm422Res = await request(resendServer.app)
-          .post('/system/email/send')
+          .post('/system/emails/send')
           .set('Authorization', `Bearer ${adminAccessToken}`)
           .send({
             to: 'rejected422@example.com',
@@ -1646,7 +1646,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         readBody<ApiItemResponse<{ id: string }>>(noEmailBotRes).data.id;
 
       const noEmailTokenRes = await request(server.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({ user_id: noEmailBotId, name: 'no-email-bot-token' });
       expect(noEmailTokenRes.status).toBe(201);
@@ -1705,7 +1705,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             {
               table: 'system_emails',
               action: 'create',
-              fields: '*',
+              columns: '*',
               checkFilter: {
                 to_address: { _endsWith: '@example.com' },
               },
@@ -1723,7 +1723,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(attachBotPolicyRes.status).toBe(201);
 
       const emailBotTokenRes = await request(server.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({ user_id: emailBotId, name: 'email-bot-token' });
       expect(emailBotTokenRes.status).toBe(201);
@@ -1832,7 +1832,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const adminAiId = readBody<ApiItemResponse<{ id: string }>>(adminAiRes).data.id;
 
       const adminAiTokenRes = await request(server.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({ user_id: adminAiId, name: 'admin-ai-token' });
       expect(adminAiTokenRes.status).toBe(201);
@@ -1996,7 +1996,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
   });
 
   describe('8. Security & Concurrency Audit Edge Cases (Auth, Field Policies, Nested O2M, Triggers & 50-Email Burst)', () => {
-    it('rejects expired tokens and suspended users with 401 UNAUTHORIZED on POST /system/email/send', async () => {
+    it('rejects expired tokens and suspended users with 401 UNAUTHORIZED on POST /system/emails/send', async () => {
       // Create active user with create policy on system_emails, mint short-TTL token, then suspend user
       const tempUserRes = await request(server.app)
         .post('/system/users')
@@ -2032,7 +2032,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       );
 
       const expiredCall = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${expiredRawToken}`)
         .send({
           to: 'alex@allowed.example',
@@ -2050,7 +2050,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(suspendRes.status).toBe(200);
 
       const suspendedCall = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${activeJwt}`)
         .send({
           to: 'alex@allowed.example',
@@ -2061,7 +2061,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(readBody<ApiErrorResponse>(suspendedCall).error.code).toBe('UNAUTHORIZED');
     });
 
-    it('enforces field-scoped create policies (plain-text only vs partial fields) on POST /system/email/send', async () => {
+    it('enforces field-scoped create policies (plain-text only vs partial fields) on POST /system/emails/send', async () => {
       const textOnlyUserRes = await request(server.app)
         .post('/system/users')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -2085,7 +2085,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             {
               table: 'system_emails',
               action: 'create',
-              fields: ['to_address', 'subject', 'text_body'],
+              columns: ['to_address', 'subject', 'text_body'],
             },
           ],
         });
@@ -2105,9 +2105,9 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const textOnlyToken =
         readBody<ApiItemResponse<LoginPayload>>(loginRes).data.access_token;
 
-      // HTML payload rejected with 422 VALIDATION_ERROR because html_body is not in fields
+      // HTML payload rejected with 422 VALIDATION_ERROR because html_body is not in columns
       const htmlAttempt = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${textOnlyToken}`)
         .send({
           to: 'reader@example.com',
@@ -2122,7 +2122,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       // Plain-text payload succeeds with 202 Accepted
       const textAttempt = await request(server.app)
-        .post('/system/email/send')
+        .post('/system/emails/send')
         .set('Authorization', `Bearer ${textOnlyToken}`)
         .send({
           to: 'reader@example.com',
@@ -2265,11 +2265,11 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       }
     });
 
-    it('drains 50 concurrent POST /system/email/send requests rapidly via coalesced wake() without losing messages', async () => {
+    it('drains 50 concurrent POST /system/emails/send requests rapidly via coalesced wake() without losing messages', async () => {
       const burstResponses = await Promise.all(
         Array.from({ length: 50 }, (_, idx) =>
           request(server.app)
-            .post('/system/email/send')
+            .post('/system/emails/send')
             .set('Authorization', `Bearer ${adminAccessToken}`)
             .send({
               to: `concurrent-${idx}@example.com`,

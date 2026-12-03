@@ -279,7 +279,7 @@ async function executeWriteStepCore(
   }
 
   if (tableSchema.name === 'system_api_tokens' && op.action === 'create') {
-    throw new AppError('BAD_REQUEST', 'Use POST /system/api-tokens to mint API tokens', {
+    throw new AppError('BAD_REQUEST', 'Use POST /system/api_tokens to mint API tokens', {
       table: 'system_api_tokens',
     });
   }
@@ -323,7 +323,7 @@ async function executeWriteStepCore(
   ) {
     throw new AppError(
       'BAD_REQUEST',
-      'Use POST /system/email/send to send emails; system_emails rows cannot be created or updated directly',
+      'Use POST /system/emails/send to send emails; system_emails rows cannot be created or updated directly',
       { table: 'system_emails' },
     );
   }
@@ -385,7 +385,7 @@ async function executeWriteStepCore(
     }
 
     throw new AppError(
-      'UNKNOWN_FIELD',
+      'UNKNOWN_COLUMN',
       `Unknown column "${key}" on table "${tableSchema.name}"`,
       {
         table: tableSchema.name,
@@ -934,7 +934,7 @@ export async function insertUploadedSystemFileInTransaction(
       id,
       storage,
       storage_key,
-      filename_download,
+      original_filename,
       title,
       mime_type,
       size_bytes,
@@ -1508,7 +1508,7 @@ export async function executeFilterUpdateInTransaction(
   if (tableSchema.name === 'system_emails') {
     throw new AppError(
       'BAD_REQUEST',
-      'Use POST /system/email/send to send emails; system_emails rows cannot be created or updated directly',
+      'Use POST /system/emails/send to send emails; system_emails rows cannot be created or updated directly',
       { table: 'system_emails' },
     );
   }
@@ -1673,7 +1673,7 @@ export async function executeFilterUpdateInTransaction(
 
       for (const key of permissionKeys) {
         const matchedRulesForKey = matchedRules.filter((r) =>
-          isFieldAllowedInSet(r.fields, tableSchema.name, key),
+          isFieldAllowedInSet(r.columns, tableSchema.name, key),
         );
         if (matchedRulesForKey.length === 0) {
           allKeysPermittedOnRow = false;
@@ -2181,7 +2181,7 @@ function resolveRuleScopedWriteFilters(
 
   for (const key of writtenKeys) {
     const rulesForKey = rules.filter((r) =>
-      isFieldAllowedInSet(r.fields, tableName, key),
+      isFieldAllowedInSet(r.columns, tableName, key),
     );
     if (rulesForKey.length === 0) {
       throw new AppError(
@@ -2364,7 +2364,7 @@ async function validateAndPrepareWriteData(
     const column = tableSchema.columns.get(key);
     if (!column) {
       throw new AppError(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
         `Unknown column "${key}" on table "${tableSchema.name}"`,
         { table: tableSchema.name, field: key },
       );
@@ -2417,7 +2417,7 @@ async function validateAndPrepareWriteData(
           { table: 'system_files', field: key },
         );
       }
-      if (key === 'filename_download') {
+      if (key === 'original_filename') {
         if (
           typeof rawValue !== 'string' ||
           rawValue.trim().length === 0 ||
@@ -2430,8 +2430,8 @@ async function validateAndPrepareWriteData(
         ) {
           throw new AppError(
             'VALIDATION_ERROR',
-            'filename_download must be a valid basename (1-255 characters) without path separators or control characters',
-            { table: 'system_files', field: 'filename_download' },
+            'original_filename must be a valid basename (1-255 characters) without path separators or control characters',
+            { table: 'system_files', column: 'original_filename' },
           );
         }
       }
@@ -2712,7 +2712,7 @@ function resolveColumnMaskRequirement(
 
   for (let i = 0; i < rules.length; i += 1) {
     const rule = rules[i];
-    if (rule && (rule.fields === '*' || rule.fields.has(colName))) {
+    if (rule && (rule.columns === '*' || rule.columns.has(colName))) {
       if (rule.rowFilter === null) {
         return { kind: 'unmasked' };
       }
@@ -2925,7 +2925,7 @@ function assertForeignKeyColumnWritable(
   }
   if (decision.rules && decision.rules.length > 0) {
     const anyRuleAllows = decision.rules.some((r) =>
-      isFieldAllowedInSet(r.fields, tableName, fkColumn),
+      isFieldAllowedInSet(r.columns, tableName, fkColumn),
     );
     if (!anyRuleAllows) {
       throw new AppError(
@@ -3184,7 +3184,7 @@ function collectPreliminaryUpdatePermissionKeys(
     const column = tableSchema.columns.get(key);
     if (!column) {
       throw new AppError(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
         `Unknown column "${key}" on table "${tableSchema.name}"`,
         { table: tableSchema.name, field: key },
       );
@@ -3309,7 +3309,7 @@ async function lockAndAuthorizeUpdateTargetRow(
       const perKeyCheckFilters: FilterNode[] = [];
       for (const key of permissionKeys) {
         const matchedRulesForKey = matchedRules.filter((r) =>
-          isFieldAllowedInSet(r.fields, tableSchema.name, key),
+          isFieldAllowedInSet(r.columns, tableSchema.name, key),
         );
         if (matchedRulesForKey.length === 0) {
           throw new AppError('NOT_FOUND');
@@ -3491,18 +3491,17 @@ async function executeManyToOneNestedStep(
   const targetPk = targetTable.primaryKey[0] ?? 'id';
   const rawKeys = Object.keys(rawValue);
 
-  // Check explicit action wrappers: { create: {...} }, { update: {...} }, { connect: ... }, { disconnect: true }
+  // Check explicit action wrappers: { create: {...} }, { update: {...} }, { link: ... }, { unlink: true }
   if (rawKeys.length === 1) {
     if (
-      Object.prototype.hasOwnProperty.call(rawValue, 'disconnect') &&
-      !targetTable.columns.has('disconnect')
+      Object.prototype.hasOwnProperty.call(rawValue, 'unlink') &&
+      !targetTable.columns.has('unlink')
     ) {
-      if (rawValue.disconnect !== true) {
-        throw new AppError(
-          'BAD_REQUEST',
-          `Nested "${rel.name}.disconnect" must be true`,
-          { path: nestedPath, table: rel.targetTable },
-        );
+      if (rawValue.unlink !== true) {
+        throw new AppError('BAD_REQUEST', `Nested "${rel.name}.unlink" must be true`, {
+          path: nestedPath,
+          table: rel.targetTable,
+        });
       }
       return { fkValue: null, outputValue: null, events: [] };
     }
@@ -3533,20 +3532,16 @@ async function executeManyToOneNestedStep(
     }
 
     if (
-      Object.prototype.hasOwnProperty.call(rawValue, 'connect') &&
-      !targetTable.columns.has('connect')
+      Object.prototype.hasOwnProperty.call(rawValue, 'link') &&
+      !targetTable.columns.has('link')
     ) {
-      const connectId = extractIdFromScalarOrObject(
-        rawValue.connect,
-        targetPk,
-        nestedPath,
-      );
+      const linkId = extractIdFromScalarOrObject(rawValue.link, targetPk, nestedPath);
       return buildM2OConnectOutcome(
         trx,
         targetTable,
         targetPk,
         rel.targetColumn,
-        connectId,
+        linkId,
         nestedPath,
         ctx,
         maxDepth,
@@ -4397,13 +4392,13 @@ async function executeManyToManyNestedStep(
 
       let targetId: string;
       if (isPlainObject(rawItem)) {
-        const allowed = new Set([targetPk, '_disconnect']);
+        const allowed = new Set([targetPk, '_unlink']);
         for (const k of Object.keys(rawItem)) {
           if (!allowed.has(k)) {
             throw new AppError(
               'BAD_REQUEST',
-              `Unexpected field "${k}" in nested disconnect item`,
-              { path: itemPath, table: targetTable.name, field: k },
+              `Unexpected column "${k}" in nested unlink item`,
+              { path: itemPath, table: targetTable.name, column: k },
             );
           }
         }
@@ -4560,11 +4555,7 @@ async function executeManyToManyNestedStep(
         );
       }
       const targetId = coerceNestedRecordId(rawItem[targetPk], itemPath);
-      const patchData = omitUndefinedAndKeys(rawItem, [
-        targetPk,
-        '_disconnect',
-        '_delete',
-      ]);
+      const patchData = omitUndefinedAndKeys(rawItem, [targetPk, '_unlink', '_delete']);
       const updated = await executeWriteInternal(
         trx,
         { action: 'update', table: targetTable.name, id: targetId, data: patchData },
@@ -4652,7 +4643,7 @@ async function executeManyToManyNestedStep(
         );
       }
 
-      if (item._disconnect !== undefined && typeof item._disconnect !== 'boolean') {
+      if (item._unlink !== undefined && typeof item._unlink !== 'boolean') {
         await assertAnyTableMutationAllowed(
           trx,
           ctx,
@@ -4660,7 +4651,7 @@ async function executeManyToManyNestedStep(
           ['create', 'delete'],
           itemPath,
         );
-        throw new AppError('BAD_REQUEST', '"_disconnect" must be a boolean', {
+        throw new AppError('BAD_REQUEST', '"_unlink" must be a boolean', {
           path: itemPath,
           table: targetTable.name,
         });
@@ -4678,7 +4669,7 @@ async function executeManyToManyNestedStep(
           table: targetTable.name,
         });
       }
-      if (item._disconnect === true && item._delete === true) {
+      if (item._unlink === true && item._delete === true) {
         await assertAnyTableMutationAllowed(
           trx,
           ctx,
@@ -4688,12 +4679,12 @@ async function executeManyToManyNestedStep(
         );
         throw new AppError(
           'BAD_REQUEST',
-          'Cannot specify both "_disconnect" and "_delete" on the same item',
+          'Cannot specify both "_unlink" and "_delete" on the same item',
           { path: itemPath, table: targetTable.name },
         );
       }
 
-      if (item._disconnect === true) {
+      if (item._unlink === true) {
         await runM2MDisconnectItem(item, itemPath);
         continue;
       }
@@ -4707,11 +4698,7 @@ async function executeManyToManyNestedStep(
         Object.prototype.hasOwnProperty.call(item, targetPk) &&
         item[targetPk] !== undefined
       ) {
-        const patchData = omitUndefinedAndKeys(item, [
-          targetPk,
-          '_disconnect',
-          '_delete',
-        ]);
+        const patchData = omitUndefinedAndKeys(item, [targetPk, '_unlink', '_delete']);
         if (Object.keys(patchData).length === 0) {
           await runM2MConnectItem({ [targetPk]: item[targetPk] }, itemPath);
         } else {
@@ -4719,7 +4706,7 @@ async function executeManyToManyNestedStep(
         }
       } else {
         await runM2MCreateItem(
-          omitUndefinedAndKeys(item, ['_disconnect', '_delete']),
+          omitUndefinedAndKeys(item, ['_unlink', '_delete']),
           itemPath,
         );
       }
@@ -4737,13 +4724,7 @@ async function executeManyToManyNestedStep(
       relBasePath,
     );
 
-    const allowedActionKeys = new Set([
-      'create',
-      'connect',
-      'update',
-      'disconnect',
-      'delete',
-    ]);
+    const allowedActionKeys = new Set(['create', 'link', 'update', 'unlink', 'delete']);
     const providedKeys = Object.keys(rawValue).filter((k) => rawValue[k] !== undefined);
     if (providedKeys.length === 0) {
       throw new AppError(
@@ -4762,19 +4743,16 @@ async function executeManyToManyNestedStep(
       }
     }
 
-    if (rawValue.disconnect !== undefined) {
-      if (!Array.isArray(rawValue.disconnect)) {
+    if (rawValue.unlink !== undefined) {
+      if (!Array.isArray(rawValue.unlink)) {
         throw new AppError(
           'BAD_REQUEST',
-          `Nested "${rel.name}.disconnect" must be an array`,
-          { path: `${relBasePath}.disconnect`, table: targetTable.name },
+          `Nested "${rel.name}.unlink" must be an array`,
+          { path: `${relBasePath}.unlink`, table: targetTable.name },
         );
       }
-      for (let i = 0; i < rawValue.disconnect.length; i += 1) {
-        await runM2MDisconnectItem(
-          rawValue.disconnect[i],
-          `${relBasePath}.disconnect[${i}]`,
-        );
+      for (let i = 0; i < rawValue.unlink.length; i += 1) {
+        await runM2MDisconnectItem(rawValue.unlink[i], `${relBasePath}.unlink[${i}]`);
       }
     }
 
@@ -4791,16 +4769,15 @@ async function executeManyToManyNestedStep(
       }
     }
 
-    if (rawValue.connect !== undefined) {
-      if (!Array.isArray(rawValue.connect)) {
-        throw new AppError(
-          'BAD_REQUEST',
-          `Nested "${rel.name}.connect" must be an array`,
-          { path: `${relBasePath}.connect`, table: targetTable.name },
-        );
+    if (rawValue.link !== undefined) {
+      if (!Array.isArray(rawValue.link)) {
+        throw new AppError('BAD_REQUEST', `Nested "${rel.name}.link" must be an array`, {
+          path: `${relBasePath}.link`,
+          table: targetTable.name,
+        });
       }
-      for (let i = 0; i < rawValue.connect.length; i += 1) {
-        await runM2MConnectItem(rawValue.connect[i], `${relBasePath}.connect[${i}]`);
+      for (let i = 0; i < rawValue.link.length; i += 1) {
+        await runM2MConnectItem(rawValue.link[i], `${relBasePath}.link[${i}]`);
       }
     }
 

@@ -78,23 +78,21 @@ const RESERVED_PLATFORM_PATHS: ReadonlySet<string> = new Set([
   '/system/login',
   '/system/refresh',
   '/system/logout',
-  '/system/password-reset',
-  '/system/password-reset/request',
-  '/system/password-reset/confirm',
-  '/system/magic-link',
-  '/system/magic-link/request',
+  '/system/password_reset',
+  '/system/password_reset/request',
+  '/system/password_reset/confirm',
+  '/system/magic_link',
+  '/system/magic_link/request',
   '/system/oauth',
   '/system/oauth/{provider}',
   '/system/oauth/{provider}/callback',
   '/system/files/upload',
-  '/system/api-tokens',
   '/system/mcp',
   '/system/websockets',
   '/system/automations',
   '/system/automations/{idOrSlug}',
   '/system/jobs/{id}/retry',
-  '/system/email',
-  '/system/email/send',
+  '/system/emails/send',
 ]);
 
 function setSafeProperty(
@@ -377,15 +375,17 @@ export function generateOpenApiDocument(
     }
 
     if (isSystemApiTokens && canCreate) {
-      setSafeProperty(
-        paths,
-        '/system/api-tokens',
-        buildSystemApiTokensMintPathItem(rowSchemaName),
-      );
+      const existingApiTokensPath = paths['/system/api_tokens'] as
+        Record<string, unknown> | undefined;
+      const mintPathItem = buildSystemApiTokensMintPathItem(rowSchemaName);
+      setSafeProperty(paths, '/system/api_tokens', {
+        ...(existingApiTokensPath ?? {}),
+        ...mintPathItem,
+      });
     }
 
     if (isSystemEmails && effectiveCanCreate) {
-      setSafeProperty(paths, '/system/email/send', buildSystemEmailSendPathItem());
+      setSafeProperty(paths, '/system/emails/send', buildSystemEmailSendPathItem());
     }
 
     if (table.primaryKey.length === 1) {
@@ -442,7 +442,7 @@ export function generateOpenApiDocument(
           scheme: 'bearer',
           bearerFormat: 'JWT',
           description:
-            'Short-lived access JWT (from POST /system/login), external OIDC / SSO Bearer JWT (configured via AUTH_EXTERNAL_ISSUERS), or revocable baas_... API token (from POST /system/api-tokens)',
+            'Short-lived access JWT (from POST /system/login), external OIDC / SSO Bearer JWT (configured via AUTH_EXTERNAL_ISSUERS), or revocable baas_... API token (from POST /system/api_tokens)',
         },
       },
       schemas,
@@ -742,7 +742,7 @@ function buildTableWriteInputSchema(
             },
           }
         : {}),
-      connect: {
+      link: {
         type: 'array',
         items: idOrObjectItem,
       },
@@ -754,7 +754,7 @@ function buildTableWriteInputSchema(
             },
           }
         : {}),
-      disconnect: {
+      unlink: {
         type: 'array',
         items: idOrObjectItem,
       },
@@ -1189,17 +1189,18 @@ function buildSingleRecordPathItem(
       parameters: [
         idParameter,
         {
-          name: 'fields',
+          name: 'select',
           in: 'query',
           required: false,
-          description: 'Comma-separated list of fields and nested relation paths',
+          description: 'Comma-separated list of columns and nested relation paths',
           schema: { type: 'string' },
         },
         {
-          name: 'deep',
+          name: 'include',
           in: 'query',
           required: false,
-          description: 'JSON object configuring nested relation options',
+          description:
+            'JSON object configuring nested relation options (filter, sort, limit)',
           schema: { type: 'string' },
         },
       ],
@@ -1255,11 +1256,11 @@ function buildSingleRecordPathItem(
 function buildCollectionQueryParameters(): Array<Record<string, unknown>> {
   return [
     {
-      name: 'fields',
+      name: 'select',
       in: 'query',
       required: false,
       description:
-        'Comma-separated scalar fields and nested relation paths (e.g. id,title,author.name)',
+        'Comma-separated scalar columns and nested relation paths (e.g. id,title,author.name)',
       schema: { type: 'string' },
     },
     {
@@ -1274,7 +1275,7 @@ function buildCollectionQueryParameters(): Array<Record<string, unknown>> {
       name: 'sort',
       in: 'query',
       required: false,
-      description: 'Comma-separated sort fields; prefix with "-" for DESC',
+      description: 'Comma-separated sort columns; prefix with "-" for DESC',
       schema: { type: 'string' },
     },
     {
@@ -1299,18 +1300,18 @@ function buildCollectionQueryParameters(): Array<Record<string, unknown>> {
       schema: { type: 'string' },
     },
     {
-      name: 'deep',
+      name: 'include',
       in: 'query',
       required: false,
-      description: 'JSON-encoded per-relation query options (_filter, _sort, _limit)',
+      description: 'JSON-encoded per-relation query options (filter, sort, limit)',
       schema: { type: 'string' },
     },
     {
-      name: 'meta',
+      name: 'count',
       in: 'query',
       required: false,
-      description: 'Comma-separated metadata flags (total_count, cursor)',
-      schema: { type: 'string' },
+      description: 'Set to true to include meta.total_count in the response',
+      schema: { type: 'boolean' },
     },
     {
       name: 'aggregate',
@@ -1323,7 +1324,7 @@ function buildCollectionQueryParameters(): Array<Record<string, unknown>> {
       name: 'groupBy',
       in: 'query',
       required: false,
-      description: 'Comma-separated fields for grouped aggregations',
+      description: 'Comma-separated columns for grouped aggregations',
       schema: { type: 'string' },
     },
   ];
@@ -1694,7 +1695,7 @@ function buildPlatformPaths(
       },
     };
 
-    paths['/system/password-reset/request'] = {
+    paths['/system/password_reset/request'] = {
       post: {
         tags: ['Auth'],
         summary: 'Request a password reset link by email',
@@ -1729,7 +1730,7 @@ function buildPlatformPaths(
       },
     };
 
-    paths['/system/password-reset/confirm'] = {
+    paths['/system/password_reset/confirm'] = {
       post: {
         tags: ['Auth'],
         summary: 'Reset password using a valid reset token',
@@ -1767,7 +1768,7 @@ function buildPlatformPaths(
       },
     };
 
-    paths['/system/magic-link/request'] = {
+    paths['/system/magic_link/request'] = {
       post: {
         tags: ['Auth'],
         summary: 'Request a single-use magic-link sign-in email',
@@ -2534,8 +2535,8 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
     schema: { type: 'string' },
   };
 
-  const fieldPathParam = {
-    name: 'field',
+  const columnPathParam = {
+    name: 'column',
     in: 'path',
     required: true,
     description: 'Column name',
@@ -2568,7 +2569,7 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
         tags: ['Schema Builder'],
         security: [{ bearerAuth: [] }],
         summary:
-          'Create a new user table with primary key, timestamps, and initial fields',
+          'Create a new user table with primary key, timestamps, and initial columns',
         requestBody: {
           required: true,
           content: {
@@ -2580,7 +2581,7 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
                   name: { type: 'string' },
                   primaryKey: { type: 'string', enum: ['bigint', 'uuid'] },
                   timestamps: { type: 'boolean' },
-                  fields: {
+                  columns: {
                     type: 'array',
                     items: createFieldSchema,
                   },
@@ -2687,12 +2688,12 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
         },
       },
     },
-    '/system/schema/tables/{table}/fields': {
+    '/system/schema/tables/{table}/columns': {
       post: {
         tags: ['Schema Builder'],
         security: [{ bearerAuth: [] }],
         summary:
-          'Add a custom field to a user table or extensible system table (system_users, system_files, system_roles)',
+          'Add a custom column to a user table or extensible system table (system_users, system_files, system_roles)',
         parameters: [extensibleTablePathParam],
         requestBody: {
           required: true,
@@ -2704,23 +2705,23 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
         },
         responses: {
           '201': dataObjectEnvelope('Created column metadata'),
-          '400': errorResponseRef('Invalid field specification'),
+          '400': errorResponseRef('Invalid column specification'),
           '403': errorResponseRef(
             'Reserved system_ table, built-in system_ column, view, or insufficient DB privileges',
           ),
           '404': errorResponseRef('Table not found or access denied'),
-          '409': errorResponseRef('Field already exists'),
+          '409': errorResponseRef('Column already exists'),
           '422': errorResponseRef('Validation constraint failure'),
         },
       },
     },
-    '/system/schema/tables/{table}/fields/{field}': {
+    '/system/schema/tables/{table}/columns/{column}': {
       patch: {
         tags: ['Schema Builder'],
         security: [{ bearerAuth: [] }],
         summary:
-          'Update a non-primary-key custom field on a user table or extensible system table (system_users, system_files, system_roles)',
-        parameters: [extensibleTablePathParam, fieldPathParam],
+          'Update a non-primary-key custom column on a user table or extensible system table (system_users, system_files, system_roles)',
+        parameters: [extensibleTablePathParam, columnPathParam],
         requestBody: {
           required: true,
           content: {
@@ -2750,8 +2751,8 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
           '403': errorResponseRef(
             'Reserved system_ table, built-in system_ column, view, or insufficient DB privileges',
           ),
-          '404': errorResponseRef('Table or field not found'),
-          '409': errorResponseRef('Target field name or unique constraint conflict'),
+          '404': errorResponseRef('Table or column not found'),
+          '409': errorResponseRef('Target column name or unique constraint conflict'),
           '422': errorResponseRef('Existing data cannot satisfy new type or constraint'),
         },
       },
@@ -2759,10 +2760,10 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
         tags: ['Schema Builder'],
         security: [{ bearerAuth: [] }],
         summary:
-          'Delete a non-primary-key custom field from a user table or extensible system table (system_users, system_files, system_roles)',
+          'Delete a non-primary-key custom column from a user table or extensible system table (system_users, system_files, system_roles)',
         parameters: [
           extensibleTablePathParam,
-          fieldPathParam,
+          columnPathParam,
           {
             name: 'confirmDelete',
             in: 'query',
@@ -2785,12 +2786,12 @@ function buildSchemaBuilderPaths(): Record<string, unknown> {
           },
         },
         responses: {
-          '200': dataObjectEnvelope('Deleted field confirmation'),
+          '200': dataObjectEnvelope('Deleted column confirmation'),
           '400': errorResponseRef('Cannot drop primary key column'),
           '403': errorResponseRef(
             'Reserved system_ table, built-in system_ column, view, or insufficient DB privileges',
           ),
-          '404': errorResponseRef('Table or field not found'),
+          '404': errorResponseRef('Table or column not found'),
           '409': errorResponseRef('Table contains rows or has dependent objects'),
         },
       },

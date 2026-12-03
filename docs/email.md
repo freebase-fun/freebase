@@ -12,7 +12,7 @@ No Redis, no extra worker containers, and zero lock-in to any one mail company. 
 App / Bot / Auth Flow → Permission Check → Queue in Postgres (202) → Provider Registry → Wipe Body & Keep Envelope Log
 ```
 
-1. **Door check** — Caller hits `POST /system/email/send` (or `send_email` on MCP). No `create` permission on `system_emails` → `404`. Built-in auth emails (password resets and magic links) drop straight into this exact same queue internally.
+1. **Door check** — Caller hits `POST /system/emails/send` (or `send_email` on MCP). No `create` permission on `system_emails` → `404`. Built-in auth emails (password resets and magic links) drop straight into this exact same queue internally.
 2. **Queue in ~5ms (`202`)** — Validates `to`, single-line `subject`, and `text`/`html`. Saves a `"pending"` row in `system_emails`, wakes the background worker, and replies immediately so callers never wait on a mail company.
 3. **Send via Provider Registry** — Worker claims due rows in Postgres (safe across multiple server instances and restarts) and hands the email to whichever provider you picked in `EMAIL_TRANSPORT` (`log`, `resend`, `smtp`, or `webhook`).
 4. **Smart retries** — Temporary hiccup (timeout, network drop, `429`, `5xx`)? Backs off (`2s`, `4s`, `8s`, `16s`, `32s` — up to 5 attempts), keeping the body strictly for the next try. Permanent rejection (bad address, bad API key, other `4xx`)? Fails immediately without wasting retries.
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS system_emails (
 
 ## API Reference
 
-### `POST /system/email/send`
+### `POST /system/emails/send`
 
 Queue an email for background delivery (sent from `EMAIL_FROM`).
 
@@ -87,10 +87,10 @@ properties:
 
 ### `GET /system/emails` · `GET /system/emails/{id}`
 
-Read envelope delivery logs (`filter`, `sort`, `fields`, `limit`, `after`).
+Read envelope delivery logs (`filter`, `sort`, `select`, `limit`, `after`).
 
 - **Auth:** `read` permission on `system_emails` (admin-only by default).
-- **Concealed fields:** `text_body` and `html_body` are never returned or filterable.
+- **Concealed columns:** `text_body` and `html_body` are never returned or filterable.
 
 ```json
 // 200 OK
@@ -192,7 +192,7 @@ Want to verify a real email landing in your inbox?
 3. **Send a test email & check the receipt log:**
    ```bash
    # Queue the email (returns 202 right away)
-   curl -s -X POST http://localhost:3000/system/email/send \
+   curl -s -X POST http://localhost:3000/system/emails/send \
      -H "Authorization: Bearer $ADMIN_TOKEN" \
      -H "Content-Type: application/json" \
      -d '{

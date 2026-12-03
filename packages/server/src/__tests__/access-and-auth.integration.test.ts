@@ -398,7 +398,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       // Nonexistent email returns 200 without sending email (no enumeration leak)
       const messagesBefore = server.mailer.sentMessages.length;
       const nonexistentResetRes = await request(server.app)
-        .post('/system/password-reset/request')
+        .post('/system/password_reset/request')
         .send({ email: 'does-not-exist@example.com' });
       expect(nonexistentResetRes.status).toBe(200);
       expect(readBody<ApiItemResponse<SuccessPayload>>(nonexistentResetRes).data).toEqual(
@@ -425,7 +425,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
       // Request password reset for Alice
       const aliceResetReqRes = await request(server.app)
-        .post('/system/password-reset/request')
+        .post('/system/password_reset/request')
         .send({ email: 'alice@example.com' });
       expect(aliceResetReqRes.status).toBe(200);
       expect(readBody<ApiItemResponse<SuccessPayload>>(aliceResetReqRes).data).toEqual({
@@ -451,7 +451,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
       // Confirm password reset with new_password
       const confirmRes = await request(server.app)
-        .post('/system/password-reset/confirm')
+        .post('/system/password_reset/confirm')
         .send({
           token: resetToken,
           new_password: 'alice-brand-new-password',
@@ -478,7 +478,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
       // Reusing the same reset token a second time is rejected with 400
       const reuseTokenRes = await request(server.app)
-        .post('/system/password-reset/confirm')
+        .post('/system/password_reset/confirm')
         .send({
           token: resetToken,
           new_password: 'alice-third-password-attempt',
@@ -667,7 +667,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       expect(bobOpenApi.status).toBe(200);
     });
 
-    it('merges role policies and direct user policies additively (OR rowFilters, UNION allowedFields) and hides disallowed columns', async () => {
+    it('merges role policies and direct user policies additively (OR rowFilters, UNION allowedColumns) and hides disallowed columns', async () => {
       // 1. Create role `reader`
       const roleRes = await request(server.app)
         .post('/system/roles')
@@ -689,7 +689,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'articles',
               action: 'read',
-              fields: ['id', 'title', 'status', 'author_user_id'],
+              columns: ['id', 'title', 'status', 'author_user_id'],
               rowFilter: { status: { _equals: 'published' } },
             },
           ],
@@ -726,8 +726,8 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'articles',
               action: 'read',
-              fields: ['id', 'title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'title', 'body', 'status', 'author_user_id'],
+              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
             },
           ],
         });
@@ -748,7 +748,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       // 5. Verify additive union on wildcard `*`
       const listRes = await request(server.app)
         .get('/articles')
-        .query({ fields: '*', sort: 'id' })
+        .query({ select: '*', sort: 'id' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
 
       expect(listRes.status).toBe(200);
@@ -774,14 +774,14 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
         ]);
       }
 
-      // Explicitly requesting secret_notes fails with 400 UNKNOWN_FIELD
+      // Explicitly requesting secret_notes fails with 400 UNKNOWN_COLUMN
       const forbiddenFieldRes = await request(server.app)
         .get('/articles')
-        .query({ fields: 'id,secret_notes' })
+        .query({ select: 'id,secret_notes' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(forbiddenFieldRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(forbiddenFieldRes).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
     });
 
@@ -816,13 +816,13 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
         ]);
       }
 
-      // Explicitly requesting `body` now returns 400 UNKNOWN_FIELD
+      // Explicitly requesting `body` now returns 400 UNKNOWN_COLUMN
       const bodyFieldRes = await request(server.app)
         .get('/articles')
-        .query({ fields: 'id,body' })
+        .query({ select: 'id,body' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(bodyFieldRes.status).toBe(400);
-      expect(readBody<ApiErrorResponse>(bodyFieldRes).error.code).toBe('UNKNOWN_FIELD');
+      expect(readBody<ApiErrorResponse>(bodyFieldRes).error.code).toBe('UNKNOWN_COLUMN');
 
       // Direct GET on Bob's draft now returns 404 NOT_FOUND
       const bobDraftGetRes = await request(server.app)
@@ -892,7 +892,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'article_comments',
               action: 'read',
-              fields: ['id', 'article_id', 'body'],
+              columns: ['id', 'article_id', 'body'],
               rowFilter: { is_public: { _equals: true } },
             },
           ],
@@ -909,11 +909,11 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       expect(attachCommentsPolicyRes.status).toBe(201);
     });
 
-    it('excludes private comments inside nested relation arrays and hides disallowed nested fields', async () => {
+    it('excludes private comments inside nested relation arrays and hides disallowed nested columns', async () => {
       const nestedRes = await request(server.app)
         .get('/articles')
         .query({
-          fields: 'id,title,article_comments.id,article_comments.body',
+          select: 'id,title,article_comments.id,article_comments.body',
           sort: 'id',
         })
         .set('Authorization', `Bearer ${bobAccessToken}`);
@@ -938,14 +938,14 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       expect(privOnlyArticle).toBeDefined();
       expect(privOnlyArticle?.article_comments).toEqual([]);
 
-      // Requesting unpermitted nested column `is_public` fails with 400 UNKNOWN_FIELD
+      // Requesting unpermitted nested column `is_public` fails with 400 UNKNOWN_COLUMN
       const unpermittedNestedColRes = await request(server.app)
         .get('/articles')
-        .query({ fields: 'id,article_comments.is_public' })
+        .query({ select: 'id,article_comments.is_public' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(unpermittedNestedColRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(unpermittedNestedColRes).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
     });
 
@@ -1026,17 +1026,17 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'articles',
               action: 'read',
-              fields: ['id', 'author_user_id', 'title', 'body', 'status', 'created_at'],
-              rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'author_user_id', 'title', 'body', 'status', 'created_at'],
+              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
             },
             {
               table: 'articles',
               action: 'create',
-              fields: ['title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['title', 'body', 'status', 'author_user_id'],
+              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
               checkFilter: {
                 _and: [
-                  { author_user_id: { _equals: '$CURRENT_USER' } },
+                  { author_user_id: { _equals: '$ACTOR_ID' } },
                   { status: { _equals: 'draft' } },
                 ],
               },
@@ -1044,11 +1044,11 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'articles',
               action: 'update',
-              fields: ['title', 'body', 'status', 'author_user_id'],
-              rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['title', 'body', 'status', 'author_user_id'],
+              rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
               checkFilter: {
                 _and: [
-                  { author_user_id: { _equals: '$CURRENT_USER' } },
+                  { author_user_id: { _equals: '$ACTOR_ID' } },
                   { status: { _equals: 'draft' } },
                 ],
               },
@@ -1393,7 +1393,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
       const sentBefore = server.mailer.sentMessages.length;
       const aiResetRes = await request(server.app)
-        .post('/system/password-reset/request')
+        .post('/system/password_reset/request')
         .send({ email: 'agent@example.com' });
       expect(aiResetRes.status).toBe(200);
       expect(server.mailer.sentMessages).toHaveLength(sentBefore);
@@ -1420,7 +1420,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'authors',
               action: 'read',
-              fields: ['id', 'display_name'],
+              columns: ['id', 'display_name'],
             },
           ],
         });
@@ -1472,7 +1472,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
             {
               table: 'authors',
               action: 'create',
-              fields: ['user_id', 'display_name'],
+              columns: ['user_id', 'display_name'],
             },
           ],
         });
@@ -1542,7 +1542,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
       try {
         const resetRes = await request(webhookBaas.app)
-          .post('/system/password-reset/request')
+          .post('/system/password_reset/request')
           .send({ email: 'bob@example.com' });
 
         expect(resetRes.status).toBe(200);

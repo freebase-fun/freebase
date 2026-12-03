@@ -70,7 +70,7 @@ const MAX_NESTED_DELETE_SCAN_DEPTH = 10;
 
 const MCP_SERVER_INSTRUCTIONS = [
   'Call list_tables first to discover which tables, columns, primary keys, and relations your AI user policy permits.',
-  'Filter expressions use full-word camelCase operators (_equals, _notEquals, _in, _notIn, _lessThan, _lessThanOrEquals, _greaterThan, _greaterThanOrEquals, _isNull, _isNotNull, _contains, _notContains, _containsInsensitive, _startsWith, _endsWith, _and, _or, _not) plus $CURRENT_USER and $NOW.',
+  'Filter expressions use full-word camelCase operators (_equals, _notEquals, _in, _notIn, _lessThan, _lessThanOrEquals, _greaterThan, _greaterThanOrEquals, _isNull, _isNotNull, _contains, _notContains, _containsInsensitive, _startsWith, _endsWith, _and, _or, _not) plus $ACTOR_ID and $NOW.',
   'Destructive record deletes (delete_record, delete_records_by_filter, and run_batch / nested payloads that delete rows) require confirmDelete: true.',
 ].join(' ');
 
@@ -575,14 +575,14 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         const schemaRegistry = deps.getSchemaRegistry();
         const table = resolveExposedTableOrThrow(schemaRegistry, tableName);
 
-        const fields = readOptionalStringOrArrayArg(args, 'fields');
+        const select = readOptionalStringOrArrayArg(args, 'select');
         const filter = readOptionalFilterArg(args, 'filter');
         const sort = readOptionalSortArg(args, 'sort');
-        const deep = readOptionalDeepArg(args, 'deep');
+        const include = readOptionalDeepArg(args, 'include');
         const limit = readOptionalNonNegativeIntArg(args, 'limit');
         const offset = readOptionalNonNegativeIntArg(args, 'offset');
         const after = readOptionalStringArg(args, 'after');
-        const meta = readOptionalStringOrArrayArg(args, 'meta');
+        const count = readOptionalBooleanArg(args, 'count');
         const aggregate = readOptionalAggregateArg(args, 'aggregate');
         const groupBy = readOptionalStringOrArrayArg(args, 'groupBy');
 
@@ -622,14 +622,14 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
             actor,
             table,
             accessDecision,
-            fields,
+            select,
             filter,
             sort,
             limit,
             offset,
             after,
-            deep,
-            meta,
+            include,
+            count,
           });
         });
       }
@@ -637,8 +637,8 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       case 'get_record': {
         const tableName = requireNonEmptyStringArg(args, 'table');
         const id = requireRecordIdArg(args, 'id');
-        const fields = readOptionalStringOrArrayArg(args, 'fields');
-        const deep = readOptionalDeepArg(args, 'deep');
+        const select = readOptionalStringOrArrayArg(args, 'select');
+        const include = readOptionalDeepArg(args, 'include');
 
         const schemaRegistry = deps.getSchemaRegistry();
         const table = resolveExposedTableOrThrow(schemaRegistry, tableName);
@@ -663,8 +663,8 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
             table,
             accessDecision,
             id,
-            fields,
-            deep,
+            select,
+            include,
           });
         });
 
@@ -708,7 +708,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
           if (table.name === 'system_api_tokens') {
             throw new AppError(
               'BAD_REQUEST',
-              'Use POST /system/api-tokens to mint API tokens',
+              'Use POST /system/api_tokens to mint API tokens',
               { table: 'system_api_tokens' },
             );
           }
@@ -736,7 +736,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
           if (table.name === 'system_emails') {
             throw new AppError(
               'BAD_REQUEST',
-              'Use POST /system/email/send to send emails; system_emails rows cannot be created or updated directly',
+              'Use POST /system/emails/send to send emails; system_emails rows cannot be created or updated directly',
               { table: 'system_emails' },
             );
           }
@@ -799,7 +799,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
           if (table.name === 'system_emails') {
             throw new AppError(
               'BAD_REQUEST',
-              'Use POST /system/email/send to send emails; system_emails rows cannot be created or updated directly',
+              'Use POST /system/emails/send to send emails; system_emails rows cannot be created or updated directly',
               { table: 'system_emails' },
             );
           }
@@ -1037,7 +1037,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
             ) {
               throw new AppError(
                 'BAD_REQUEST',
-                'Use POST /system/email/send to send emails; system_emails rows cannot be created or updated directly',
+                'Use POST /system/emails/send to send emails; system_emails rows cannot be created or updated directly',
                 { stepIndex: i, table: 'system_emails', action: stepAction },
               );
             }
@@ -1107,29 +1107,29 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         return { data: deleted };
       }
 
-      case 'add_field': {
+      case 'add_column': {
         await requireSchemaManage(actor);
         const table = requireNonEmptyStringArg(args, 'table');
-        const fieldInput = parseCreateFieldArgs(args);
-        const created = await schemaManager.createField(table, fieldInput);
+        const columnInput = parseCreateFieldArgs(args);
+        const created = await schemaManager.createField(table, columnInput);
         return { data: created };
       }
 
-      case 'update_field': {
+      case 'update_column': {
         await requireSchemaManage(actor);
         const table = requireNonEmptyStringArg(args, 'table');
-        const field = requireNonEmptyStringArg(args, 'field');
+        const column = requireNonEmptyStringArg(args, 'column');
         const updateInput = parseUpdateFieldArgs(args);
-        const updated = await schemaManager.updateField(table, field, updateInput);
+        const updated = await schemaManager.updateField(table, column, updateInput);
         return { data: updated };
       }
 
-      case 'delete_field': {
+      case 'delete_column': {
         await requireSchemaManage(actor);
         const table = requireNonEmptyStringArg(args, 'table');
-        const field = requireNonEmptyStringArg(args, 'field');
+        const column = requireNonEmptyStringArg(args, 'column');
         const confirmDelete = readOptionalBooleanArg(args, 'confirmDelete');
-        const deleted = await schemaManager.deleteField(table, field, {
+        const deleted = await schemaManager.deleteField(table, column, {
           confirmDelete,
         });
         return { data: deleted };
@@ -1496,10 +1496,10 @@ function buildPermittedToolDefinitions(
               type: 'string',
               description: 'Target table or view name.',
             },
-            fields: {
+            select: {
               oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
               description:
-                'Scalar fields and nested relation paths (e.g. ["id", "title", "author.name"]).',
+                'Scalar columns and nested relation paths (e.g. ["id", "title", "author.name"]).',
             },
             filter: {
               type: 'object',
@@ -1510,12 +1510,12 @@ function buildPermittedToolDefinitions(
             sort: {
               oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
               description:
-                'Sort fields; prefix with "-" for descending order (e.g. "-created_at,id").',
+                'Sort columns; prefix with "-" for descending order (e.g. "-created_at,id").',
             },
-            deep: {
+            include: {
               type: 'object',
               description:
-                'Per-relation nested options (_filter, _sort, _limit) keyed by relation name.',
+                'Per-relation nested options (filter, sort, limit) keyed by relation name.',
               additionalProperties: true,
             },
             limit: {
@@ -1532,9 +1532,9 @@ function buildPermittedToolDefinitions(
               type: 'string',
               description: 'Signed keyset pagination bookmark from meta.next_cursor.',
             },
-            meta: {
-              oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
-              description: 'Metadata flags to include ("total_count", "cursor").',
+            count: {
+              type: 'boolean',
+              description: 'Set to true to include meta.total_count in the response.',
             },
             aggregate: {
               type: 'object',
@@ -1573,13 +1573,13 @@ function buildPermittedToolDefinitions(
               oneOf: [{ type: 'string' }, { type: 'integer' }],
               description: 'Primary key value of the record.',
             },
-            fields: {
+            select: {
               oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
-              description: 'Scalar fields and nested relation paths.',
+              description: 'Scalar columns and nested relation paths.',
             },
-            deep: {
+            include: {
               type: 'object',
-              description: 'Per-relation nested options (_filter, _sort, _limit).',
+              description: 'Per-relation nested options (filter, sort, limit).',
               additionalProperties: true,
             },
           },
@@ -1947,7 +1947,7 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
     {
       name: 'create_table',
       description:
-        'Create a new user table with primary key ("bigint" or "uuid"), optional created_at/updated_at timestamps, and initial fields (admin only).',
+        'Create a new user table with primary key ("bigint" or "uuid"), optional created_at/updated_at timestamps, and initial columns (admin only).',
       annotations: {
         title: 'Create Table',
         readOnlyHint: false,
@@ -1962,7 +1962,7 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
           name: { type: 'string', description: 'New user table name.' },
           primaryKey: { type: 'string', enum: ['bigint', 'uuid'] },
           timestamps: { type: 'boolean' },
-          fields: {
+          columns: {
             type: 'array',
             items: {
               type: 'object',
@@ -2024,11 +2024,11 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
       },
     },
     {
-      name: 'add_field',
+      name: 'add_column',
       description:
         'Add a new custom column to a user table or extensible system table (system_users, system_files, system_roles; admin only).',
       annotations: {
-        title: 'Add Field',
+        title: 'Add Column',
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
@@ -2049,11 +2049,11 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
       },
     },
     {
-      name: 'update_field',
+      name: 'update_column',
       description:
         'Rename, retype, or alter nullability/defaults/indexes on a non-primary-key custom column of a user table or extensible system table (system_users, system_files, system_roles; admin only).',
       annotations: {
-        title: 'Update Field',
+        title: 'Update Column',
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
@@ -2061,14 +2061,14 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
       },
       inputSchema: {
         type: 'object',
-        required: ['table', 'field'],
+        required: ['table', 'column'],
         properties: {
           table: {
             type: 'string',
             description:
               'Target user table or extensible system table (system_users, system_files, system_roles).',
           },
-          field: { type: 'string', description: 'Existing custom column name.' },
+          column: { type: 'string', description: 'Existing custom column name.' },
           newName: { type: 'string' },
           type: { type: 'string', enum: managedTypeEnum },
           nullable: { type: 'boolean' },
@@ -2081,11 +2081,11 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
       },
     },
     {
-      name: 'delete_field',
+      name: 'delete_column',
       description:
         'Drop a non-primary-key custom column from a user table or extensible system table (system_users, system_files, system_roles; requires confirmDelete: true when table contains rows; admin only).',
       annotations: {
-        title: 'Delete Field',
+        title: 'Delete Column',
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: false,
@@ -2093,14 +2093,14 @@ function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {
       },
       inputSchema: {
         type: 'object',
-        required: ['table', 'field'],
+        required: ['table', 'column'],
         properties: {
           table: {
             type: 'string',
             description:
               'Target user table or extensible system table (system_users, system_files, system_roles).',
           },
-          field: { type: 'string', description: 'Custom column name to drop.' },
+          column: { type: 'string', description: 'Custom column name to drop.' },
           confirmDelete: {
             type: 'boolean',
             description: 'Required when the table contains one or more rows.',
@@ -2514,16 +2514,16 @@ function parseCreateTableArgs(args: Record<string, unknown>): CreateTableRequest
 
   const timestamps = readOptionalBooleanArg(args, 'timestamps');
 
-  let fields: CreateFieldInput[] | undefined;
-  if (args.fields !== undefined) {
-    if (!Array.isArray(args.fields)) {
-      throw new AppError('BAD_REQUEST', 'Argument "fields" must be an array');
+  let columns: CreateFieldInput[] | undefined;
+  if (args.columns !== undefined) {
+    if (!Array.isArray(args.columns)) {
+      throw new AppError('BAD_REQUEST', 'Argument "columns" must be an array');
     }
-    fields = args.fields.map((item, idx) => {
+    columns = args.columns.map((item, idx) => {
       if (!isPlainObject(item)) {
         throw new AppError(
           'BAD_REQUEST',
-          `Field definition at index ${idx} must be an object`,
+          `Column definition at index ${idx} must be an object`,
         );
       }
       return parseCreateFieldArgs(item);
@@ -2534,7 +2534,7 @@ function parseCreateTableArgs(args: Record<string, unknown>): CreateTableRequest
     name,
     ...(primaryKey !== undefined ? { primaryKey } : {}),
     ...(timestamps !== undefined ? { timestamps } : {}),
-    ...(fields !== undefined ? { fields } : {}),
+    ...(columns !== undefined ? { columns } : {}),
   };
 }
 

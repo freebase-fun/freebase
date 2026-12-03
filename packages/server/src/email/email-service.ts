@@ -742,7 +742,7 @@ function resolveEmailCreatePolicyFilter(
   const perFieldCheckFilters: FilterNode[] = [];
   for (const col of writtenColumns) {
     const matchingRules = decision.rules.filter((rule) =>
-      isEmailColumnAllowedInSet(rule.fields, col),
+      isEmailColumnAllowedInSet(rule.columns, col),
     );
     if (matchingRules.length === 0) {
       throw new AppError(

@@ -471,7 +471,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .send({ unknown_flag: true });
     expect(unknownPatchSettings.status).toBe(400);
     expect(readBody<ApiErrorResponse>(unknownPatchSettings).error.code).toBe(
-      'UNKNOWN_FIELD',
+      'UNKNOWN_COLUMN',
     );
 
     const idPatchSettings = await request(server.app)
@@ -585,7 +585,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .send({
         name: 'draft_notes',
         primaryKey: 'bigint',
-        fields: [{ name: 'title', type: 'text', nullable: false }],
+        columns: [{ name: 'title', type: 'text', nullable: false }],
       });
     expect(createTblRes.status).toBe(201);
     expect(
@@ -747,7 +747,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
           name: tbl,
           primaryKey: 'bigint',
           timestamps: false,
-          fields: [{ name: 'headline', type: 'text', nullable: false }],
+          columns: [{ name: 'headline', type: 'text', nullable: false }],
         });
       expect(res.status).toBe(201);
     }
@@ -805,7 +805,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: 'public-read-announcements',
-        rules: [{ table: 'public_announcements', action: 'read', fields: '*' }],
+        rules: [{ table: 'public_announcements', action: 'read', columns: '*' }],
       });
     const publicPolId = readBody<ApiItemResponse<{ id: string }>>(polRes).data.id;
 
@@ -884,7 +884,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         name: 'projects',
         primaryKey: 'bigint',
         timestamps: false,
-        fields: [
+        columns: [
           { name: 'name', type: 'text', nullable: false },
           {
             name: 'owner_id',
@@ -903,7 +903,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         name: 'tasks',
         primaryKey: 'bigint',
         timestamps: false,
-        fields: [
+        columns: [
           {
             name: 'project_id',
             type: 'bigint',
@@ -964,7 +964,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
 
     // Mint an API token for TriageBot
     const botMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ user_id: aiUserId, name: 'ws-triage-bot' });
     expect(botMintRes.status).toBe(201);
@@ -972,9 +972,9 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
 
     // Policies:
     // Alice gets:
-    //  - Rule 1 on `tasks`: own assigned tasks (`assignee_id = $CURRENT_USER`) -> fields ['id', 'project_id', 'assignee_id', 'title', 'is_public', 'secret_estimate']
-    //  - Rule 2 on `tasks`: public tasks (`is_public = true`) -> fields ['id', 'project_id', 'assignee_id', 'title', 'is_public'] (NO `secret_estimate`, and NEVER `admin_only_col`!)
-    //  - Read on `projects` (`owner_id = $CURRENT_USER`) and `system_files` (`uploaded_by = $CURRENT_USER`)
+    //  - Rule 1 on `tasks`: own assigned tasks (`assignee_id = $ACTOR_ID`) -> columns ['id', 'project_id', 'assignee_id', 'title', 'is_public', 'secret_estimate']
+    //  - Rule 2 on `tasks`: public tasks (`is_public = true`) -> columns ['id', 'project_id', 'assignee_id', 'title', 'is_public'] (NO `secret_estimate`, and NEVER `admin_only_col`!)
+    //  - Read on `projects` (`owner_id = $ACTOR_ID`) and `system_files` (`uploaded_by = $ACTOR_ID`)
     const alicePolRes = await request(server.app)
       .post('/system/policies')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -984,7 +984,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
           {
             table: 'tasks',
             action: 'read',
-            fields: [
+            columns: [
               'id',
               'project_id',
               'assignee_id',
@@ -992,30 +992,30 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
               'is_public',
               'secret_estimate',
             ],
-            rowFilter: { assignee_id: { _equals: '$CURRENT_USER' } },
+            rowFilter: { assignee_id: { _equals: '$ACTOR_ID' } },
           },
           {
             table: 'tasks',
             action: 'read',
-            fields: ['id', 'project_id', 'assignee_id', 'title', 'is_public'],
+            columns: ['id', 'project_id', 'assignee_id', 'title', 'is_public'],
             rowFilter: { is_public: { _equals: true } },
           },
           {
             table: 'projects',
             action: 'read',
-            fields: '*',
-            rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+            columns: '*',
+            rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
           },
           {
             table: 'system_files',
             action: 'read',
-            fields: '*',
-            rowFilter: { uploaded_by: { _equals: '$CURRENT_USER' } },
+            columns: '*',
+            rowFilter: { uploaded_by: { _equals: '$ACTOR_ID' } },
           },
           {
             table: 'system_files',
             action: 'create',
-            fields: '*',
+            columns: '*',
           },
         ],
       });
@@ -1026,7 +1026,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ user_id: aliceId, policy_id: alicePolicyId });
 
-    // Bob gets relation-based read policy on `tasks` (`project.owner_id = $CURRENT_USER`) + read on `projects`
+    // Bob gets relation-based read policy on `tasks` (`project.owner_id = $ACTOR_ID`) + read on `projects`
     const bobPolRes = await request(server.app)
       .post('/system/policies')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1036,14 +1036,14 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
           {
             table: 'projects',
             action: 'read',
-            fields: '*',
-            rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+            columns: '*',
+            rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
           },
           {
             table: 'tasks',
             action: 'read',
-            fields: ['id', 'project_id', 'title', 'is_public'],
-            rowFilter: { project: { owner_id: { _equals: '$CURRENT_USER' } } },
+            columns: ['id', 'project_id', 'title', 'is_public'],
+            rowFilter: { project: { owner_id: { _equals: '$ACTOR_ID' } } },
           },
         ],
       });
@@ -1059,7 +1059,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: 'bot-tasks-crud',
-        rules: [{ table: 'tasks', action: '*', fields: '*' }],
+        rules: [{ table: 'tasks', action: '*', columns: '*' }],
       });
     const botPolicyId = readBody<ApiItemResponse<{ id: string }>>(botPolRes).data.id;
     await request(server.app)
@@ -1080,7 +1080,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       type: 'subscribe',
       id: 'alice-files',
       table: 'system_files',
-      fields: ['id', 'filename_download', 'mime_type', 'size_bytes'],
+      columns: ['id', 'original_filename', 'mime_type', 'size_bytes'],
     });
 
     expect(await aliceWs.waitForMessage((m) => m.type === 'auth')).toEqual({
@@ -1107,17 +1107,17 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       table: 'system_files',
     });
 
-    // Reject Alice requesting or filtering on `admin_only_col` with UNKNOWN_FIELD!
+    // Reject Alice requesting or filtering on `admin_only_col` with UNKNOWN_COLUMN!
     aliceWs.send({
       type: 'subscribe',
-      id: 'bad-fields',
+      id: 'bad-columns',
       table: 'tasks',
-      fields: ['id', 'admin_only_col'],
+      columns: ['id', 'admin_only_col'],
     });
-    const badFieldErr = await aliceWs.waitForMessage(
-      (m) => m.type === 'error' && m.id === 'bad-fields',
+    const badColumnErr = await aliceWs.waitForMessage(
+      (m) => m.type === 'error' && m.id === 'bad-columns',
     );
-    expect(badFieldErr.type === 'error' && badFieldErr.code).toBe('UNKNOWN_FIELD');
+    expect(badColumnErr.type === 'error' && badColumnErr.code).toBe('UNKNOWN_COLUMN');
 
     aliceWs.send({
       type: 'subscribe',
@@ -1128,9 +1128,9 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     const badFilterErr = await aliceWs.waitForMessage(
       (m) => m.type === 'error' && m.id === 'bad-filter',
     );
-    expect(badFilterErr.type === 'error' && badFilterErr.code).toBe('UNKNOWN_FIELD');
+    expect(badFilterErr.type === 'error' && badFilterErr.code).toBe('UNKNOWN_COLUMN');
 
-    // Bob connects and subscribes to `tasks` (whose read policy traverses `project.owner_id = $CURRENT_USER`)
+    // Bob connects and subscribes to `tasks` (whose read policy traverses `project.owner_id = $ACTOR_ID`)
     const bobWs = await WsTestClient.connect(wsUrl);
     bobWs.send({ type: 'auth', token: bobJwt });
     bobWs.send({ type: 'subscribe', id: 'bob-proj-tasks', table: 'tasks' });
@@ -1146,7 +1146,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       type: 'subscribe',
       id: 'bot-tasks',
       table: 'tasks',
-      fields: ['id', 'title'],
+      columns: ['id', 'title'],
     });
     expect(await botWs.waitForMessage((m) => m.type === 'auth')).toEqual({
       type: 'auth',
@@ -1279,7 +1279,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       },
     });
 
-    // Bob sees it via SQL relation-filter fallback (`project.owner_id = $CURRENT_USER`)!
+    // Bob sees it via SQL relation-filter fallback (`project.owner_id = $ACTOR_ID`)!
     const bobRelCreateEvent = await bobWs.waitForMessage(
       (m) => m.type === 'event' && m.id === 'bob-proj-tasks',
     );
@@ -1322,7 +1322,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     await botWs.waitForMessage((m) => m.type === 'event' && m.id === 'bot-tasks');
     await aliceWs.assertNoEventWithin(100);
 
-    // Delete `bobPrivTaskId`: Bob (relation filter `project.owner_id = $CURRENT_USER`) AND Bot receive `{ id: bobPrivTaskId }`, while Alice receives NOTHING (zero delete leak)!
+    // Delete `bobPrivTaskId`: Bob (relation filter `project.owner_id = $ACTOR_ID`) AND Bot receive `{ id: bobPrivTaskId }`, while Alice receives NOTHING (zero delete leak)!
     const delBobPrivRes = await request(server.app)
       .delete(`/tasks/${bobPrivTaskId}`)
       .set('Authorization', `Bearer ${adminToken}`);
@@ -1367,7 +1367,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       action: 'create',
       data: {
         id: uploadedFileId,
-        filename_download: 'spec.txt',
+        original_filename: 'spec.txt',
         mime_type: 'text/plain',
         size_bytes: '22',
       },
@@ -1395,12 +1395,12 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
           {
             table: 'tasks',
             action: 'read',
-            fields: ['id', 'title', 'is_public'],
+            columns: ['id', 'title', 'is_public'],
           },
           {
             table: 'projects',
             action: 'read',
-            fields: ['id', 'name'],
+            columns: ['id', 'name'],
           },
         ],
       });
@@ -1488,7 +1488,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
 
     // 6d. API token revocation (`DELETE /system/api_tokens/:id`) -> closes socket with 4401!
     const mintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ user_id: cutoffUserId, name: 'revocable-ws-token' });
     const minted = readBody<ApiItemResponse<MintedTokenPayload>>(mintRes).data;
@@ -1700,7 +1700,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         name: 'tags',
         primaryKey: 'bigint',
         timestamps: false,
-        fields: [{ name: 'label', type: 'text', nullable: false }],
+        columns: [{ name: 'label', type: 'text', nullable: false }],
       });
     expect(tagsRes.status).toBe(201);
 
@@ -1818,7 +1818,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     });
     await switchWs.close();
 
-    // 8d. Narrowing policy `fields` so a subscribed field/filter column is no longer readable, OR demoting `is_admin: false`, revokes immediately
+    // 8d. Narrowing policy `columns` so a subscribed column/filter column is no longer readable, OR demoting `is_admin: false`, revokes immediately
     const tempAdminRes = await request(server.app)
       .post('/system/users')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -1860,13 +1860,15 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       reason: 'permission_revoked',
     });
 
-    // Grant tempadmin read on `tasks` (`id`, `title`, `is_public`), subscribe filtering on `is_public`, then remove `is_public` from policy `fields`
+    // Grant tempadmin read on `tasks` (`id`, `title`, `is_public`), subscribe filtering on `is_public`, then remove `is_public` from policy `columns`
     const colPolRes = await request(server.app)
       .post('/system/policies')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: 'temp-col-policy',
-        rules: [{ table: 'tasks', action: 'read', fields: ['id', 'title', 'is_public'] }],
+        rules: [
+          { table: 'tasks', action: 'read', columns: ['id', 'title', 'is_public'] },
+        ],
       });
     const colPolId = readBody<ApiItemResponse<{ id: string }>>(colPolRes).data.id;
 
@@ -1889,7 +1891,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .patch(`/system/policies/${colPolId}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        rules: [{ table: 'tasks', action: 'read', fields: ['id', 'title'] }],
+        rules: [{ table: 'tasks', action: 'read', columns: ['id', 'title'] }],
       });
 
     expect(

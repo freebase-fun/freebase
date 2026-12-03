@@ -91,9 +91,9 @@ describe('parseFilterInput', () => {
     ).toThrow(/maximum depth/);
   });
 
-  it('resolves $CURRENT_USER and $NOW safely as parameter values', () => {
+  it('resolves $ACTOR_ID and $NOW safely as parameter values', () => {
     const now = new Date('2026-11-25T12:00:00.000Z');
-    expect(resolveFilterValue('$CURRENT_USER', { currentUserId: 'user-42', now })).toBe(
+    expect(resolveFilterValue('$ACTOR_ID', { currentUserId: 'user-42', now })).toBe(
       'user-42',
     );
     expect(resolveFilterValue('$NOW', { currentUserId: null, now })).toBe(
@@ -103,7 +103,7 @@ describe('parseFilterInput', () => {
 
   it('combines multiple filters cleanly', () => {
     const first = parseFilterInput({ published: { _equals: true } });
-    const second = parseFilterInput({ owner_id: { _equals: '$CURRENT_USER' } });
+    const second = parseFilterInput({ owner_id: { _equals: '$ACTOR_ID' } });
     const combined = combineFiltersWithAnd([first, null, second]);
     expect(combined).toEqual({
       kind: 'logical',
@@ -177,7 +177,7 @@ describe('parseFilterInput', () => {
       },
     });
 
-    // Also supports standalone `_table` comparison (e.g. inside `deep.subject._filter` or real `_table` column)
+    // Also supports standalone `_table` comparison (e.g. inside `include.subject.filter` or real `_table` column)
     expect(parseFilterInput({ _table: { _in: ['posts', 'projects'] } })).toEqual({
       kind: 'comparison',
       field: '_table',

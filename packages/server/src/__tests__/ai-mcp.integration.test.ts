@@ -288,7 +288,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     });
     expect(aiLoginAttempt.status).toBe(401);
 
-    // Direct POST /system/api_tokens is blocked in favor of POST /system/api-tokens
+    // Direct POST /system/api_tokens rejects forged token_prefix/token_hash fields
     const directCreateAttempt = await request(server.app)
       .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -323,18 +323,18 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'articles',
             action: 'read',
-            fields: ['id', 'author_user_id', 'title', 'body', 'status'],
+            columns: ['id', 'author_user_id', 'title', 'body', 'status'],
             rowFilter: {
               _or: [
                 { status: { _equals: 'published' } },
-                { author_user_id: { _equals: '$CURRENT_USER' } },
+                { author_user_id: { _equals: '$ACTOR_ID' } },
               ],
             },
           },
           {
             table: 'article_comments',
             action: 'read',
-            fields: ['id', 'article_id', 'body'],
+            columns: ['id', 'article_id', 'body'],
           },
         ],
       });
@@ -363,10 +363,10 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'articles',
             action: 'create',
-            fields: ['author_user_id', 'title', 'body', 'status'],
+            columns: ['author_user_id', 'title', 'body', 'status'],
             checkFilter: {
               _and: [
-                { author_user_id: { _equals: '$CURRENT_USER' } },
+                { author_user_id: { _equals: '$ACTOR_ID' } },
                 { status: { _equals: 'draft' } },
               ],
             },
@@ -374,11 +374,11 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'articles',
             action: 'update',
-            fields: ['title', 'body', 'status'],
-            rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+            columns: ['title', 'body', 'status'],
+            rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
             checkFilter: {
               _and: [
-                { author_user_id: { _equals: '$CURRENT_USER' } },
+                { author_user_id: { _equals: '$ACTOR_ID' } },
                 { status: { _equals: 'draft' } },
               ],
             },
@@ -395,9 +395,9 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       .send({ user_id: aiUserId, policy_id: writePolicyId });
     expect(assignDirectPolicyRes.status).toBe(201);
 
-    // Mint API token for the AI user via POST /system/api-tokens
+    // Mint API token for the AI user via POST /system/api_tokens
     const mintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiUserId,
@@ -430,11 +430,11 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(foundBefore?.last_used_at).toBeNull();
 
     const explicitHashProjection = await request(server.app)
-      .get('/system/api_tokens?fields=id,name,token_hash')
+      .get('/system/api_tokens?select=id,name,token_hash')
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(explicitHashProjection.status).toBe(400);
     expect(readBody<ApiErrorResponse>(explicitHashProjection).error.code).toBe(
-      'UNKNOWN_FIELD',
+      'UNKNOWN_COLUMN',
     );
 
     // Immutable columns on PATCH /system/api_tokens/:id are rejected while renaming succeeds
@@ -487,14 +487,14 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'articles',
             action: 'read',
-            fields: ['id', 'title', 'status'],
+            columns: ['id', 'title', 'status'],
             rowFilter: { status: { _equals: 'published' } },
           },
           {
             table: 'system_api_tokens',
             action: 'create',
-            fields: ['name', 'expires_at'],
-            checkFilter: { user_id: { _equals: '$CURRENT_USER' } },
+            columns: ['name', 'expires_at'],
+            checkFilter: { user_id: { _equals: '$ACTOR_ID' } },
           },
         ],
       });
@@ -518,7 +518,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
 
     // Human mints personal token by omitting user_id
     const humanMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${humanAccessToken}`)
       .send({ name: 'github-actions-ci' });
     expect(humanMintRes.status).toBe(201);
@@ -571,7 +571,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(aiDeleteMcpRes.status).toBe(204);
     expect(aiDeleteMcpRes.text).toBe('');
 
-    // When ENABLE_SYSTEM_TABLES=false, both /system/mcp and /system/api-tokens return 404 NOT_FOUND
+    // When ENABLE_SYSTEM_TABLES=false, both /system/mcp and /system/api_tokens return 404 NOT_FOUND
     const disabledSystemServer = await createBaasServer({
       dbClient: server.dbClient,
       env: {
@@ -590,7 +590,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       expect(disabledMcpRes.status).toBe(404);
 
       const disabledMintRes = await request(disabledSystemServer.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .send({ name: 'disabled-test' });
       expect(disabledMintRes.status).toBe(404);
     } finally {
@@ -731,9 +731,9 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           name: 'query_records',
           arguments: {
             table: 'articles',
-            fields: ['id', 'title', 'status', 'article_comments.body'],
+            select: ['id', 'title', 'status', 'article_comments.body'],
             sort: ['-id'],
-            meta: ['total_count'],
+            count: true,
           },
         },
       });
@@ -915,23 +915,23 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'articles',
             action: 'delete',
-            fields: '*',
-            rowFilter: { author_user_id: { _equals: '$CURRENT_USER' } },
+            columns: '*',
+            rowFilter: { author_user_id: { _equals: '$ACTOR_ID' } },
           },
           {
             table: 'article_comments',
             action: '*',
-            fields: '*',
+            columns: '*',
           },
           {
             table: 'system_files',
             action: 'delete',
-            fields: '*',
+            columns: '*',
           },
           {
             table: 'system_files',
             action: 'read',
-            fields: ['id', 'filename_download'],
+            columns: ['id', 'original_filename'],
           },
         ],
       });
@@ -1198,7 +1198,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       readBody<ApiItemResponse<{ id: string }>>(createAdminAiRes).data.id;
 
     const mintAdminAiRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: adminAiUserId,
@@ -1224,9 +1224,9 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       'create_table',
       'rename_table',
       'delete_table',
-      'add_field',
-      'update_field',
-      'delete_field',
+      'add_column',
+      'update_column',
+      'delete_column',
       'create_relationship',
       'update_relationship',
       'delete_relationship',
@@ -1284,7 +1284,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
         id: 'admin-add-dept-field',
         method: 'tools/call',
         params: {
-          name: 'add_field',
+          name: 'add_column',
           arguments: {
             table: 'system_users',
             name: 'department',
@@ -1383,7 +1383,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           arguments: {
             table: 'system_users',
             id: adminAiUserId,
-            fields: ['id', 'email', 'department'],
+            select: ['id', 'email', 'department'],
           },
         },
       });
@@ -1401,10 +1401,10 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
         id: 'admin-delete-reserved-email',
         method: 'tools/call',
         params: {
-          name: 'delete_field',
+          name: 'delete_column',
           arguments: {
             table: 'system_users',
-            field: 'email',
+            column: 'email',
             confirmDelete: true,
           },
         },
@@ -1423,10 +1423,10 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
         id: 'admin-cleanup-dept-field',
         method: 'tools/call',
         params: {
-          name: 'delete_field',
+          name: 'delete_column',
           arguments: {
             table: 'system_users',
-            field: 'department',
+            column: 'department',
             confirmDelete: true,
           },
         },
@@ -1483,7 +1483,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           arguments: {
             name: 'ai_projects',
             primaryKey: 'uuid',
-            fields: [{ name: 'name', type: 'text', nullable: false }],
+            columns: [{ name: 'name', type: 'text', nullable: false }],
           },
         },
       });
@@ -1505,7 +1505,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           arguments: {
             name: 'ai_tasks',
             primaryKey: 'bigint',
-            fields: [{ name: 'title', type: 'text', nullable: false }],
+            columns: [{ name: 'title', type: 'text', nullable: false }],
           },
         },
       });
@@ -1761,7 +1761,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             name: 'query_records',
             arguments: {
               table: 'articles',
-              fields: ['id', 'title'],
+              select: ['id', 'title'],
             },
           },
         }),
@@ -1829,7 +1829,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
   it('7. immediately blocks /system/mcp and REST calls (401 UNAUTHORIZED) when a token expires, the AI user is suspended, or the token is revoked', async () => {
     // 7a. Expiring token via expires_in_seconds: 1
     const shortTtlMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiUserId,
@@ -1912,7 +1912,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(revokedRestRes.status).toBe(401);
   });
 
-  it('8. blocks privilege escalation on POST /system/api-tokens (user_id spoofing) and system_users (is_admin, kind, and admin-row mutations), and enforces immutable/ISO expires_at rules on system_api_tokens', async () => {
+  it('8. blocks privilege escalation on POST /system/api_tokens (user_id spoofing) and system_users (is_admin, kind, and admin-row mutations), and enforces immutable/ISO expires_at rules on system_api_tokens', async () => {
     // Create a non-admin user granted broad system_api_tokens + system_users policies WITHOUT checkFilter/rowFilter
     const createSubAdminRes = await request(server.app)
       .post('/system/users')
@@ -1936,12 +1936,12 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'system_api_tokens',
             action: '*',
-            fields: '*',
+            columns: '*',
           },
           {
             table: 'system_users',
             action: '*',
-            fields: '*',
+            columns: '*',
           },
         ],
       });
@@ -1964,7 +1964,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
 
     // 8a. Non-admin CANNOT mint an API token for adminUserId or another user -> 403 FORBIDDEN!
     const spoofAdminMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${modJwt}`)
       .send({
         user_id: adminUserId,
@@ -1974,7 +1974,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(readBody<ApiErrorResponse>(spoofAdminMintRes).error.code).toBe('FORBIDDEN');
 
     const spoofNonexistentUserMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${modJwt}`)
       .send({
         user_id: '00000000-0000-0000-0000-000000009999',
@@ -1985,7 +1985,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
 
     // Passing own user_id succeeds cleanly (including for humanUserId whose policy only lists ['name', 'expires_at'])
     const selfExplicitMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${humanAccessToken}`)
       .send({
         user_id: humanUserId,
@@ -2069,7 +2069,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     }
 
     const badMintLooseDateRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiUserId,
@@ -2132,7 +2132,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
   it('9. enforces confirmDelete: true on nested deletes in update_record/create_record (including M2O update wrappers), conceals secret relations in list_tables, caps MCP batches at 50, and throttles last_used_at writes under concurrent load', async () => {
     // Mint a fresh token for aiUserId
     const freshMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiUserId,
@@ -2524,7 +2524,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
 
     // Mint an active AI token for cross-feature checks
     const crossAiMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         user_id: aiUserId,
@@ -2571,7 +2571,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       };
     }>(humanOpenApiRes);
     expect(humanOpenApi.paths['/articles']).toBeDefined();
-    expect(humanOpenApi.paths['/system/api-tokens']).toBeDefined();
+    expect(humanOpenApi.paths['/system/api_tokens']).toBeDefined();
     expect(humanOpenApi.paths['/internal_payroll']).toBeUndefined();
     expect(humanOpenApi.paths['/system/mcp']).toBeUndefined();
     expect(
@@ -2632,7 +2632,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       readBody<ApiItemResponse<LoginPayload>>(secondLoginRes).data.refresh_token;
 
     const resetReqRes = await request(server.app)
-      .post('/system/password-reset/request')
+      .post('/system/password_reset/request')
       .send({ email: 'ci-engineer@example.com' });
     expect(resetReqRes.status).toBe(200);
 
@@ -2642,7 +2642,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(rawResetToken.length).toBeGreaterThan(10);
 
     const confirmResetRes = await request(server.app)
-      .post('/system/password-reset/confirm')
+      .post('/system/password_reset/confirm')
       .send({
         token: rawResetToken,
         new_password: 'FinalHumanPassword789!',
@@ -2673,7 +2673,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     });
     try {
       const mintDisabledRes = await request(openNoSysServer.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .send({ name: 'open-no-sys-token' });
       expect(mintDisabledRes.status).toBe(404);
 
@@ -2707,12 +2707,12 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     });
     try {
       const anonMintOpenSysRes = await request(openWithSysServer.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .send({ user_id: aiUserId, name: 'anon-open-sys-attempt' });
       expect(anonMintOpenSysRes.status).toBe(404);
 
       const adminMintOpenSysRes = await request(openWithSysServer.app)
-        .post('/system/api-tokens')
+        .post('/system/api_tokens')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({ user_id: aiUserId, name: 'admin-open-sys-ok' });
       expect(adminMintOpenSysRes.status).toBe(201);
@@ -2740,7 +2740,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({
         name: 'illegal_token_refs',
-        fields: [
+        columns: [
           {
             name: 'api_token_id',
             type: 'uuid',
@@ -2810,17 +2810,17 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           {
             table: 'system_files',
             action: 'create',
-            fields: '*',
+            columns: '*',
           },
           {
             table: 'system_files',
             action: 'read',
-            fields: ['id', 'filename_download', 'title'],
+            columns: ['id', 'original_filename', 'title'],
           },
           {
             table: 'system_api_tokens',
             action: 'create',
-            fields: '*',
+            columns: '*',
           },
         ],
       });
@@ -2835,7 +2835,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       .expect(201);
 
     const uploaderMintRes = await request(server.app)
-      .post('/system/api-tokens')
+      .post('/system/api_tokens')
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({ user_id: uploaderBotId, name: 'uploader-bot-token' });
     expect(uploaderMintRes.status).toBe(201);

@@ -102,7 +102,7 @@ Set `CORS_ORIGINS` to control which browser apps can call the API directly:
 
 ## Outbound Email
 
-All app, AI agent, and built-in auth emails (`POST /system/email/send`, MCP `send_email`, `POST /system/password-reset/request` using `PASSWORD_RESET_URL_BASE`, and `POST /system/magic-link/request` using `MAGIC_LINK_URL_BASE`) queue in `system_emails` and send from `EMAIL_FROM` via `EMAIL_TRANSPORT`:
+All app, AI agent, and built-in auth emails (`POST /system/emails/send`, MCP `send_email`, `POST /system/password_reset/request` using `PASSWORD_RESET_URL_BASE`, and `POST /system/magic_link/request` using `MAGIC_LINK_URL_BASE`) queue in `system_emails` and send from `EMAIL_FROM` via `EMAIL_TRANSPORT`:
 
 - **`EMAIL_TRANSPORT=resend`:** Cloud HTTPS delivery via Resend using `EMAIL_API_KEY` — works on every cloud host with zero SMTP port restrictions.
 - **`EMAIL_TRANSPORT=smtp`:** Standard SMTP delivery using `SMTP_HOST`, `SMTP_PORT` (default `587`), `SMTP_SECURE` (`true` for implicit TLS on `465`, `false` for STARTTLS), `SMTP_USER`, and `SMTP_PASS`.

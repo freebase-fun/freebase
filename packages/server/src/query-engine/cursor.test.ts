@@ -48,7 +48,7 @@ const TEST_CONFIG: QueryEngineConfig = {
   defaultPageLimit: 100,
   maxPageLimit: 1000,
   maxNestingDepth: 3,
-  maxFieldsPerRequest: 70,
+  maxColumnsPerRequest: 70,
 };
 
 const ADMIN_ACTOR: RequestActor = {
@@ -775,7 +775,7 @@ describe('Cursor & Sort Helpers', () => {
 });
 
 describe('Filter Compiler & Query Executor', () => {
-  it('compiles comparisons, LIKE escaping, $CURRENT_USER, hidden field checks, and M2O/O2M/M2M EXISTS subqueries', async () => {
+  it('compiles comparisons, LIKE escaping, $ACTOR_ID, hidden column checks, and M2O/O2M/M2M EXISTS subqueries', async () => {
     const db = createCompileOnlyDb();
     const { registry, postsTable } = buildBlogRegistry();
 
@@ -787,8 +787,8 @@ describe('Filter Compiler & Query Executor', () => {
               table: 'posts',
               action: 'read',
               // Note: `owner_id` is hidden from client `allowedFields`!
-              fields: ['id', 'title', 'score', 'author_id', 'created_at'],
-              rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'title', 'score', 'author_id', 'created_at'],
+              rowFilter: { owner_id: { _equals: '$ACTOR_ID' } },
             },
           ];
         }
@@ -797,16 +797,16 @@ describe('Filter Compiler & Query Executor', () => {
             {
               table: 'users',
               action: 'read',
-              fields: ['id', 'name', 'country'],
+              columns: ['id', 'name', 'country'],
               rowFilter: { is_active: { _equals: true } },
             },
           ];
         }
         if (tableName === 'tags') {
-          return [{ table: 'tags', action: 'read', fields: '*' }];
+          return [{ table: 'tags', action: 'read', columns: '*' }];
         }
         if (tableName === 'post_tags') {
-          return [{ table: 'post_tags', action: 'read', fields: '*' }];
+          return [{ table: 'post_tags', action: 'read', columns: '*' }];
         }
         return [];
       },
@@ -818,9 +818,7 @@ describe('Filter Compiler & Query Executor', () => {
     });
 
     // 1. Policy rowFilter CAN filter on hidden `owner_id` when enforceFieldVisibility is false
-    const policyAst = defined(
-      parseFilterInput({ owner_id: { _equals: '$CURRENT_USER' } }),
-    );
+    const policyAst = defined(parseFilterInput({ owner_id: { _equals: '$ACTOR_ID' } }));
     const policyExpr = await compileFilterToSql(policyAst, postsTable, {
       schemaRegistry: registry,
       accessGate,
@@ -831,7 +829,7 @@ describe('Filter Compiler & Query Executor', () => {
     expect(compiledPolicy.sql).toBe(`"p"."owner_id" = $1`);
     expect(compiledPolicy.parameters).toEqual(['user-42']);
 
-    // 2. Client filter on hidden `owner_id` is rejected with UNKNOWN_FIELD!
+    // 2. Client filter on hidden `owner_id` is rejected with UNKNOWN_COLUMN!
     await expect(
       compileFilterToSql(policyAst, postsTable, {
         schemaRegistry: registry,
@@ -840,7 +838,7 @@ describe('Filter Compiler & Query Executor', () => {
         alias: 'p',
         enforceFieldVisibility: true,
       }),
-    ).rejects.toMatchObject({ code: 'UNKNOWN_FIELD', status: 400 });
+    ).rejects.toMatchObject({ code: 'UNKNOWN_COLUMN', status: 400 });
 
     // 3. Complex filter with LIKE escaping + M2O + M2M nested relation filters + target rowFilter
     const clientAst = defined(
@@ -928,10 +926,10 @@ describe('Filter Compiler & Query Executor', () => {
       config: TEST_CONFIG,
       actor: ADMIN_ACTOR,
       table: postsTable,
-      fields: 'id,title,author.id,author.name,tags.id,tags.label',
-      deep: { tags: { _limit: 3, _sort: 'label' } },
+      select: 'id,title,author.id,author.name,tags.id,tags.label',
+      include: { tags: { limit: 3, sort: 'label' } },
       limit: 1,
-      meta: 'total_count,cursor',
+      count: true,
     });
 
     // Only 2 SQL queries executed: 1 for root + nested M2O + nested M2M, and 1 for total_count!
@@ -1063,16 +1061,15 @@ describe('Filter Compiler & Query Executor', () => {
       config: TEST_CONFIG,
       actor: ADMIN_ACTOR,
       table: usersTable,
-      fields: 'id,name,posts.id,posts.title',
-      deep: {
+      select: 'id,name,posts.id,posts.title',
+      include: {
         posts: {
-          _sort: '-created_at',
-          _limit: 5,
-          _filter: { score: { _greaterThanOrEquals: 10 } },
+          sort: '-created_at',
+          limit: 5,
+          filter: { score: { _greaterThanOrEquals: 10 } },
         },
       },
       limit: 5,
-      meta: 'cursor',
     });
 
     const firstO2mSql = defined(o2mMock.queries[0]).sql;
@@ -1080,7 +1077,7 @@ describe('Filter Compiler & Query Executor', () => {
     expect(firstO2mSql).toContain(`'[]'::jsonb)`);
     expect(o2mRes.meta?.next_cursor).toBeNull();
 
-    // Enforces maxPageLimit, maxNestingDepth, and maxFieldsPerRequest
+    // Enforces maxPageLimit, maxNestingDepth, and maxColumnsPerRequest
     await expect(
       executeListQuery({
         db: o2mMock.db,
@@ -1101,7 +1098,7 @@ describe('Filter Compiler & Query Executor', () => {
         config: TEST_CONFIG,
         actor: usersTable.name === 'users' ? ADMIN_ACTOR : USER_ACTOR,
         table: usersTable,
-        fields: 'posts.author.posts.author.name',
+        select: 'posts.author.posts.author.name',
       }),
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
 
@@ -1110,15 +1107,15 @@ describe('Filter Compiler & Query Executor', () => {
         db: o2mMock.db,
         schemaRegistry: registry,
         accessGate,
-        config: { ...TEST_CONFIG, maxFieldsPerRequest: 2 },
+        config: { ...TEST_CONFIG, maxColumnsPerRequest: 2 },
         actor: ADMIN_ACTOR,
         table: usersTable,
-        fields: 'id,name,country',
+        select: 'id,name,country',
       }),
     ).rejects.toMatchObject({ code: 'LIMIT_EXCEEDED' });
   });
 
-  it('compiles anonymous $CURRENT_USER to false instead of IS NULL and strips it from _in arrays', async () => {
+  it('compiles anonymous $ACTOR_ID to false instead of IS NULL and strips it from _in arrays', async () => {
     const db = createCompileOnlyDb();
     const { registry, postsTable } = buildBlogRegistry();
     const accessGate = createAccessGate({ bootstrapOpenAccess: true });
@@ -1132,7 +1129,7 @@ describe('Filter Compiler & Query Executor', () => {
       '_greaterThan',
       '_greaterThanOrEquals',
     ] as const) {
-      const ast = defined(parseFilterInput({ owner_id: { [op]: '$CURRENT_USER' } }));
+      const ast = defined(parseFilterInput({ owner_id: { [op]: '$ACTOR_ID' } }));
       const expr = await compileFilterToSql(ast, postsTable, {
         schemaRegistry: registry,
         accessGate,
@@ -1145,9 +1142,7 @@ describe('Filter Compiler & Query Executor', () => {
       expect(compiled.parameters).toEqual([]);
     }
 
-    const singleInAst = defined(
-      parseFilterInput({ owner_id: { _in: ['$CURRENT_USER'] } }),
-    );
+    const singleInAst = defined(parseFilterInput({ owner_id: { _in: ['$ACTOR_ID'] } }));
     const singleInCompiled = sql`${await compileFilterToSql(singleInAst, postsTable, {
       schemaRegistry: registry,
       accessGate,
@@ -1159,7 +1154,7 @@ describe('Filter Compiler & Query Executor', () => {
 
     const mixedInAst = defined(
       parseFilterInput({
-        owner_id: { _in: ['$CURRENT_USER', 'public-id'] },
+        owner_id: { _in: ['$ACTOR_ID', 'public-id'] },
       }),
     );
     const mixedInCompiled = sql`${await compileFilterToSql(mixedInAst, postsTable, {
@@ -1182,7 +1177,7 @@ describe('Filter Compiler & Query Executor', () => {
       policyProvider: {
         getRulesForActor(_actor, tableName) {
           if (tableName === 'posts' || tableName === 'tags') {
-            return [{ table: tableName, action: 'read', fields: '*' }];
+            return [{ table: tableName, action: 'read', columns: '*' }];
           }
           // `post_tags` intentionally denied!
           return [];
@@ -1194,7 +1189,7 @@ describe('Filter Compiler & Query Executor', () => {
       parseFilterInput({ tags: { label: { _equals: 'ts' } } }),
     );
 
-    // Client filter throws UNKNOWN_FIELD when junction table is denied
+    // Client filter throws UNKNOWN_COLUMN when junction table is denied
     await expect(
       compileFilterToSql(m2mFilterAst, postsTable, {
         schemaRegistry: registry,
@@ -1204,7 +1199,7 @@ describe('Filter Compiler & Query Executor', () => {
         alias: 'p',
         enforceFieldVisibility: true,
       }),
-    ).rejects.toMatchObject({ code: 'UNKNOWN_FIELD' });
+    ).rejects.toMatchObject({ code: 'UNKNOWN_COLUMN' });
 
     // Internal policy filter evaluates to false when junction table is denied
     const internalDenied = sql`${await compileFilterToSql(m2mFilterAst, postsTable, {
@@ -1217,7 +1212,7 @@ describe('Filter Compiler & Query Executor', () => {
     })}`.compile(compileDb);
     expect(internalDenied.sql).toBe('false');
 
-    // Selecting M2M relation throws UNKNOWN_FIELD when junction table is denied
+    // Selecting M2M relation throws UNKNOWN_COLUMN when junction table is denied
     const { db } = createMockDb();
     await expect(
       executeListQuery({
@@ -1227,9 +1222,9 @@ describe('Filter Compiler & Query Executor', () => {
         config: TEST_CONFIG,
         actor: USER_ACTOR,
         table: postsTable,
-        fields: 'id,tags.label',
+        select: 'id,tags.label',
       }),
-    ).rejects.toMatchObject({ code: 'UNKNOWN_FIELD' });
+    ).rejects.toMatchObject({ code: 'UNKNOWN_COLUMN' });
 
     // Junction rowFilter is appended to both M2M filter subqueries and M2M selection subqueries
     const filteredJunctionGate = createAccessGate({
@@ -1237,14 +1232,14 @@ describe('Filter Compiler & Query Executor', () => {
       policyProvider: {
         getRulesForActor(_actor, tableName) {
           if (tableName === 'posts' || tableName === 'tags') {
-            return [{ table: tableName, action: 'read', fields: '*' }];
+            return [{ table: tableName, action: 'read', columns: '*' }];
           }
           if (tableName === 'post_tags') {
             return [
               {
                 table: 'post_tags',
                 action: 'read',
-                fields: '*',
+                columns: '*',
                 rowFilter: { tag_id: { _greaterThanOrEquals: 10 } },
               },
             ];
@@ -1272,7 +1267,7 @@ describe('Filter Compiler & Query Executor', () => {
       config: TEST_CONFIG,
       actor: USER_ACTOR,
       table: postsTable,
-      fields: 'id,tags.label',
+      select: 'id,tags.label',
       limit: 5,
     });
     expect(defined(listMock.queries[0]).sql).toContain(`"__junc_1"."tag_id" >= $`);
@@ -1304,14 +1299,14 @@ describe('Filter Compiler & Query Executor', () => {
               {
                 table: 'posts',
                 action: 'read',
-                fields: ['id', 'title'],
+                columns: ['id', 'title'],
                 rowFilter: { name: { _equals: 'published' } },
               },
               {
                 table: 'posts',
                 action: 'read',
-                fields: ['id', 'title', 'owner_id'],
-                rowFilter: { author_id: { _equals: '$CURRENT_USER' } },
+                columns: ['id', 'title', 'owner_id'],
+                rowFilter: { author_id: { _equals: '$ACTOR_ID' } },
               },
             ];
           }
@@ -1328,7 +1323,7 @@ describe('Filter Compiler & Query Executor', () => {
       config: TEST_CONFIG,
       actor: USER_ACTOR,
       table: postsTable,
-      fields: '*',
+      select: '*',
       limit: 5,
     });
 
@@ -1348,7 +1343,7 @@ describe('Filter Compiler & Query Executor', () => {
       config: TEST_CONFIG,
       actor: ADMIN_ACTOR,
       table: systemUsersTable,
-      fields: '*',
+      select: '*',
       limit: 5,
     });
     expect(defined(adminMock.queries[0]).sql).not.toContain('password_hash');
@@ -1361,9 +1356,9 @@ describe('Filter Compiler & Query Executor', () => {
         config: TEST_CONFIG,
         actor: ADMIN_ACTOR,
         table: systemUsersTable,
-        fields: 'id,password_hash',
+        select: 'id,password_hash',
       }),
-    ).rejects.toMatchObject({ code: 'UNKNOWN_FIELD' });
+    ).rejects.toMatchObject({ code: 'UNKNOWN_COLUMN' });
 
     await expect(
       executeListQuery({
@@ -1375,7 +1370,7 @@ describe('Filter Compiler & Query Executor', () => {
         table: systemUsersTable,
         sort: 'password_hash',
       }),
-    ).rejects.toMatchObject({ code: 'UNKNOWN_FIELD' });
+    ).rejects.toMatchObject({ code: 'UNKNOWN_COLUMN' });
 
     // PK syntax validation before SQL
     const sysUserIdCol = defined(systemUsersTable.columns.get('id'));
@@ -1443,21 +1438,16 @@ describe('Filter Compiler & Query Executor', () => {
     const openGate = createAccessGate({ bootstrapOpenAccess: true });
     const mock = createMockDb();
 
-    // 1. Cursor pagination rejects PK-less views with 400 BAD_REQUEST
-    await expect(
-      executeListQuery({
-        db: mock.db,
-        schemaRegistry: registry,
-        accessGate: openGate,
-        config: TEST_CONFIG,
-        actor: ADMIN_ACTOR,
-        table: pklessView,
-        meta: 'cursor',
-      }),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      status: 400,
+    // 1. PK-less views omit auto-generated next_cursor and reject explicit `after` with 400 BAD_REQUEST
+    const pklessRes = await executeListQuery({
+      db: mock.db,
+      schemaRegistry: registry,
+      accessGate: openGate,
+      config: TEST_CONFIG,
+      actor: ADMIN_ACTOR,
+      table: pklessView,
     });
+    expect(pklessRes.meta?.next_cursor).toBeUndefined();
 
     await expect(
       executeListQuery({
@@ -1501,7 +1491,7 @@ describe('Filter Compiler & Query Executor', () => {
       status: 400,
     });
 
-    // 3. Rejects hidden PK tiebreakers on cursor pagination with 400 UNKNOWN_FIELD
+    // 3. Hidden PK tiebreakers omit auto-generated next_cursor and reject explicit `after` with 400 UNKNOWN_COLUMN
     const hiddenPkGate = createAccessGate({
       bootstrapOpenAccess: false,
       policyProvider: {
@@ -1512,7 +1502,7 @@ describe('Filter Compiler & Query Executor', () => {
                 table: 'posts',
                 action: 'read',
                 // `id` PK intentionally excluded from allowedFields
-                fields: ['title', 'score'],
+                columns: ['title', 'score'],
               },
             ];
           }
@@ -1520,6 +1510,18 @@ describe('Filter Compiler & Query Executor', () => {
         },
       },
     });
+
+    const hiddenPkRes = await executeListQuery({
+      db: mock.db,
+      schemaRegistry: registry,
+      accessGate: hiddenPkGate,
+      config: TEST_CONFIG,
+      actor: USER_ACTOR,
+      table: postsTable,
+      select: 'title,score',
+      sort: '-score',
+    });
+    expect(hiddenPkRes.meta?.next_cursor).toBeUndefined();
 
     await expect(
       executeListQuery({
@@ -1529,22 +1531,22 @@ describe('Filter Compiler & Query Executor', () => {
         config: TEST_CONFIG,
         actor: USER_ACTOR,
         table: postsTable,
-        fields: 'title,score',
+        select: 'title,score',
         sort: '-score',
-        meta: 'cursor',
+        after: sampleCursor,
       }),
     ).rejects.toMatchObject({
-      code: 'UNKNOWN_FIELD',
+      code: 'UNKNOWN_COLUMN',
       status: 400,
     });
 
-    // 4. Aggregate groupBy hides unauthorized O2M relations with 400 UNKNOWN_FIELD
+    // 4. Aggregate groupBy hides unauthorized O2M relations with 400 UNKNOWN_COLUMN
     const usersOnlyGate = createAccessGate({
       bootstrapOpenAccess: false,
       policyProvider: {
         getRulesForActor(_actor, tableName) {
           if (tableName === 'users') {
-            return [{ table: 'users', action: 'read', fields: '*' }];
+            return [{ table: 'users', action: 'read', columns: '*' }];
           }
           // `posts` O2M target intentionally denied
           return [];
@@ -1564,11 +1566,11 @@ describe('Filter Compiler & Query Executor', () => {
         groupBy: ['posts.title'],
       }),
     ).rejects.toMatchObject({
-      code: 'UNKNOWN_FIELD',
+      code: 'UNKNOWN_COLUMN',
       status: 400,
     });
 
-    // Authorized actor attempting O2M groupBy gets 400 BAD_REQUEST (not UNKNOWN_FIELD)
+    // Authorized actor attempting O2M groupBy gets 400 BAD_REQUEST (not UNKNOWN_COLUMN)
     await expect(
       executeAggregateQuery({
         db: mock.db,

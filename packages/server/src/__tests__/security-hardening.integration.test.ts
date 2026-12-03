@@ -206,32 +206,32 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'name', 'title', 'status', 'owner_user_id'],
+              columns: ['id', 'name', 'title', 'status', 'owner_user_id'],
             },
             {
               table: 'projects',
               action: 'create',
-              fields: ['name', 'title', 'status', 'owner_user_id'],
+              columns: ['name', 'title', 'status', 'owner_user_id'],
             },
             {
               table: 'projects',
               action: 'update',
-              fields: ['name', 'title', 'status'],
+              columns: ['name', 'title', 'status'],
             },
             {
               table: 'tasks',
               action: 'read',
-              fields: ['id', 'project_id', 'title'],
+              columns: ['id', 'project_id', 'title'],
             },
             {
               table: 'tasks',
               action: 'create',
-              fields: ['project_id', 'title'],
+              columns: ['project_id', 'title'],
             },
             {
               table: 'tasks',
               action: 'update',
-              fields: ['title'],
+              columns: ['title'],
             },
           ],
         });
@@ -335,13 +335,13 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
                 ],
               }),
         })),
-        // 4x nested GET /projects?fields=id,name,tasks.id,tasks.title -> 200
+        // 4x nested GET /projects?select=id,name,tasks.id,tasks.title -> 200
         ...[1, 2, 3, 4].map(() => ({
           expectedStatus: 200,
           run: () =>
             request(server.app)
               .get('/projects')
-              .query({ fields: 'id,name,tasks.id,tasks.title' })
+              .query({ select: 'id,name,tasks.id,tasks.title' })
               .set('Authorization', `Bearer ${bobAccessToken}`),
         })),
       ];
@@ -416,13 +416,13 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       expect(adminUser).not.toHaveProperty('password_hash');
     });
 
-    it('rejects explicit fields, filter, and sort referencing password_hash with 400 UNKNOWN_FIELD even for Admin', async () => {
+    it('rejects explicit select, filter, and sort referencing password_hash with 400 UNKNOWN_COLUMN even for Admin', async () => {
       const fieldsRes = await request(server.app)
         .get('/system/users')
-        .query({ fields: 'id,password_hash' })
+        .query({ select: 'id,password_hash' })
         .set('Authorization', `Bearer ${adminAccessToken}`);
       expect(fieldsRes.status).toBe(400);
-      expect(readBody<ApiErrorResponse>(fieldsRes).error.code).toBe('UNKNOWN_FIELD');
+      expect(readBody<ApiErrorResponse>(fieldsRes).error.code).toBe('UNKNOWN_COLUMN');
 
       const filterRes = await request(server.app)
         .get('/system/users')
@@ -433,14 +433,14 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         })
         .set('Authorization', `Bearer ${adminAccessToken}`);
       expect(filterRes.status).toBe(400);
-      expect(readBody<ApiErrorResponse>(filterRes).error.code).toBe('UNKNOWN_FIELD');
+      expect(readBody<ApiErrorResponse>(filterRes).error.code).toBe('UNKNOWN_COLUMN');
 
       const sortRes = await request(server.app)
         .get('/system/users')
         .query({ sort: 'password_hash' })
         .set('Authorization', `Bearer ${adminAccessToken}`);
       expect(sortRes.status).toBe(400);
-      expect(readBody<ApiErrorResponse>(sortRes).error.code).toBe('UNKNOWN_FIELD');
+      expect(readBody<ApiErrorResponse>(sortRes).error.code).toBe('UNKNOWN_COLUMN');
     });
 
     it('accepts password_hash on POST /system/users (201) while redacting it from res.body.data and ServerPlugin.onAfterWrite', async () => {
@@ -489,7 +489,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       expect(createdEvent?.record).not.toHaveProperty('password_hash');
     });
 
-    it('omits password_hash on nested relation reads (projects.owner_id -> system_users.id via GET /projects?fields=id,owner.*)', async () => {
+    it('omits password_hash on nested relation reads (projects.owner_id -> system_users.id via GET /projects?select=id,owner.*)', async () => {
       const createProjRes = await request(server.app)
         .post('/projects')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -504,7 +504,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
 
       const nestedRes = await request(server.app)
         .get('/projects')
-        .query({ fields: 'id,owner.*' })
+        .query({ select: 'id,owner.*' })
         .set('Authorization', `Bearer ${adminAccessToken}`);
 
       expect(nestedRes.status).toBe(200);
@@ -523,19 +523,19 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       });
       expect(target?.owner).not.toHaveProperty('password_hash');
 
-      // Explicit nested selection of owner.password_hash also returns 400 UNKNOWN_FIELD
+      // Explicit nested selection of owner.password_hash also returns 400 UNKNOWN_COLUMN
       const explicitNestedHashRes = await request(server.app)
         .get('/projects')
-        .query({ fields: 'id,owner.password_hash' })
+        .query({ select: 'id,owner.password_hash' })
         .set('Authorization', `Bearer ${adminAccessToken}`);
       expect(explicitNestedHashRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(explicitNestedHashRes).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
     });
   });
 
-  describe('3. Anonymous $CURRENT_USER Never Matches NULL Rows', () => {
+  describe('3. Anonymous $ACTOR_ID Never Matches NULL Rows', () => {
     beforeAll(async () => {
       await resetPoliciesAndProjectData();
 
@@ -562,7 +562,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         });
       expect(bobOwnedRes.status).toBe(201);
 
-      // Attach policy to 'public' role with rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } }
+      // Attach policy to 'public' role with rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } }
       const publicRoleRes = await request(server.app)
         .post('/system/roles')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -581,8 +581,8 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'name', 'title', 'owner_user_id'],
-              rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'name', 'title', 'owner_user_id'],
+              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
             },
           ],
         });
@@ -679,7 +679,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         readBody<ApiItemResponse<IdRecord>>(bobDraftRes).data.id,
       );
 
-      // Update Policy A: fields ['pinned'], rowFilter status='published', checkFilter null
+      // Update Policy A: columns ['pinned'], rowFilter status='published', checkFilter null
       const policyARes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -689,7 +689,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'update',
-              fields: ['pinned'],
+              columns: ['pinned'],
               rowFilter: { status: { _equals: 'published' } },
               checkFilter: null,
             },
@@ -697,7 +697,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         });
       expect(policyARes.status).toBe(201);
 
-      // Update Policy B: fields ['title'], rowFilter owner_user_id=$CURRENT_USER, checkFilter status='draft'
+      // Update Policy B: columns ['title'], rowFilter owner_user_id=$ACTOR_ID, checkFilter status='draft'
       const policyBRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -707,15 +707,15 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'update',
-              fields: ['title'],
-              rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['title'],
+              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
               checkFilter: { status: { _equals: 'draft' } },
             },
           ],
         });
       expect(policyBRes.status).toBe(201);
 
-      // Read Policy R1: fields ['id', 'title'], rowFilter status='published'
+      // Read Policy R1: columns ['id', 'title'], rowFilter status='published'
       const policyR1Res = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -725,14 +725,14 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'title'],
+              columns: ['id', 'title'],
               rowFilter: { status: { _equals: 'published' } },
             },
           ],
         });
       expect(policyR1Res.status).toBe(201);
 
-      // Read Policy R2: fields ['id', 'title', 'internal_budget'], rowFilter owner_user_id=$CURRENT_USER
+      // Read Policy R2: columns ['id', 'title', 'internal_budget'], rowFilter owner_user_id=$ACTOR_ID
       const policyR2Res = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -742,8 +742,8 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'title', 'internal_budget'],
-              rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'title', 'internal_budget'],
+              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
             },
           ],
         });
@@ -907,12 +907,12 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'name', 'title'],
+              columns: ['id', 'name', 'title'],
             },
             {
               table: 'tags',
               action: 'read',
-              fields: ['id', 'name'],
+              columns: ['id', 'name'],
             },
           ],
         });
@@ -933,15 +933,15 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       await resetPoliciesAndProjectData();
     });
 
-    it('rejects nested M2M field selection and relational filters with 400 UNKNOWN_FIELD until read is granted on project_tags', async () => {
-      // Without read on `project_tags`, both nested selection and filter return 400 UNKNOWN_FIELD
+    it('rejects nested M2M field selection and relational filters with 400 UNKNOWN_COLUMN until read is granted on project_tags', async () => {
+      // Without read on `project_tags`, both nested selection and filter return 400 UNKNOWN_COLUMN
       const fieldsBeforeRes = await request(server.app)
         .get('/projects')
-        .query({ fields: 'id,tags.name' })
+        .query({ select: 'id,tags.name' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(fieldsBeforeRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(fieldsBeforeRes).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
 
       const filterBeforeRes = await request(server.app)
@@ -954,7 +954,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(filterBeforeRes.status).toBe(400);
       expect(readBody<ApiErrorResponse>(filterBeforeRes).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
 
       // Now grant Bob read on `project_tags`
@@ -967,7 +967,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'project_tags',
               action: 'read',
-              fields: ['id', 'project_id', 'tag_id'],
+              columns: ['id', 'project_id', 'tag_id'],
             },
           ],
         });
@@ -985,7 +985,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       // Both M2M field expansion and M2M filter now succeed with 200
       const fieldsAfterRes = await request(server.app)
         .get('/projects')
-        .query({ fields: 'id,tags.name' })
+        .query({ select: 'id,tags.name' })
         .set('Authorization', `Bearer ${bobAccessToken}`);
       expect(fieldsAfterRes.status).toBe(200);
       expect(readBody<ApiListResponse>(fieldsAfterRes).data).toEqual([
@@ -1024,17 +1024,17 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'name', 'title'],
+              columns: ['id', 'name', 'title'],
             },
             {
               table: 'projects',
               action: 'update',
-              fields: ['name', 'title'],
+              columns: ['name', 'title'],
             },
             {
               table: 'projects',
               action: 'delete',
-              fields: '*',
+              columns: '*',
             },
           ],
         });
@@ -1178,19 +1178,19 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'title', 'status', 'pinned'],
+              columns: ['id', 'title', 'status', 'pinned'],
               rowFilter: { status: { _equals: 'published' } },
             },
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'title', 'status', 'pinned', 'internal_budget'],
-              rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['id', 'title', 'status', 'pinned', 'internal_budget'],
+              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
             },
             {
               table: 'projects',
               action: 'update',
-              fields: ['pinned'],
+              columns: ['pinned'],
               rowFilter: { status: { _equals: 'published' } },
             },
           ],
@@ -1304,13 +1304,12 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       expect(JSON.stringify(groupByRes.body)).not.toContain('950000');
     });
 
-    it('never leaks 950000 in rows or meta.next_cursor on sort=-internal_budget with meta=cursor', async () => {
+    it('never leaks 950000 in rows or meta.next_cursor on sort=-internal_budget', async () => {
       const singlePageRes = await request(server.app)
         .get('/projects')
         .query({
           sort: '-internal_budget',
           limit: 10,
-          meta: 'cursor',
         })
         .set('Authorization', `Bearer ${bobAccessToken}`);
 
@@ -1345,7 +1344,6 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
           .query({
             sort: '-internal_budget',
             limit: 1,
-            meta: 'cursor',
             ...(afterCursor !== undefined ? { after: afterCursor } : {}),
           })
           .set('Authorization', `Bearer ${bobAccessToken}`);
@@ -1403,7 +1401,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       bobDraftId = String(readBody<ApiItemResponse<IdRecord>>(seedRes).data.id);
 
       // Two update rules on the SAME column (`status`):
-      // - Rule 1 matches the pre-update row (owner_user_id = $CURRENT_USER) and requires status = 'draft'
+      // - Rule 1 matches the pre-update row (owner_user_id = $ACTOR_ID) and requires status = 'draft'
       // - Rule 2 does NOT match the pre-update row (pinned = true is false) and has checkFilter: null
       const policyRes = await request(server.app)
         .post('/system/policies')
@@ -1414,19 +1412,19 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'projects',
               action: 'read',
-              fields: ['id', 'title', 'status', 'pinned'],
+              columns: ['id', 'title', 'status', 'pinned'],
             },
             {
               table: 'projects',
               action: 'update',
-              fields: ['status'],
-              rowFilter: { owner_user_id: { _equals: '$CURRENT_USER' } },
+              columns: ['status'],
+              rowFilter: { owner_user_id: { _equals: '$ACTOR_ID' } },
               checkFilter: { status: { _equals: 'draft' } },
             },
             {
               table: 'projects',
               action: 'update',
-              fields: ['status'],
+              columns: ['status'],
               rowFilter: { pinned: { _equals: true } },
               checkFilter: null,
             },
@@ -1478,7 +1476,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: '*',
               action: '*',
-              fields: '*',
+              columns: '*',
             },
           ],
         });
@@ -1510,14 +1508,14 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
         .set('Authorization', `Bearer ${bobAccessToken}`)
         .send({
           name: 'attempted-self-escalation',
-          rules: [{ table: 'system_users', action: '*', fields: '*' }],
+          rules: [{ table: 'system_users', action: '*', columns: '*' }],
         });
       expect(postSystemPoliciesRes.status).toBe(404);
       expect(readBody<ApiErrorResponse>(postSystemPoliciesRes).error.code).toBe(
         'NOT_FOUND',
       );
 
-      // User tables ARE accessible via `{ table: '*', action: '*', fields: '*' }`
+      // User tables ARE accessible via `{ table: '*', action: '*', columns: '*' }`
       const createProjectRes = await request(server.app)
         .post('/projects')
         .set('Authorization', `Bearer ${bobAccessToken}`)
@@ -1549,12 +1547,12 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
             {
               table: 'audit_events_nopk',
               action: 'read',
-              fields: ['event_type', 'payload'],
+              columns: ['event_type', 'payload'],
             },
             {
               table: 'audit_events_nopk',
               action: 'create',
-              fields: ['event_type', 'payload'],
+              columns: ['event_type', 'payload'],
               checkFilter: {
                 payload: { _notContains: 'forbidden_secret' },
               },
@@ -1620,7 +1618,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
   });
 
   describe('11. 256-Byte Password Cap DoS Guard & Production Placeholder Secret Guard', () => {
-    it('returns 401 UNAUTHORIZED on POST /system/login with a 1,000-char password and 422 VALIDATION_ERROR on POST /system/password-reset/confirm with a 300-char password', async () => {
+    it('returns 401 UNAUTHORIZED on POST /system/login with a 1,000-char password and 422 VALIDATION_ERROR on POST /system/password_reset/confirm with a 300-char password', async () => {
       const oversizedLoginRes = await request(server.app)
         .post('/system/login')
         .send({
@@ -1633,7 +1631,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       );
 
       const oversizedResetConfirmRes = await request(server.app)
-        .post('/system/password-reset/confirm')
+        .post('/system/password_reset/confirm')
         .send({
           token: 'non-empty-reset-token',
           new_password: 'n'.repeat(300),

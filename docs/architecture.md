@@ -46,7 +46,7 @@ User status, roles, and policies are queried live per request (reusing the reque
 
 ### 5. One camelCase JSON filter format everywhere
 
-REST queries, row-level permission rules, filtered deletes, and future admin grids or AI tools all share `@baas/filters`: full-word camelCase operators (`_equals`, `_notEquals`, `_lessThanOrEquals`, `_containsInsensitive`) plus server placeholders (`$CURRENT_USER`, `$NOW`).
+REST queries, row-level permission rules, filtered deletes, and future admin grids or AI tools all share `@baas/filters`: full-word camelCase operators (`_equals`, `_notEquals`, `_lessThanOrEquals`, `_containsInsensitive`) plus server placeholders (`$ACTOR_ID`, `$NOW`).
 
 - **Real-world impact:** Learn one readable filter syntax once. Every value and placeholder is bound as a SQL parameter — never pasted into SQL strings.
 
@@ -58,7 +58,7 @@ Parent (`many-to-one`), child (`one-to-many`), join-table (`many-to-many`), and 
 
 ### 7. Signed bookmarks with a leading-column hint
 
-Cursor pagination (`meta=cursor` / `after=...`) appends the primary key as a deterministic tiebreaker, signs the bookmark with `CURSOR_SECRET`, and emits a leading-column range hint alongside the tuple comparison.
+Cursor pagination (`meta.next_cursor` / `after=...`) appends the primary key as a deterministic tiebreaker, signs the bookmark with `CURSOR_SECRET`, and emits a leading-column range hint alongside the tuple comparison.
 
 - **Real-world impact:** Deep pages stay fast (~2.5 ms vs ~149 ms `OFFSET` scans on 200k rows), Postgres uses composite B-tree indexes cleanly even with mixed `ASC`/`DESC` sorts, and tampered or sort-mismatched cursors fail immediately (`400 INVALID_CURSOR`).
 
@@ -103,16 +103,16 @@ Per-request SQL timeouts (`QUERY_TIMEOUT_MS`) stay scoped inside transactions ra
 | Live schema reload               | `POST /system/schema/refresh`                                                                         |
 | Multi-step batch writes          | `POST /system/batch`                                                                                  |
 | Sign-in & session refresh        | `POST /system/login`, `POST /system/refresh`, `POST /system/logout`                                   |
-| Magic-link & social sign-in      | `POST /system/magic-link/request` · `GET /system/oauth/:provider`, `/system/oauth/:provider/callback` |
-| Password reset                   | `POST /system/password-reset/request`, `POST /system/password-reset/confirm`                          |
-| API tokens                       | `POST /system/api-tokens`, `GET`, `DELETE /system/api_tokens`, `/system/api_tokens/:id`               |
+| Magic-link & social sign-in      | `POST /system/magic_link/request` · `GET /system/oauth/:provider`, `/system/oauth/:provider/callback` |
+| Password reset                   | `POST /system/password_reset/request`, `POST /system/password_reset/confirm`                          |
+| API tokens                       | `GET`, `POST`, `DELETE /system/api_tokens`, `/system/api_tokens/:id`                                  |
 | AI / MCP server                  | `POST /system/mcp`                                                                                    |
 | WebSocket switches               | `GET`, `PATCH /system/settings` · `GET`, `PATCH /system/tables?filter=...`, `/system/tables/:id`      |
 | Live WebSockets                  | `ws://<host>/system/websockets`                                                                       |
 | Triggers (`system_triggers`)     | `/system/triggers`, `/system/triggers/:id`                                                            |
 | Custom automations               | `POST /system/automations/:idOrSlug`                                                                  |
 | Trigger jobs (`system_jobs`)     | `GET`, `DELETE /system/jobs`, `/system/jobs/:id` · `POST /system/jobs/:id/retry`                      |
-| Outbound email (`system_emails`) | `POST /system/email/send` · `GET`, `DELETE /system/emails`, `/system/emails/:id`                      |
+| Outbound email (`system_emails`) | `POST /system/emails/send` · `GET`, `DELETE /system/emails`, `/system/emails/:id`                     |
 
 ---
 
@@ -130,7 +130,7 @@ Tested across Postgres 14, 16, and 17 with 305 automated unit and real-Postgres 
 - **File storage (`/system/files`):** Streaming `multipart/form-data` and binary uploads to local disk or zero-SDK SigV4 S3/R2/MinIO buckets, `system_files` policy governance + `checkFilter` orphan-free rollback, `ETag` + `Range` (`206`) downloads with XSS-safe headers, user-table FK links, and automatic storage cleanup on delete.
 - **WebSockets (`ws://<host>/system/websockets`):** Server-side pub/sub pushing live `create`, `update`, and `delete` events from committed writes with zero Postgres triggers or Redis, governed by global (`system_settings`) and auto-synced per-table (`system_tables`) switches, per-subscriber `read` policies + column masking, fast in-memory scalar filtering with SQL fallback for relation filters, and instant cutoff on toggle-off, token expiry, user suspension, or policy revocation.
 - **Workflows & Triggers (`/system/triggers`, `/system/automations/:idOrSlug`, `/system/jobs`):** Postgres-backed `data`, `auth`, `schedule` (5-field UTC cron), and sync/async `endpoint` triggers with `FOR UPDATE SKIP LOCKED` retries and crash recovery, failed-job replay, outbound read-policy row/column masking, fresh short-lived `actor` or `user` callback JWTs, and three-layer loop protection.
-- **Email Service (`POST /system/email/send`, `/system/emails`, MCP `send_email`):** Postgres-backed outbound email queue and generic provider registry (`log`, `resend`, `smtp`, `webhook`) shared by apps, AI bots, and built-in auth emails (password resets and magic links) — with smart transient retries, crash recovery, and privacy-safe envelope logs that wipe message bodies after delivery or permanent failure.
+- **Email Service (`POST /system/emails/send`, `/system/emails`, MCP `send_email`):** Postgres-backed outbound email queue and generic provider registry (`log`, `resend`, `smtp`, `webhook`) shared by apps, AI bots, and built-in auth emails (password resets and magic links) — with smart transient retries, crash recovery, and privacy-safe envelope logs that wipe message bodies after delivery or permanent failure.
 
 ### Planned Next ([`TODO.md`](../TODO.md))
 

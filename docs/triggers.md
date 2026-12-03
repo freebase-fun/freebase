@@ -23,7 +23,7 @@ Write / Auth / Cron / POST /system/automations/:idOrSlug
 2. **Never-drop delivery in Postgres (`system_jobs`):** Async triggers write a job row in Postgres alongside the event and wake the background delivery worker right away. If the target URL is down or the server restarts mid-flight, Postgres retries with exponential backoff up to `max_attempts`, and admins can inspect or replay failed jobs over HTTP.
 3. **Dynamic permissions per run:** Each trigger chooses who the external workflow acts as — the caller who caused the event (`"actor"`), a dedicated bot/service account (`"user"`), or `"none"`.
    - **Outbound masking:** On `data` events, both `record` and `previous_record` run through that user's live `read` rules and column masks before leaving the server. If that user isn't allowed to read the row, the trigger skips it.
-   - **Fresh callback token:** At delivery time, the worker mints a short-lived JWT (`token_ttl_sec`, default `10 minutes`) for that user (never stored at rest in `system_jobs`), so the external workflow can call back into REST, `/system/batch`, `/system/files/upload`, or `/system/mcp` under live permissions.
+   - **Fresh callback token:** At delivery time, the worker mints a short-lived JWT (`token_ttl_seconds`, default `10 minutes`) for that user (never stored at rest in `system_jobs`), so the external workflow can call back into REST, `/system/batch`, `/system/files/upload`, or `/system/mcp` under live permissions.
 4. **Three-layer infinite loop protection:**
    - **Self-reentry block:** Callback tokens carry signed ancestor trigger IDs (`trg_ids`). Writes made with a trigger's token never re-fire a trigger already in that chain.
    - **Max chain depth:** Callback tokens track hop depth (`trg_depth`). Once a trigger chain reaches `TRIGGERS_MAX_CHAIN_DEPTH` (default `3`), further downstream triggers are suppressed.
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS system_triggers (
   webhook_secret_hash text,
   run_as              text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
   run_as_user_id      uuid REFERENCES system_users(id) ON DELETE SET NULL,
-  token_ttl_sec       integer NOT NULL DEFAULT 600 CHECK (token_ttl_sec >= 10 AND token_ttl_sec <= 86400),
+  token_ttl_seconds   integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
   target_url          text NOT NULL,
   signing_secret      text NOT NULL,
   max_attempts        integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS system_jobs (
   trigger_chain    text[] NOT NULL DEFAULT '{}'::text[],
   payload          jsonb NOT NULL,
   response_body    jsonb,
-  attempt          integer NOT NULL DEFAULT 0,
+  attempts         integer NOT NULL DEFAULT 0,
   max_attempts     integer NOT NULL DEFAULT 5,
   next_run_at      timestamptz NOT NULL DEFAULT now(),
   locked_at        timestamptz,
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS system_jobs (
 - **Queue integrity guardrails:**
   - `GET /system/jobs` and `GET /system/jobs/:id` support standard filtering, sorting, and pagination under normal `AccessGate` rules (admin-only by default).
   - Direct `POST /system/jobs` and `PATCH /system/jobs*` return `400 BAD_REQUEST` (jobs are created only by triggers).
-  - `POST /system/jobs/:id/retry` resets a `"failed"` job back to `"pending"` (`attempt = 0`, `next_run_at = now()`, `last_error = null`) and wakes the worker immediately (`409 CONFLICT` if the job is not `"failed"`).
+  - `POST /system/jobs/:id/retry` resets a `"failed"` job back to `"pending"` (`attempts = 0`, `next_run_at = now()`, `last_error = null`) and wakes the worker immediately (`409 CONFLICT` if the job is not `"failed"`).
   - `DELETE /system/jobs/:id` and `DELETE /system/jobs?filter=...` clean up finished jobs, returning `409 CONFLICT` if any targeted job currently has `status = 'running'`.
 
 ---
@@ -125,7 +125,7 @@ Looks up an enabled `kind = 'endpoint'` trigger by UUID `id` or `slug`. Disabled
   {
     "table": "system_automations",
     "action": "create",
-    "fields": "*",
+    "columns": "*",
     "rowFilter": { "slug": { "_equals": "refund-order" } }
   }
   ```
@@ -251,7 +251,7 @@ interface OutboundTriggerEnvelope {
 ## Retries, Crash Recovery & Environment Variables
 
 - **Claiming jobs safely:** Background workers claim due jobs (`status = 'pending' AND next_run_at <= now()`) or stale crashed jobs (`status = 'running' AND locked_at <= now() - TRIGGERS_STALE_LOCK_MS`) using `FOR UPDATE SKIP LOCKED`, so even multiple server instances never double-deliver the same attempt.
-- **Retry backoff:** Any `2xx` response marks the job `"completed"`. Network errors, timeouts, or non-`2xx` statuses increment `attempt`; if `attempt < max_attempts`, `status` returns to `"pending"` with exponential backoff `min(300, 2^(attempt - 1) * 2)` seconds (`2s`, `4s`, `8s`, `16s`...); otherwise `status` becomes `"failed"`.
+- **Retry backoff:** Any `2xx` response marks the job `"completed"`. Network errors, timeouts, or non-`2xx` statuses increment `attempts`; if `attempts < max_attempts`, `status` returns to `"pending"` with exponential backoff `min(300, 2^(attempts - 1) * 2)` seconds (`2s`, `4s`, `8s`, `16s`...); otherwise `status` becomes `"failed"`.
 - **Inactive target user cutoff:** If a trigger is configured to run as a user (`"actor"` or `"user"`) and that user has been suspended or deleted before delivery, the job fails immediately without calling `target_url`.
 
 | Env Var                     | Default                   | Purpose                                                                                  |
@@ -386,7 +386,7 @@ export const helloHatchet = hatchet.task({
 });
 ```
 
-> **Tip for multi-day sleeps:** `input.auth.token` stays valid for `token_ttl_sec` (default 10 minutes, max 24 hours). If a Hatchet workflow sleeps for days before writing back, give that workflow worker a revocable `baas_...` bot token from `POST /system/api-tokens` for the late follow-up step.
+> **Tip for multi-day sleeps:** `input.auth.token` stays valid for `token_ttl_seconds` (default 10 minutes, max 24 hours). If a Hatchet workflow sleeps for days before writing back, give that workflow worker a revocable `baas_...` bot token from `POST /system/api_tokens` for the late follow-up step.
 
 ### 3. Create & call `POST /system/automations/hello-hatchet`
 

@@ -273,8 +273,9 @@ export function loadServerConfig(
     maxPageLimit: overrides.maxPageLimit ?? parsePositiveInt(env.MAX_PAGE_LIMIT, 1000),
     maxNestingDepth:
       overrides.maxNestingDepth ?? parsePositiveInt(env.MAX_NESTING_DEPTH, 5),
-    maxFieldsPerRequest:
-      overrides.maxFieldsPerRequest ?? parsePositiveInt(env.MAX_FIELDS_PER_REQUEST, 100),
+    maxColumnsPerRequest:
+      overrides.maxColumnsPerRequest ??
+      parsePositiveInt(env.MAX_COLUMNS_PER_REQUEST, 100),
     corsOrigins: overrides.corsOrigins ?? parseCorsOrigins(env.CORS_ORIGINS),
     bootstrapOpenAccess:
       overrides.bootstrapOpenAccess ?? parseBoolean(env.BOOTSTRAP_OPEN_ACCESS, false),
@@ -613,7 +614,7 @@ export interface ServerConfig {
   defaultPageLimit: number;
   maxPageLimit: number;
   maxNestingDepth: number;
-  maxFieldsPerRequest: number;
+  maxColumnsPerRequest: number;
   corsOrigins: string[] | '*';
   bootstrapOpenAccess: boolean;
   logRequests: boolean;
@@ -779,7 +780,7 @@ const SERVER_CONFIG_SPEC_MAP: {
     defaultValue: '1000',
     productionRequirement: 'Optional',
     description:
-      'Upper bound for `limit` and nested `deep._limit` before rejecting with `400 LIMIT_EXCEEDED`.',
+      'Upper bound for `limit` and nested `include.<relation>.limit` before rejecting with `400 LIMIT_EXCEEDED`.',
   },
   maxNestingDepth: {
     envVar: 'MAX_NESTING_DEPTH',
@@ -788,15 +789,15 @@ const SERVER_CONFIG_SPEC_MAP: {
     defaultValue: '5',
     productionRequirement: 'Optional',
     description:
-      'Maximum relation traversal depth permitted in `fields`, `filter`, `deep`, and nested writes.',
+      'Maximum relation traversal depth permitted in `select`, `filter`, `include`, and nested writes.',
   },
-  maxFieldsPerRequest: {
-    envVar: 'MAX_FIELDS_PER_REQUEST',
-    configKey: 'maxFieldsPerRequest',
+  maxColumnsPerRequest: {
+    envVar: 'MAX_COLUMNS_PER_REQUEST',
+    configKey: 'maxColumnsPerRequest',
     category: 'API Limits & Signed Pagination',
     defaultValue: '100',
     productionRequirement: 'Optional',
-    description: 'Maximum total scalar and nested field selections allowed in `fields`.',
+    description: 'Maximum total scalar and nested selections allowed in `select`.',
   },
   enableSystemTables: {
     envVar: 'ENABLE_SYSTEM_TABLES',

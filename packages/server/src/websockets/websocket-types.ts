@@ -25,7 +25,7 @@ export interface WebSocketSubscribeClientMessage {
   type: 'subscribe';
   id: string;
   table: string;
-  fields?: string[];
+  columns?: string[];
   filter?: Record<string, unknown> | null;
 }
 

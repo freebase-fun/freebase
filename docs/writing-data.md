@@ -1,6 +1,6 @@
 # Writing Data, Nested Saves & Batches
 
-Single-row saves, nested parent/child/tag payloads, filtered deletes, and multi-step batches all run through one transactional write engine. Unknown fields fail fast (`400 UNKNOWN_FIELD`), views stay read-only (`403 READ_ONLY_VIEW`), and if any nested record or after-save permission rule fails, Postgres rolls back the entire request so half-saved data never hits disk.
+Single-row saves, nested parent/child/tag payloads, filtered deletes, and multi-step batches all run through one transactional write engine. Unknown columns fail fast (`400 UNKNOWN_COLUMN`), views stay read-only (`403 READ_ONLY_VIEW`), and if any nested record or after-save permission rule fails, Postgres rolls back the entire request so half-saved data never hits disk.
 
 ---
 
@@ -8,7 +8,7 @@ Single-row saves, nested parent/child/tag payloads, filtered deletes, and multi-
 
 ### Create: `POST /:table`
 
-Pass column values as JSON. Returns `201` with the saved row formatted to the caller's readable fields (`bigint` IDs come back as strings):
+Pass column values as JSON. Returns `201` with the saved row formatted to the caller's readable columns (`bigint` IDs come back as strings):
 
 ```bash
 curl -s -X POST http://localhost:3000/posts \
@@ -67,9 +67,9 @@ Include related records right inside `POST /:table`, `PATCH /:table/:id`, or any
 Runs **before** the row saves so its foreign key (`author_id`) is ready:
 
 - **Create new & link:** `{ "author": { "name": "Ada" } }` or `{ "author": { "create": { "name": "Ada" } } }`
-- **Connect existing:** `{ "author": { "id": "10" } }` or `{ "author": { "connect": "10" } }`
+- **Link existing:** `{ "author": { "id": "10" } }` or `{ "author": { "link": "10" } }`
 - **Update existing & link:** `{ "author": { "id": "10", "name": "Ada Lovelace" } }` or `{ "author": { "update": { "id": "10", "name": "Ada Lovelace" } } }`
-- **Unlink:** `{ "author": null }` or `{ "author": { "disconnect": true } }`
+- **Unlink:** `{ "author": null }` or `{ "author": { "unlink": true } }`
 
 ### 2. Child Lists (`one-to-many`, e.g. `posts.comments`)
 
@@ -107,7 +107,7 @@ Runs **after** the parent row saves, enforcing permissions on both the target ta
   - `{ "name": "TypeScript" }` — create new tag and link in join table
   - `{ "id": "10" }` — link existing tag `10` in join table
   - `{ "id": "10", "name": "TS 5" }` — update tag `10` and ensure linked
-  - `{ "id": "10", "_disconnect": true }` — remove join-table link only (keep tag `10`)
+  - `{ "id": "10", "_unlink": true }` — remove join-table link only (keep tag `10`)
   - `{ "id": "10", "_delete": true }` — remove link and delete tag `10`
 - **Explicit actions object:**
 
@@ -115,9 +115,9 @@ Runs **after** the parent row saves, enforcing permissions on both the target ta
 {
   "tags": {
     "create": [{ "name": "TypeScript" }],
-    "connect": ["10"],
+    "link": ["10"],
     "update": [{ "id": "12", "name": "Postgres 17" }],
-    "disconnect": ["14"],
+    "unlink": ["14"],
     "delete": ["15"]
   }
 }
@@ -163,7 +163,7 @@ When any nested step fails (`400`, `404`, `409`, `422`), the entire transaction 
 
 ## Multi-Step Batch Writes: `POST /system/batch`
 
-Run up to `100` creates, updates, and deletes across unrelated tables in one transaction. Later steps can grab values returned by earlier steps with `{ "$ref": "steps[<index>].<field>" }` — inside `id`, `data`, nested relations, or `delete` `filter` objects:
+Run up to `100` creates, updates, and deletes across unrelated tables in one transaction. Later steps can grab values returned by earlier steps with `{ "$ref": "steps[<index>].<column>" }` — inside `id`, `data`, nested relations, or `delete` `filter` objects:
 
 ```bash
 curl -s -X POST http://localhost:3000/system/batch \

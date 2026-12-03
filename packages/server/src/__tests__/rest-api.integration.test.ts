@@ -454,7 +454,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       expect((readById.body as SingleResponse).data.org_id).toBe(idA);
 
       const nestedRes = await request(server.app).get(
-        `/organizations/${idA}?fields=id,authors.id,authors.org_id,authors.posts.id,authors.posts.author_id,authors.posts.comments.id,authors.posts.comments.post_id`,
+        `/organizations/${idA}?select=id,authors.id,authors.org_id,authors.posts.id,authors.posts.author_id,authors.posts.comments.id,authors.posts.comments.post_id`,
       );
       expect(nestedRes.status).toBe(200);
       const orgData = (nestedRes.body as SingleResponse).data;
@@ -499,7 +499,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       const postId = String((createPost.body as SingleResponse).data.id);
 
       const listPosts = await request(server.app).get(
-        `/posts?filter=${encodeURIComponent(JSON.stringify({ id: { _equals: postId } }))}&fields=id,metadata,published_at,author.created_at,author.bio`,
+        `/posts?filter=${encodeURIComponent(JSON.stringify({ id: { _equals: postId } }))}&select=id,metadata,published_at,author.created_at,author.bio`,
       );
       expect(listPosts.status).toBe(200);
       const fetched = defined((listPosts.body as ListResponse).data[0]);
@@ -545,32 +545,32 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       expect((deleteRes.body as ApiErrorResponse).error.code).toBe('READ_ONLY_VIEW');
     });
 
-    it('returns 400 UNKNOWN_FIELD for unknown columns in POST, PATCH, fields=, and filter=', async () => {
+    it('returns 400 UNKNOWN_COLUMN for unknown columns in POST, PATCH, select=, and filter=', async () => {
       await seedRelationalDataset();
 
       const badPost = await request(server.app)
         .post('/posts')
         .send({ title: 'Test', status: 'draft', non_existent_col: 1 });
       expect(badPost.status).toBe(400);
-      expect((badPost.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((badPost.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
 
       const badPatch = await request(server.app)
         .patch('/posts/2003')
         .send({ non_existent_col: 'abc' });
       expect(badPatch.status).toBe(400);
-      expect((badPatch.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((badPatch.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
 
       const badFields = await request(server.app).get(
-        '/posts?fields=id,non_existent_col',
+        '/posts?select=id,non_existent_col',
       );
       expect(badFields.status).toBe(400);
-      expect((badFields.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((badFields.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
 
       const badFilter = await request(server.app).get(
         `/posts?filter=${encodeURIComponent(JSON.stringify({ non_existent_col: { _equals: 'x' } }))}`,
       );
       expect(badFilter.status).toBe(400);
-      expect((badFilter.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((badFilter.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
     });
 
     it('maps Postgres constraints accurately: unique -> 409 CONFLICT, FK / NOT NULL / CHECK -> 422 VALIDATION_ERROR', async () => {
@@ -670,7 +670,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // Verify link to tag 10 is gone while tag 20 remains on GET /posts/2001
       const postAfterRes = await request(server.app).get(
-        '/posts/2001?fields=id,tags.id,tags.slug,tags.label',
+        '/posts/2001?select=id,tags.id,tags.slug,tags.label',
       );
       expect(postAfterRes.status).toBe(200);
       expect((postAfterRes.body as SingleResponse).data).toEqual({
@@ -688,7 +688,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       await seedRelationalDataset();
 
       const res = await request(server.app).get(
-        '/organizations?fields=id,name,authors.id,authors.name,authors.posts.id,authors.posts.title,authors.posts.comments.id,authors.posts.comments.body&sort=id',
+        '/organizations?select=id,name,authors.id,authors.name,authors.posts.id,authors.posts.title,authors.posts.comments.id,authors.posts.comments.body&sort=id',
       );
 
       expect(res.status).toBe(200);
@@ -722,7 +722,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // M2O (including null FK -> null object)
       const m2oRes = await request(server.app).get(
-        '/posts?fields=id,title,author.id,author.name&sort=id',
+        '/posts?select=id,title,author.id,author.name&sort=id',
       );
       expect(m2oRes.status).toBe(200);
       const m2oPosts = (m2oRes.body as ListResponse).data;
@@ -736,7 +736,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // O2M
       const o2mRes = await request(server.app).get(
-        '/posts?fields=id,title,comments.id,comments.body&sort=id',
+        '/posts?select=id,title,comments.id,comments.body&sort=id',
       );
       expect(o2mRes.status).toBe(200);
       const o2mPosts = (o2mRes.body as ListResponse).data;
@@ -748,7 +748,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // M2M: posts -> tags
       const postsTagsRes = await request(server.app).get(
-        '/posts?fields=id,title,tags.id,tags.slug&sort=id',
+        '/posts?select=id,title,tags.id,tags.slug&sort=id',
       );
       expect(postsTagsRes.status).toBe(200);
       const postsWithTags = (postsTagsRes.body as ListResponse).data;
@@ -758,7 +758,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // M2M: tags -> posts
       const tagsPostsRes = await request(server.app).get(
-        '/tags?fields=id,slug,posts.id,posts.title&sort=id',
+        '/tags?select=id,slug,posts.id,posts.title&sort=id',
       );
       expect(tagsPostsRes.status).toBe(200);
       const tagsWithPosts = (tagsPostsRes.body as ListResponse).data;
@@ -770,19 +770,19 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       ]);
     });
 
-    it('applies per-link deep _filter, _sort, and _limit modifiers on nested relations', async () => {
+    it('applies per-link include filter, sort, and limit modifiers on nested relations', async () => {
       await seedRelationalDataset();
 
-      const deepParam = JSON.stringify({
+      const includeParam = JSON.stringify({
         comments: {
-          _sort: '-id',
-          _limit: 2,
-          _filter: { approved: { _equals: true } },
+          sort: '-id',
+          limit: 2,
+          filter: { approved: { _equals: true } },
         },
       });
 
       const res = await request(server.app).get(
-        `/posts?fields=id,title,comments.id,comments.body&deep=${encodeURIComponent(deepParam)}&filter=${encodeURIComponent(JSON.stringify({ id: { _equals: '9007199254740993' } }))}`,
+        `/posts?select=id,title,comments.id,comments.body&include=${encodeURIComponent(includeParam)}&filter=${encodeURIComponent(JSON.stringify({ id: { _equals: '9007199254740993' } }))}`,
       );
 
       expect(res.status).toBe(200);
@@ -978,7 +978,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
   // 5. Pagination & Deep Bookmark Walk
   // ---------------------------------------------------------------------------
   describe('5. Pagination & Deep Bookmark Walk', () => {
-    it('supports limit + offset and omits meta.total_count unless meta=total_count is requested', async () => {
+    it('supports limit + offset and omits meta.total_count unless count=true is requested', async () => {
       await seedRelationalDataset();
 
       const withoutMeta = await request(server.app).get(
@@ -990,7 +990,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       expect(bodyNoMeta.data.map((p) => p.id)).toEqual(['2004', '9007199254740993']);
 
       const withMeta = await request(server.app).get(
-        '/posts?sort=id&limit=2&offset=1&meta=total_count',
+        '/posts?sort=id&limit=2&offset=1&count=true',
       );
       expect(withMeta.status).toBe(200);
       const bodyWithMeta = withMeta.body as ListResponse;
@@ -998,7 +998,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       expect(bodyWithMeta.meta?.total_count).toBe(4);
     });
 
-    it('walks 75 rows with mixed nullable scores via sort=-score,title&limit=11&meta=cursor without duplicates or gaps', async () => {
+    it('walks 75 rows with mixed nullable scores via sort=-score,title&limit=11 without duplicates or gaps', async () => {
       const scorePool: Array<number | null> = [null, 10, 20, 20, 30];
       const titlePool = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Beta'];
 
@@ -1021,7 +1021,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       );
 
       const expectedFullRes = await request(server.app).get(
-        '/posts?sort=-score,title&limit=100&fields=id,title,score',
+        '/posts?sort=-score,title&limit=100&select=id,title,score',
       );
       expect(expectedFullRes.status).toBe(200);
       const expectedRows = (expectedFullRes.body as ListResponse).data;
@@ -1038,7 +1038,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       while (hasMorePages) {
         const cursorQuery = cursor ? `&after=${encodeURIComponent(cursor)}` : '';
         const pageRes = await request(server.app).get(
-          `/posts?sort=-score,title&limit=11&meta=cursor&fields=id,title,score${cursorQuery}`,
+          `/posts?sort=-score,title&limit=11&select=id,title,score${cursorQuery}`,
         );
         expect(pageRes.status).toBe(200);
 
@@ -1066,9 +1066,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
     it('rejects tampered cursors, wrong-table cursors, and wrong-sort cursors with 400 INVALID_CURSOR', async () => {
       await seedRelationalDataset();
 
-      const firstPage = await request(server.app).get(
-        '/posts?sort=-views,title&limit=2&meta=cursor',
-      );
+      const firstPage = await request(server.app).get('/posts?sort=-views,title&limit=2');
       expect(firstPage.status).toBe(200);
       const validCursor = (firstPage.body as ListResponse).meta?.next_cursor;
       expect(typeof validCursor).toBe('string');
@@ -1110,7 +1108,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
       // Obtain an authentic server-signed cursor right at row 4,900
       const seedCursorRes = await request(server.app).get(
-        `/bulk_cursor_items?filter=${encodeURIComponent(JSON.stringify({ id: { _greaterThanOrEquals: '4900' } }))}&sort=sort_num,id&limit=1&meta=cursor`,
+        `/bulk_cursor_items?filter=${encodeURIComponent(JSON.stringify({ id: { _greaterThanOrEquals: '4900' } }))}&sort=sort_num,id&limit=1`,
       );
       expect(seedCursorRes.status).toBe(200);
       const deepCursor = (seedCursorRes.body as ListResponse).meta?.next_cursor;
@@ -1203,7 +1201,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       ]);
     });
 
-    it('returns 400 LIMIT_EXCEEDED when limit > maxPageLimit, nesting > maxNestingDepth, or fields > maxFieldsPerRequest', async () => {
+    it('returns 400 LIMIT_EXCEEDED when limit > maxPageLimit, nesting > maxNestingDepth, or columns > maxColumnsPerRequest', async () => {
       const strictServer = await createBaasServer({
         dbClient: server.dbClient,
         config: {
@@ -1213,7 +1211,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
           logRequests: false,
           maxPageLimit: 5,
           maxNestingDepth: 2,
-          maxFieldsPerRequest: 4,
+          maxColumnsPerRequest: 4,
         },
       });
 
@@ -1224,14 +1222,14 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
         // Depth 3 (authors -> posts -> comments) exceeds maxNestingDepth: 2
         const depthRes = await request(strictServer.app).get(
-          '/organizations?fields=id,authors.posts.comments.id',
+          '/organizations?select=id,authors.posts.comments.id',
         );
         expect(depthRes.status).toBe(400);
         expect((depthRes.body as ApiErrorResponse).error.code).toBe('LIMIT_EXCEEDED');
 
-        // 5 scalar fields exceeds maxFieldsPerRequest: 4
+        // 5 scalar columns exceeds maxColumnsPerRequest: 4
         const fieldsRes = await request(strictServer.app).get(
-          '/posts?fields=id,author_id,title,status,views',
+          '/posts?select=id,author_id,title,status,views',
         );
         expect(fieldsRes.status).toBe(400);
         expect((fieldsRes.body as ApiErrorResponse).error.code).toBe('LIMIT_EXCEEDED');
@@ -1395,7 +1393,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       ]);
 
       const verifyPostRes = await request(server.app).get(
-        `/posts/${createdPostId}?fields=id,tags.id,tags.slug`,
+        `/posts/${createdPostId}?select=id,tags.id,tags.slug`,
       );
       expect(verifyPostRes.status).toBe(200);
       expect((verifyPostRes.body as SingleResponse).data).toEqual({
@@ -1576,7 +1574,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       });
 
       const listTasksRes = await request(server.app).get(
-        '/live_added_tasks?fields=id,task,unindexed_author.name',
+        '/live_added_tasks?select=id,task,unindexed_author.name',
       );
       expect(listTasksRes.status).toBe(200);
       const tasks = (listTasksRes.body as ListResponse).data;

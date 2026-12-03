@@ -71,7 +71,7 @@ export interface SystemTriggerRow {
   webhook_secret_hash: string | null;
   run_as: TriggerRunAsMode;
   run_as_user_id: string | null;
-  token_ttl_sec: number;
+  token_ttl_seconds: number;
   target_url: string;
   signing_secret: string;
   max_attempts: number;
@@ -92,7 +92,7 @@ export interface SystemJobRow {
   trigger_chain: string[];
   payload: Record<string, unknown>;
   response_body: unknown;
-  attempt: number;
+  attempts: number;
   max_attempts: number;
   next_run_at: string;
   locked_at: string | null;

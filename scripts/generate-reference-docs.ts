@@ -18,7 +18,7 @@ import {
   ERROR_CATALOG_ENTRIES,
 } from '../packages/server/src/errors/app-error.js';
 import { generateOpenApiDocument } from '../packages/server/src/openapi/openapi-generator.js';
-import type { DeepQueryOptions } from '../packages/server/src/query-engine/query-executor.js';
+import type { IncludeQueryOptions } from '../packages/server/src/query-engine/query-executor.js';
 import {
   FOREIGN_KEY_DELETE_ACTIONS,
   MANAGED_FIELD_TYPES,
@@ -45,10 +45,10 @@ interface ComparisonOperatorDoc {
   readonly description: string;
 }
 
-type DeepModifierKey = keyof Pick<DeepQueryOptions, '_filter' | '_sort' | '_limit'>;
+type IncludeModifierKey = keyof Pick<IncludeQueryOptions, 'filter' | 'sort' | 'limit'>;
 
-interface DeepModifierDoc {
-  readonly modifier: DeepModifierKey;
+interface IncludeModifierDoc {
+  readonly modifier: IncludeModifierKey;
   readonly valueType: string;
   readonly example: string;
   readonly description: string;
@@ -75,14 +75,14 @@ const COMPARISON_OPERATOR_DOCS: Readonly<
   Record<ComparisonOperator, ComparisonOperatorDoc>
 > = {
   _equals: {
-    operandType: 'scalar | "$CURRENT_USER" | "$NOW"',
+    operandType: 'scalar | "$ACTOR_ID" | "$NOW"',
     sqlSemantics: '= $1',
     example: '{ "status": { "_equals": "published" } }',
     description:
       'Exact equality comparison. Use `_isNull` rather than `null` to test SQL `NULL`.',
   },
   _notEquals: {
-    operandType: 'scalar | "$CURRENT_USER" | "$NOW"',
+    operandType: 'scalar | "$ACTOR_ID" | "$NOW"',
     sqlSemantics: '<> $1',
     example: '{ "status": { "_notEquals": "archived" } }',
     description: 'Inequality comparison on non-null column values.',
@@ -174,25 +174,25 @@ const COMPARISON_OPERATOR_DOCS: Readonly<
   },
 };
 
-const DEEP_MODIFIER_DOCS: readonly DeepModifierDoc[] = [
+const INCLUDE_MODIFIER_DOCS: readonly IncludeModifierDoc[] = [
   {
-    modifier: '_filter',
+    modifier: 'filter',
     valueType: 'Filter JSON object',
-    example: '{ "comments": { "_filter": { "approved": { "_equals": true } } } }',
+    example: '{ "comments": { "filter": { "approved": { "_equals": true } } } }',
     description:
       'Applies a scoped filter expression to the nested relation without filtering out parent rows.',
   },
   {
-    modifier: '_sort',
+    modifier: 'sort',
     valueType: 'string (comma-separated)',
-    example: '{ "comments": { "_sort": "-created_at,id" } }',
+    example: '{ "comments": { "sort": "-created_at,id" } }',
     description:
       'Orders nested relation records; prefix a column name with `-` for `DESC` ordering.',
   },
   {
-    modifier: '_limit',
+    modifier: 'limit',
     valueType: 'integer (0..MAX_PAGE_LIMIT)',
-    example: '{ "comments": { "_limit": 5 } }',
+    example: '{ "comments": { "limit": 5 } }',
     description: 'Caps how many nested rows come back per parent row.',
   },
 ];
@@ -741,11 +741,11 @@ export function buildReferenceMarkdown(): string {
     '| User table | `GET` | `/:table` | List rows (pagination, filtering, sorting, nested relational reads) or run grouped aggregations (`aggregate` / `groupBy`). |',
     '| User table | `POST` | `/:table` | Create a record (supports transactional nested M2O, O2M, and M2M writes). Returns `201 Created`. |',
     '| User table | `DELETE` | `/:table?filter=...` | Bulk-delete rows matching a required non-empty JSON `filter` expression. Returns `{ data, meta: { deleted_count } }`. |',
-    '| User table (single-column PK) | `GET` | `/:table/:id` | Fetch one record by primary key with optional `fields` and `deep` nested projections. |',
+    '| User table (single-column PK) | `GET` | `/:table/:id` | Fetch one record by primary key with optional `select` and `include` nested projections. |',
     '| User table (single-column PK) | `PATCH` | `/:table/:id` | Partially update a record (and optional nested relations) in a single transaction. |',
     '| User table (single-column PK) | `DELETE` | `/:table/:id` | Delete a single record by primary key and return the permitted deleted projection. |',
     '| PostgreSQL view | `GET` | `/:view`, `/:view/:id` | Read-only collection and single-row queries (`POST`, `PATCH`, and `DELETE` return `403 READ_ONLY_VIEW`). |',
-    '| Exposed system table | `GET`, `POST`, `PATCH`, `DELETE` | `/system/:slug`, `/system/:slug/:id` | Same CRUD contract for exposed `system_*` tables (such as `/system/users`, `/system/roles`, `/system/policies`, `/system/user_roles`, `/system/files`, `/system/api_tokens`, `/system/triggers`, `/system/jobs`, `/system/emails`) when `ENABLE_SYSTEM_TABLES=true` (`system_files` creates go through `POST /system/files/upload`; `system_api_tokens` creates go through `POST /system/api-tokens`; `system_jobs` rows are created only by triggers and retried via `POST /system/jobs/:id/retry`; `system_emails` rows are queued via `POST /system/email/send`). Internal tables (`system_sessions`, `system_password_resets`, `system_identities`, `system_auth_codes`, `system_relations`) are never exposed. |',
+    '| Exposed system table | `GET`, `POST`, `PATCH`, `DELETE` | `/system/:slug`, `/system/:slug/:id` | Same CRUD contract for exposed `system_*` tables (such as `/system/users`, `/system/roles`, `/system/policies`, `/system/user_roles`, `/system/files`, `/system/api_tokens`, `/system/triggers`, `/system/jobs`, `/system/emails`) when `ENABLE_SYSTEM_TABLES=true` (`system_files` creates go through `POST /system/files/upload`; `system_api_tokens` creates go through `POST /system/api_tokens`; `system_jobs` rows are created only by triggers and retried via `POST /system/jobs/:id/retry`; `system_emails` rows are queued via `POST /system/emails/send`). Internal tables (`system_sessions`, `system_password_resets`, `system_identities`, `system_auth_codes`, `system_relations`) are never exposed. |',
     '',
     '### Collection Query Parameters (`GET /:table` & `GET /system/:slug`)',
     '',
@@ -765,7 +765,7 @@ export function buildReferenceMarkdown(): string {
     '',
     '## 2. Filter Operators & Server Placeholders',
     '',
-    'The JSON filter AST (`@baas/filters`) is shared identically across REST `filter` / `deep._filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.',
+    'The JSON filter AST (`@baas/filters`) is shared identically across REST `filter` / `include.<rel>.filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.',
     '',
     '### Logical Operators',
     '',
@@ -807,18 +807,18 @@ export function buildReferenceMarkdown(): string {
     '',
     '| Placeholder | Resolved Value | Anonymous / Edge Behavior |',
     '| --- | --- | --- |',
-    '| `$CURRENT_USER` | Authenticated `actor.userId` bound as a SQL parameter (`$1`). | Never interpolated into SQL text. When the caller is unauthenticated (`userId === null`), scalar comparisons safely evaluate to `FALSE` (never matching `IS NULL` rows) and `$CURRENT_USER` entries are stripped from `_in` / `_notIn` arrays. |',
+    '| `$ACTOR_ID` | Authenticated `actor.userId` bound as a SQL parameter (`$1`). | Never interpolated into SQL text. When the caller is unauthenticated (`userId === null`), scalar comparisons safely evaluate to `FALSE` (never matching `IS NULL` rows) and `$ACTOR_ID` entries are stripped from `_in` / `_notIn` arrays. |',
     '| `$NOW` | Server UTC timestamp (`new Date().toISOString()`) bound as a SQL parameter (`$1`). | Evaluated consistently across the query execution so date/timestamp comparisons remain deterministic. |',
     '',
-    '### `deep` Nested Relation Modifiers',
+    '### `include` Nested Relation Modifiers',
     '',
-    'Pass a JSON object in `?deep=...` keyed by relation name to filter, sort, or cap nested records (modifiers can also be nested inside deeper child relations):',
+    'Pass a JSON object in `?include=...` keyed by relation name to filter, sort, or cap nested records (modifiers can also be nested inside deeper child relations):',
     '',
     '| Modifier | Type | Example | Description |',
     '| --- | --- | --- | --- |',
   );
 
-  for (const mod of DEEP_MODIFIER_DOCS) {
+  for (const mod of INCLUDE_MODIFIER_DOCS) {
     lines.push(
       `| \`${escapeCell(mod.modifier)}\` | \`${escapeCell(mod.valueType)}\` | \`${escapeCell(mod.example)}\` | ${escapeCell(mod.description)} |`,
     );

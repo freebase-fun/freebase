@@ -30,7 +30,7 @@ Every policy in `system_policies` holds a JSON array of rule objects:
 export interface PolicyRuleDefinition {
   table: string; // e.g. "posts" or "*" (user tables only!)
   action: 'read' | 'create' | 'update' | 'delete' | '*';
-  fields: '*' | string[];
+  columns: '*' | string[];
   rowFilter?: Record<string, unknown> | null;
   checkFilter?: Record<string, unknown> | null;
 }
@@ -39,7 +39,7 @@ export interface PolicyRuleDefinition {
 ### How Rules Combine
 
 - **Additive allow-only:** A signed-in user receives the union of their roles (`system_user_roles` → `system_role_policies`), direct grants (`system_user_policies`), and any `"public"` role policies. Removing a direct grant in `system_user_policies` leaves their roles intact.
-- **The `"public"` role:** Create a role in `/system/roles` with `"name": "public"` and attach policies via `/system/role_policies` to grant anonymous (and signed-in) callers read or create access on specific tables and fields. (Keep `BOOTSTRAP_OPEN_ACCESS=false` anywhere outside local no-auth prototyping.)
+- **The `"public"` role:** Create a role in `/system/roles` with `"name": "public"` and attach policies via `/system/role_policies` to grant anonymous (and signed-in) callers read or create access on specific tables and columns. (Keep `BOOTSTRAP_OPEN_ACCESS=false` anywhere outside local no-auth prototyping.)
 - **Wildcard `"table": "*"` protects `system_*`:** `"table": "*"` matches **user tables only** — it never opens `system_users`, `system_roles`, `system_policies`, `system_api_tokens`, `system_files`, `system_settings`, `system_tables`, `system_triggers`, `system_jobs`, or `system_emails`. Granting non-admin access to a `system_*` table requires naming that `system_*` table explicitly.
 
 ### `rowFilter` vs After-Save `checkFilter`
@@ -58,22 +58,22 @@ curl -s -X POST http://localhost:3000/system/policies \
       {
         "table": "posts",
         "action": "read",
-        "fields": ["id", "title", "slug", "status", "author_id"],
+        "columns": ["id", "title", "slug", "status", "author_id"],
         "rowFilter": {
           "_or": [
             { "status": { "_equals": "published" } },
-            { "author_id": { "_equals": "$CURRENT_USER" } }
+            { "author_id": { "_equals": "$ACTOR_ID" } }
           ]
         }
       },
       {
         "table": "posts",
         "action": "update",
-        "fields": ["title", "slug", "status"],
-        "rowFilter": { "author_id": { "_equals": "$CURRENT_USER" } },
+        "columns": ["title", "slug", "status"],
+        "rowFilter": { "author_id": { "_equals": "$ACTOR_ID" } },
         "checkFilter": {
           "_and": [
-            { "author_id": { "_equals": "$CURRENT_USER" } },
+            { "author_id": { "_equals": "$ACTOR_ID" } },
             { "status": { "_in": ["draft", "published"] } }
           ]
         }
@@ -82,14 +82,14 @@ curl -s -X POST http://localhost:3000/system/policies \
   }'
 ```
 
-### Per-Rule Field Masking
+### Per-Rule Column Masking
 
-Field lists stay scoped to the rows each rule matches. Suppose a user has two `read` rules on `employees`:
+Column lists stay scoped to the rows each rule matches. Suppose a user has two `read` rules on `employees`:
 
-1. Own row (`id = $CURRENT_USER`): `fields: ["id", "name", "salary"]`
-2. Everyone else (`rowFilter: null`): `fields: ["id", "name"]`
+1. Own row (`id = $ACTOR_ID`): `columns: ["id", "name", "salary"]`
+2. Everyone else (`rowFilter: null`): `columns: ["id", "name"]`
 
-Listing `/employees?fields=id,name,salary` returns `salary` on the caller's own row and masks `salary: null` on every other row. The exact same per-rule mask applies inside write responses, `filter`, `sort`, cursor bookmarks, `aggregate` summaries, WebSockets, outbound triggers, and polymorphic joins — so callers can't infer masked values by sorting or filtering on them.
+Listing `/employees?select=id,name,salary` returns `salary` on the caller's own row and masks `salary: null` on every other row. The exact same per-rule mask applies inside write responses, `filter`, `sort`, cursor bookmarks, `aggregate` summaries, WebSockets, outbound triggers, and polymorphic joins — so callers can't infer masked values by sorting or filtering on them.
 
 ---
 
@@ -102,5 +102,5 @@ Listing `/employees?fields=id,name,salary` returns `salary` on the caller's own 
 
 - **Sign in users, mint API tokens, and link social accounts:** [`auth.md`](auth.md)
 - **Connect AI agents with `"ai"` users and MCP:** [`ai-mcp.md`](ai-mcp.md)
-- **See how field masking and row filters apply to reads:** [`reading-data.md`](reading-data.md)
+- **See how column masking and row filters apply to reads:** [`reading-data.md`](reading-data.md)
 - **Check every filter operator, `system_*` column, and error code:** [`reference.md`](reference.md) or `GET /system/docs`
