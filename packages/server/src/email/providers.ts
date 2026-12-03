@@ -13,9 +13,17 @@ import {
 } from './email-types.js';
 
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 15_000;
+const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 15_000;
+const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 30_000;
 const MAX_ERROR_SNIPPET_LENGTH = 500;
 const MAX_TRUNCATED_PREVIEW_BYTES = 4_096;
 const MAX_PROVIDER_SUCCESS_RESPONSE_BYTES = 65_536;
+const MAX_PROVIDER_MESSAGE_ID_LENGTH = 512;
+const MAX_DOMAIN_NAME_LENGTH = 253;
+const STRICT_DOMAIN_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const SES_REGION_PATTERN = /^[a-z0-9-]+$/i;
 
 export const MAX_PROVIDER_ERROR_RESPONSE_BYTES = 262_144;
 
@@ -235,8 +243,15 @@ export function createPostmarkEmailProvider(
         payload.MessageStream = options.messageStream.trim();
       }
       if (email.templateId) {
-        if (/^\d+$/.test(email.templateId)) {
-          payload.TemplateId = Number.parseInt(email.templateId, 10);
+        const parsedTemplateId = /^\d+$/.test(email.templateId)
+          ? Number.parseInt(email.templateId, 10)
+          : Number.NaN;
+        if (
+          Number.isSafeInteger(parsedTemplateId) &&
+          parsedTemplateId > 0 &&
+          parsedTemplateId <= 2_147_483_647
+        ) {
+          payload.TemplateId = parsedTemplateId;
         } else {
           payload.TemplateAlias = email.templateId;
         }
@@ -363,7 +378,7 @@ export function createSendGridEmailProvider(
       );
 
       if (response.ok) {
-        const headerId = response.headers.get('x-message-id')?.trim();
+        const headerId = normalizeProviderMessageId(response.headers.get('x-message-id'));
         await response.body?.cancel().catch(() => undefined);
         return headerId ? { providerMessageId: headerId } : {};
       }
@@ -392,6 +407,11 @@ export function createMailgunEmailProvider(
           'MAILGUN_DOMAIN is required when EMAIL_TRANSPORT is set to "mailgun"',
           { permanent: true },
         );
+      }
+      if (domain.length > MAX_DOMAIN_NAME_LENGTH || !STRICT_DOMAIN_PATTERN.test(domain)) {
+        throw new EmailDeliveryError('MAILGUN_DOMAIN must be a valid domain name', {
+          permanent: true,
+        });
       }
 
       const defaultBase =
@@ -427,7 +447,7 @@ export function createMailgunEmailProvider(
       if (email.templateId) {
         form.append('template', email.templateId);
         if (email.templateData !== undefined) {
-          form.append('h:X-Mailgun-Variables', JSON.stringify(email.templateData));
+          form.append('t:variables', JSON.stringify(email.templateData));
         }
       } else {
         if (email.text !== undefined) {
@@ -480,6 +500,12 @@ export function createSesEmailProvider(options: SesEmailProviderOptions): EmailP
       if (!region) {
         throw new EmailDeliveryError(
           'SES_REGION (or AWS_REGION) is required when EMAIL_TRANSPORT is set to "ses"',
+          { permanent: true },
+        );
+      }
+      if (!SES_REGION_PATTERN.test(region)) {
+        throw new EmailDeliveryError(
+          'SES_REGION must contain only letters, numbers, and hyphens',
           { permanent: true },
         );
       }
@@ -623,6 +649,9 @@ export function createSmtpEmailProvider(
       host: options.host,
       port: options.port,
       secure: options.secure,
+      connectionTimeout: options.timeoutMs ?? DEFAULT_SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: options.timeoutMs ?? DEFAULT_SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: options.timeoutMs ?? DEFAULT_SMTP_SOCKET_TIMEOUT_MS,
       ...(options.user
         ? {
             auth: {
@@ -668,14 +697,14 @@ export function createSmtpEmailProvider(
             : {}),
         });
 
-        const messageId =
+        const rawMessageId =
           typeof info === 'object' &&
           info !== null &&
           'messageId' in info &&
-          typeof (info as { messageId?: unknown }).messageId === 'string' &&
-          (info as { messageId: string }).messageId.trim().length > 0
-            ? (info as { messageId: string }).messageId.trim()
+          typeof (info as { messageId?: unknown }).messageId === 'string'
+            ? (info as { messageId: string }).messageId
             : undefined;
+        const messageId = normalizeProviderMessageId(rawMessageId);
         return messageId ? { providerMessageId: messageId } : {};
       } catch (err: unknown) {
         if (err instanceof EmailDeliveryError) {
@@ -772,7 +801,16 @@ export function createWebhookEmailProvider(
             })
           : { 'Content-Type': 'application/json' };
 
-      const secrets = [webhookUrl, webhookSecret];
+      const secrets: (string | undefined)[] = [webhookUrl, webhookSecret];
+      try {
+        const parsedWebhookUrl = new URL(webhookUrl);
+        secrets.push(parsedWebhookUrl.toString());
+        if (parsedWebhookUrl.search.length > 0) {
+          secrets.push(parsedWebhookUrl.search);
+        }
+      } catch {
+        // Keep raw webhookUrl redaction if URL is malformed.
+      }
       const response = await executeProviderFetch(
         webhookUrl,
         {
@@ -842,6 +880,30 @@ export function createDefaultEmailProviderRegistry(
   ]);
 }
 
+export function redactSecretsFromText(
+  text: string,
+  secrets?: readonly (string | undefined)[],
+): string {
+  if (!secrets || secrets.length === 0) {
+    return text;
+  }
+  let sanitized = text;
+  for (const rawSecret of secrets) {
+    if (typeof rawSecret === 'string' && rawSecret.length > 0) {
+      sanitized = redactSecretFromText(sanitized, rawSecret);
+      const trimmedSecret = rawSecret.trim();
+      if (trimmedSecret.length > 0 && trimmedSecret !== rawSecret) {
+        sanitized = redactSecretFromText(sanitized, trimmedSecret);
+      }
+    }
+  }
+  return sanitized;
+}
+
+export function stripNullCharacters(input: string): string {
+  return input.includes('\0') ? input.replace(/\0/g, '') : input;
+}
+
 function normalizeProviderName(name: string): string {
   return name.trim().toLowerCase();
 }
@@ -854,12 +916,13 @@ function parseEmailAddressObject(raw: string): { email: string; name?: string } 
   const trimmed = raw.trim();
   const match = /^(.*)<([^<>]+)>$/.exec(trimmed);
   if (match) {
-    const rawName = (match[1] ?? '')
-      .trim()
-      .replace(/^"(.*)"$/, '$1')
-      .trim();
+    const trimmedName = (match[1] ?? '').trim();
+    const quotedMatch = /^"((?:[^"\\]|\\.)*)"$/.exec(trimmedName);
+    const unquotedName = quotedMatch
+      ? (quotedMatch[1] ?? '').replace(/\\(["\\])/g, '$1').trim()
+      : trimmedName;
     const email = (match[2] ?? '').trim();
-    return rawName.length > 0 ? { name: rawName, email } : { email };
+    return unquotedName.length > 0 ? { name: unquotedName, email } : { email };
   }
   return { email: trimmed };
 }
@@ -939,6 +1002,19 @@ async function readBoundedJsonObject(
   }
 }
 
+function normalizeProviderMessageId(raw: string | null | undefined): string | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const cleaned = stripNullCharacters(raw).trim();
+  if (cleaned.length === 0) {
+    return undefined;
+  }
+  return cleaned.length > MAX_PROVIDER_MESSAGE_ID_LENGTH
+    ? cleaned.slice(0, MAX_PROVIDER_MESSAGE_ID_LENGTH)
+    : cleaned;
+}
+
 function readNonEmptyStringField(
   record: Record<string, unknown> | undefined,
   key: string,
@@ -948,10 +1024,7 @@ function readNonEmptyStringField(
   }
   const value = record[key];
   if (typeof value === 'string') {
-    const cleaned = stripNullCharacters(value).trim();
-    if (cleaned.length > 0) {
-      return cleaned;
-    }
+    return normalizeProviderMessageId(value);
   }
   return undefined;
 }
@@ -965,30 +1038,6 @@ function redactSecretFromText(text: string, secret?: string): string {
     return text;
   }
   return text.split(secret).join('[REDACTED]');
-}
-
-function redactSecretsFromText(
-  text: string,
-  secrets?: readonly (string | undefined)[],
-): string {
-  if (!secrets || secrets.length === 0) {
-    return text;
-  }
-  let sanitized = text;
-  for (const rawSecret of secrets) {
-    if (typeof rawSecret === 'string' && rawSecret.length > 0) {
-      sanitized = redactSecretFromText(sanitized, rawSecret);
-      const trimmedSecret = rawSecret.trim();
-      if (trimmedSecret.length > 0 && trimmedSecret !== rawSecret) {
-        sanitized = redactSecretFromText(sanitized, trimmedSecret);
-      }
-    }
-  }
-  return sanitized;
-}
-
-function stripNullCharacters(input: string): string {
-  return input.includes('\0') ? input.replace(/\0/g, '') : input;
 }
 
 function decodeSafeUtf8(buffer: Buffer): string {
@@ -1014,8 +1063,11 @@ async function readBoundedResponseText(
       try {
         while (previewBytes < MAX_TRUNCATED_PREVIEW_BYTES) {
           const { done, value } = await previewReader.read();
-          if (done || value.byteLength === 0) {
+          if (done) {
             break;
+          }
+          if (value.byteLength === 0) {
+            continue;
           }
           const take = Math.min(
             value.byteLength,
@@ -1215,6 +1267,7 @@ export interface SmtpEmailProviderOptions {
   secure: boolean;
   user?: string;
   pass?: string;
+  timeoutMs?: number;
 }
 
 export interface WebhookEmailProviderOptions {

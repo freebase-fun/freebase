@@ -9,6 +9,15 @@ const DISALLOWED_PRODUCTION_SECRETS = new Set([
 
 const DISALLOWED_PRODUCTION_ADMIN_PASSWORDS = new Set(['change-me-admin-password']);
 const DEFAULT_STORAGE_MAX_FILE_BYTES = 52_428_800;
+const MAX_EMAIL_TEMPLATE_ID_LENGTH = 255;
+const MAX_EMAIL_SUBJECT_LENGTH = 998;
+const MAX_EMAIL_FROM_LENGTH = 512;
+const MAX_EMAIL_ADDRESS_LENGTH = 320;
+const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
+const MAX_DOMAIN_NAME_LENGTH = 253;
+const SES_REGION_PATTERN = /^[a-z0-9-]+$/i;
+const STRICT_DOMAIN_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
 export function loadServerConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -27,26 +36,32 @@ export function loadServerConfig(
 
   const emailTransport =
     overrides.emailTransport ?? parseEmailTransport(env.EMAIL_TRANSPORT);
-  const rawEmailApiKey = overrides.emailApiKey ?? nonEmptyString(env.EMAIL_API_KEY);
-  const emailApiKey =
-    rawEmailApiKey !== undefined ? nonEmptyString(rawEmailApiKey) : undefined;
-  const postmarkMessageStream =
+  const emailFrom = validateEmailFrom(overrides.emailFrom ?? env.EMAIL_FROM);
+  const emailApiKey = validateOptionalSingleLineConfigValue(
+    overrides.emailApiKey !== undefined ? overrides.emailApiKey : env.EMAIL_API_KEY,
+    'EMAIL_API_KEY',
+  );
+  const postmarkMessageStream = validateOptionalSingleLineConfigValue(
     overrides.postmarkMessageStream !== undefined
-      ? nonEmptyString(overrides.postmarkMessageStream)
-      : nonEmptyString(env.POSTMARK_MESSAGE_STREAM);
-  const mailgunDomain =
-    overrides.mailgunDomain !== undefined
-      ? nonEmptyString(overrides.mailgunDomain)
-      : nonEmptyString(env.MAILGUN_DOMAIN);
+      ? overrides.postmarkMessageStream
+      : env.POSTMARK_MESSAGE_STREAM,
+    'POSTMARK_MESSAGE_STREAM',
+  );
+  const mailgunDomain = validateOptionalMailgunDomain(
+    overrides.mailgunDomain !== undefined ? overrides.mailgunDomain : env.MAILGUN_DOMAIN,
+  );
   const mailgunRegion = overrides.mailgunRegion ?? parseMailgunRegion(env.MAILGUN_REGION);
   const sesRegion =
     overrides.sesRegion !== undefined
-      ? nonEmptyString(overrides.sesRegion)
-      : (nonEmptyString(env.SES_REGION) ?? nonEmptyString(env.AWS_REGION));
-  const sesAccessKeyId =
+      ? validateOptionalSesRegion(overrides.sesRegion)
+      : (validateOptionalSesRegion(env.SES_REGION) ??
+        validateOptionalSesRegion(env.AWS_REGION));
+  const sesAccessKeyId = validateOptionalSingleLineConfigValue(
     overrides.sesAccessKeyId !== undefined
-      ? nonEmptyString(overrides.sesAccessKeyId)
-      : nonEmptyString(env.SES_ACCESS_KEY_ID);
+      ? overrides.sesAccessKeyId
+      : env.SES_ACCESS_KEY_ID,
+    'SES_ACCESS_KEY_ID',
+  );
   const sesSecretAccessKey =
     overrides.sesSecretAccessKey !== undefined
       ? nonEmptyRawString(overrides.sesSecretAccessKey)
@@ -59,23 +74,51 @@ export function loadServerConfig(
     rawSesEndpoint !== undefined
       ? validateHttpUrl(rawSesEndpoint, 'SES_ENDPOINT').replace(/\/+$/, '')
       : undefined;
-  const sesConfigurationSet =
+  const sesConfigurationSet = validateOptionalSingleLineConfigValue(
     overrides.sesConfigurationSet !== undefined
-      ? nonEmptyString(overrides.sesConfigurationSet)
-      : nonEmptyString(env.SES_CONFIGURATION_SET);
+      ? overrides.sesConfigurationSet
+      : env.SES_CONFIGURATION_SET,
+    'SES_CONFIGURATION_SET',
+  );
+  const smtpHost =
+    overrides.smtpHost !== undefined
+      ? nonEmptyString(overrides.smtpHost)
+      : nonEmptyString(env.SMTP_HOST);
+  const smtpUser =
+    overrides.smtpUser !== undefined
+      ? nonEmptyString(overrides.smtpUser)
+      : nonEmptyString(env.SMTP_USER);
+  const rawEmailWebhookUrlInput =
+    overrides.emailWebhookUrl !== undefined
+      ? overrides.emailWebhookUrl
+      : env.EMAIL_WEBHOOK_URL;
+  if (
+    rawEmailWebhookUrlInput !== undefined &&
+    hasAsciiControlChars(rawEmailWebhookUrlInput)
+  ) {
+    throw new Error('EMAIL_WEBHOOK_URL must not contain control characters');
+  }
+  const rawEmailWebhookUrl = nonEmptyString(rawEmailWebhookUrlInput);
+  const emailWebhookUrl =
+    rawEmailWebhookUrl !== undefined
+      ? validateHttpUrl(rawEmailWebhookUrl, 'EMAIL_WEBHOOK_URL')
+      : undefined;
   const emailWebhookSecret =
     overrides.emailWebhookSecret !== undefined
       ? nonEmptyRawString(overrides.emailWebhookSecret)
       : nonEmptyRawString(env.EMAIL_WEBHOOK_SECRET);
 
-  const emailPasswordResetTemplateId =
+  const emailPasswordResetTemplateId = validateOptionalSingleLineConfigValue(
     overrides.emailPasswordResetTemplateId !== undefined
-      ? nonEmptyString(overrides.emailPasswordResetTemplateId)
-      : nonEmptyString(env.EMAIL_PASSWORD_RESET_TEMPLATE_ID);
+      ? overrides.emailPasswordResetTemplateId
+      : env.EMAIL_PASSWORD_RESET_TEMPLATE_ID,
+    'EMAIL_PASSWORD_RESET_TEMPLATE_ID',
+    MAX_EMAIL_TEMPLATE_ID_LENGTH,
+  );
   const emailPasswordResetSubject = validateOptionalAuthEmailSubject(
     overrides.emailPasswordResetSubject !== undefined
-      ? nonEmptyString(overrides.emailPasswordResetSubject)
-      : nonEmptyString(env.EMAIL_PASSWORD_RESET_SUBJECT),
+      ? overrides.emailPasswordResetSubject
+      : env.EMAIL_PASSWORD_RESET_SUBJECT,
     'EMAIL_PASSWORD_RESET_SUBJECT',
   );
   const emailPasswordResetText = validateOptionalAuthEmailBody(
@@ -91,14 +134,17 @@ export function loadServerConfig(
     'EMAIL_PASSWORD_RESET_HTML',
   );
 
-  const emailMagicLinkTemplateId =
+  const emailMagicLinkTemplateId = validateOptionalSingleLineConfigValue(
     overrides.emailMagicLinkTemplateId !== undefined
-      ? nonEmptyString(overrides.emailMagicLinkTemplateId)
-      : nonEmptyString(env.EMAIL_MAGIC_LINK_TEMPLATE_ID);
+      ? overrides.emailMagicLinkTemplateId
+      : env.EMAIL_MAGIC_LINK_TEMPLATE_ID,
+    'EMAIL_MAGIC_LINK_TEMPLATE_ID',
+    MAX_EMAIL_TEMPLATE_ID_LENGTH,
+  );
   const emailMagicLinkSubject = validateOptionalAuthEmailSubject(
     overrides.emailMagicLinkSubject !== undefined
-      ? nonEmptyString(overrides.emailMagicLinkSubject)
-      : nonEmptyString(env.EMAIL_MAGIC_LINK_SUBJECT),
+      ? overrides.emailMagicLinkSubject
+      : env.EMAIL_MAGIC_LINK_SUBJECT,
     'EMAIL_MAGIC_LINK_SUBJECT',
   );
   const emailMagicLinkText = validateOptionalAuthEmailBody(
@@ -120,7 +166,7 @@ export function loadServerConfig(
     emailTransport === 'sendgrid' ||
     emailTransport === 'mailgun'
   ) {
-    if (!emailApiKey || emailApiKey.trim().length === 0) {
+    if (!emailApiKey) {
       throw new Error(
         `EMAIL_API_KEY is required when EMAIL_TRANSPORT is "${emailTransport}"`,
       );
@@ -143,6 +189,15 @@ export function loadServerConfig(
     if (!sesSecretAccessKey) {
       throw new Error('SES_SECRET_ACCESS_KEY is required when EMAIL_TRANSPORT is "ses"');
     }
+  }
+
+  if (
+    emailTransport === 'smtp' &&
+    (emailPasswordResetTemplateId !== undefined || emailMagicLinkTemplateId !== undefined)
+  ) {
+    throw new Error(
+      'EMAIL_PASSWORD_RESET_TEMPLATE_ID and EMAIL_MAGIC_LINK_TEMPLATE_ID cannot be used when EMAIL_TRANSPORT is "smtp"',
+    );
   }
 
   const storageDriver = overrides.storageDriver ?? parseStorageDriver(env.STORAGE_DRIVER);
@@ -357,7 +412,7 @@ export function loadServerConfig(
     adminPassword: overrides.adminPassword ?? env.ADMIN_PASSWORD ?? undefined,
     enableSystemTables,
     emailTransport,
-    emailFrom: overrides.emailFrom ?? env.EMAIL_FROM ?? 'noreply@localhost',
+    emailFrom,
     emailApiKey,
     postmarkMessageStream,
     mailgunDomain,
@@ -367,12 +422,12 @@ export function loadServerConfig(
     sesSecretAccessKey,
     sesEndpoint,
     sesConfigurationSet,
-    smtpHost: overrides.smtpHost ?? env.SMTP_HOST ?? undefined,
+    smtpHost,
     smtpPort: overrides.smtpPort ?? parsePositiveInt(env.SMTP_PORT, 587),
     smtpSecure: overrides.smtpSecure ?? parseBoolean(env.SMTP_SECURE, false),
-    smtpUser: overrides.smtpUser ?? env.SMTP_USER ?? undefined,
+    smtpUser,
     smtpPass: overrides.smtpPass ?? env.SMTP_PASS ?? undefined,
-    emailWebhookUrl: overrides.emailWebhookUrl ?? env.EMAIL_WEBHOOK_URL ?? undefined,
+    emailWebhookUrl,
     emailWebhookSecret,
     emailPasswordResetTemplateId,
     emailPasswordResetSubject,
@@ -431,9 +486,6 @@ export function loadServerConfig(
   };
 }
 
-export type EmailTransportMode =
-  'log' | 'resend' | 'postmark' | 'sendgrid' | 'mailgun' | 'ses' | 'smtp' | 'webhook';
-
 function parseEmailTransport(raw: string | undefined): EmailTransportMode {
   if (raw === undefined || raw.trim() === '') {
     return 'log';
@@ -467,15 +519,139 @@ function parseMailgunRegion(raw: string | undefined): 'us' | 'eu' {
   throw new Error('MAILGUN_REGION must be "us" or "eu"');
 }
 
-function validateOptionalAuthEmailSubject(
-  value: string | undefined,
-  envVarName: string,
-): string | undefined {
+function hasAsciiControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isValidSenderEmailAddress(address: string): boolean {
+  if (
+    address.length === 0 ||
+    address.length > MAX_EMAIL_ADDRESS_LENGTH ||
+    hasAsciiControlChars(address)
+  ) {
+    return false;
+  }
+  const atIndex = address.indexOf('@');
+  if (atIndex <= 0 || atIndex !== address.lastIndexOf('@')) {
+    return false;
+  }
+  const local = address.slice(0, atIndex);
+  const domain = address.slice(atIndex + 1);
+  if (
+    local.length === 0 ||
+    local.length > MAX_EMAIL_LOCAL_PART_LENGTH ||
+    !/^[^\s@<>,;:()"\\]+$/.test(local)
+  ) {
+    return false;
+  }
+  if (domain.toLowerCase() === 'localhost') {
+    return true;
+  }
+  return domain.length <= MAX_DOMAIN_NAME_LENGTH && STRICT_DOMAIN_PATTERN.test(domain);
+}
+
+function validateEmailFrom(raw: string | undefined): string {
+  if (raw !== undefined && hasAsciiControlChars(raw)) {
+    throw new Error('EMAIL_FROM must be a valid single-line sender address');
+  }
+  const normalized = nonEmptyString(raw) ?? 'noreply@localhost';
+  if (normalized.length > MAX_EMAIL_FROM_LENGTH) {
+    throw new Error('EMAIL_FROM must be a valid single-line sender address');
+  }
+  if (normalized.includes('<') || normalized.includes('>')) {
+    const match = /^([^<>]+)<([^<>]+)>$/.exec(normalized);
+    if (!match) {
+      throw new Error('EMAIL_FROM must be a valid single-line sender address');
+    }
+    const displayName = (match[1] ?? '').trim();
+    const address = match[2] ?? '';
+    if (
+      displayName.length === 0 ||
+      /[,;:()"\\]/.test(displayName) ||
+      !isValidSenderEmailAddress(address)
+    ) {
+      throw new Error('EMAIL_FROM must be a valid single-line sender address');
+    }
+    return normalized;
+  }
+  if (!isValidSenderEmailAddress(normalized)) {
+    throw new Error('EMAIL_FROM must be a valid single-line sender address');
+  }
+  return normalized;
+}
+
+function validateOptionalSesRegion(raw: string | undefined): string | undefined {
+  if (raw !== undefined && hasAsciiControlChars(raw)) {
+    throw new Error('SES_REGION must contain only letters, numbers, and hyphens');
+  }
+  const value = nonEmptyString(raw);
   if (value === undefined) {
     return undefined;
   }
-  if (value.includes('\r') || value.includes('\n') || value.includes('\0')) {
-    throw new Error(`${envVarName} must be a single line without newline characters`);
+  if (!SES_REGION_PATTERN.test(value)) {
+    throw new Error('SES_REGION must contain only letters, numbers, and hyphens');
+  }
+  return value;
+}
+
+function validateOptionalMailgunDomain(raw: string | undefined): string | undefined {
+  if (raw !== undefined && hasAsciiControlChars(raw)) {
+    throw new Error('MAILGUN_DOMAIN must be a valid domain name');
+  }
+  const value = nonEmptyString(raw);
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value.length > MAX_DOMAIN_NAME_LENGTH || !STRICT_DOMAIN_PATTERN.test(value)) {
+    throw new Error('MAILGUN_DOMAIN must be a valid domain name');
+  }
+  return value;
+}
+
+function validateOptionalSingleLineConfigValue(
+  raw: string | undefined,
+  envVarName: string,
+  maxLength?: number,
+): string | undefined {
+  if (raw !== undefined && hasAsciiControlChars(raw)) {
+    throw new Error(`${envVarName} must not contain control characters`);
+  }
+  const value = nonEmptyString(raw);
+  if (value === undefined) {
+    return undefined;
+  }
+  if (maxLength !== undefined && value.length > maxLength) {
+    throw new Error(`${envVarName} must not exceed ${maxLength} characters`);
+  }
+  return value;
+}
+
+function validateOptionalAuthEmailSubject(
+  raw: string | undefined,
+  envVarName: string,
+): string | undefined {
+  if (raw !== undefined) {
+    if (raw.includes('\r') || raw.includes('\n')) {
+      throw new Error(`${envVarName} must be a single line without newline characters`);
+    }
+    if (hasAsciiControlChars(raw)) {
+      throw new Error(`${envVarName} must not contain control characters`);
+    }
+  }
+  const value = nonEmptyString(raw);
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value.length > MAX_EMAIL_SUBJECT_LENGTH) {
+    throw new Error(
+      `${envVarName} must not exceed ${MAX_EMAIL_SUBJECT_LENGTH} characters`,
+    );
   }
   return value;
 }
@@ -733,6 +909,9 @@ function parseAuthExternalAudienceEnv(raw: string | undefined): string[] {
   }
   return parseAuthExternalAudienceList(raw.split(','));
 }
+
+export type EmailTransportMode =
+  'log' | 'resend' | 'postmark' | 'sendgrid' | 'mailgun' | 'ses' | 'smtp' | 'webhook';
 
 export interface ServerConfig {
   port: number;

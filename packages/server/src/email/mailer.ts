@@ -19,6 +19,9 @@ export function createMailer(
   const sentMessages: EmailMessage[] = [];
 
   function recordMessage(msg: RecordedLogEmailMessage): void {
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
     if (sentMessages.length >= MAX_IN_MEMORY_MESSAGES) {
       sentMessages.shift();
     }

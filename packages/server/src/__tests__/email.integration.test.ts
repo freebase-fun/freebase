@@ -434,6 +434,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         'template_data',
         'attachment_file_ids',
         'idempotency_key',
+        'request_hash',
         'provider',
         'provider_message_id',
         'sent_by_user_id',
@@ -509,6 +510,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(exposedColumnNames).not.toContain('text_body');
       expect(exposedColumnNames).not.toContain('html_body');
       expect(exposedColumnNames).not.toContain('template_data');
+      expect(exposedColumnNames).not.toContain('request_hash');
       expect(exposedColumnNames).toEqual([
         'id',
         'status',
@@ -556,6 +558,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(emailsRowProps.text_body).toBeUndefined();
       expect(emailsRowProps.html_body).toBeUndefined();
       expect(emailsRowProps.template_data).toBeUndefined();
+      expect(emailsRowProps.request_hash).toBeUndefined();
       expect(emailsRowProps.to_address).toBeDefined();
 
       const senderOpenApiRes = await request(server.app)
@@ -2022,6 +2025,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const mcpColNames = mcpEmailsTable?.readableColumns.map((c) => c.name) ?? [];
       expect(mcpColNames).not.toContain('text_body');
       expect(mcpColNames).not.toContain('html_body');
+      expect(mcpColNames).not.toContain('template_data');
+      expect(mcpColNames).not.toContain('request_hash');
       expect(mcpEmailsTable?.writableColumns).toEqual([]);
 
       const queryMcpRes = await request(server.app)
@@ -2046,6 +2051,237 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(queryMcpParsed.data.data).toHaveLength(1);
       expect('text_body' in (queryMcpParsed.data.data[0] ?? {})).toBe(false);
       expect('html_body' in (queryMcpParsed.data.data[0] ?? {})).toBe(false);
+      expect('template_data' in (queryMcpParsed.data.data[0] ?? {})).toBe(false);
+      expect('request_hash' in (queryMcpParsed.data.data[0] ?? {})).toBe(false);
+    });
+
+    it('supports MCP send_email end-to-end with pro fields (templateId, templateData, idempotencyKey, replyTo) and conceals template_data & request_hash in list_tables and query_records', async () => {
+      const proAiBotRes = await request(server.app)
+        .post('/system/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          kind: 'ai',
+          is_admin: true,
+          status: 'active',
+        });
+      expect(proAiBotRes.status).toBe(201);
+      const proAiBotId = readBody<ApiItemResponse<{ id: string }>>(proAiBotRes).data.id;
+
+      const proAiTokenRes = await request(server.app)
+        .post('/system/api_tokens')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ user_id: proAiBotId, name: 'pro-ai-email-token' });
+      expect(proAiTokenRes.status).toBe(201);
+      const proAiToken =
+        readBody<ApiItemResponse<MintedTokenPayload>>(proAiTokenRes).data.token;
+
+      const mcpIdemKey = 'mcp-pro-send-idem-2026-12';
+      const sendProRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${proAiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 101,
+          method: 'tools/call',
+          params: {
+            name: 'send_email',
+            arguments: {
+              to: 'mcp-pro-recipient@example.com',
+              replyTo: 'replies@baas.example',
+              templateId: 'mcp_welcome_pro_v1',
+              templateData: {
+                firstName: 'Ada',
+                secretInviteCode: 'MCP_PRO_TEMPLATE_SECRET_777',
+              },
+              idempotencyKey: mcpIdemKey,
+            },
+          },
+        });
+      expect(sendProRes.status).toBe(200);
+      const sendProParsed = parseToolText<ApiItemResponse<QueuedEmailSummary>>(
+        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(sendProRes),
+      );
+      expect(sendProParsed.isError).toBe(false);
+      expect(sendProParsed.data.data).toMatchObject({
+        status: 'pending',
+        to_address: 'mcp-pro-recipient@example.com',
+        template_id: 'mcp_welcome_pro_v1',
+        idempotency_key: mcpIdemKey,
+      });
+      const mcpProEmailId = sendProParsed.data.data.id;
+
+      // Exact replay via MCP send_email deduplicates to the same email id
+      const replayProRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${proAiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 102,
+          method: 'tools/call',
+          params: {
+            name: 'send_email',
+            arguments: {
+              to: 'mcp-pro-recipient@example.com',
+              replyTo: 'replies@baas.example',
+              templateId: 'mcp_welcome_pro_v1',
+              templateData: {
+                firstName: 'Ada',
+                secretInviteCode: 'MCP_PRO_TEMPLATE_SECRET_777',
+              },
+              idempotencyKey: mcpIdemKey,
+            },
+          },
+        });
+      expect(replayProRes.status).toBe(200);
+      const replayProParsed = parseToolText<ApiItemResponse<QueuedEmailSummary>>(
+        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(replayProRes),
+      );
+      expect(replayProParsed.isError).toBe(false);
+      expect(replayProParsed.data.data.id).toBe(mcpProEmailId);
+
+      // Payload mismatch with same idempotencyKey via MCP returns CONFLICT
+      const mismatchProRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${proAiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 103,
+          method: 'tools/call',
+          params: {
+            name: 'send_email',
+            arguments: {
+              to: 'mcp-pro-recipient@example.com',
+              replyTo: 'different-reply@baas.example',
+              templateId: 'mcp_welcome_pro_v1',
+              templateData: {
+                firstName: 'Ada',
+                secretInviteCode: 'MCP_PRO_TEMPLATE_SECRET_777',
+              },
+              idempotencyKey: mcpIdemKey,
+            },
+          },
+        });
+      expect(mismatchProRes.status).toBe(200);
+      const mismatchProParsed = parseToolText<ApiErrorResponse>(
+        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(mismatchProRes),
+      );
+      expect(mismatchProParsed.isError).toBe(true);
+      expect(mismatchProParsed.data.error.code).toBe('CONFLICT');
+
+      // Wait for delivery and confirm pro fields were delivered and template_data wiped in Postgres
+      const deliveredProRow = await pollUntil(
+        () => getRawDbEmail(mcpProEmailId),
+        (row) => row?.status === 'sent',
+      );
+      expect(deliveredProRow).toMatchObject({
+        id: mcpProEmailId,
+        status: 'sent',
+        sent_by_user_id: proAiBotId,
+        to_address: 'mcp-pro-recipient@example.com',
+        reply_to: 'replies@baas.example',
+        template_id: 'mcp_welcome_pro_v1',
+        template_data: null,
+        idempotency_key: mcpIdemKey,
+      });
+
+      const deliveredProMsg = server.mailer.sentMessages.find(
+        (m) =>
+          m.idempotencyKey === mcpIdemKey && m.to === 'mcp-pro-recipient@example.com',
+      );
+      expect(deliveredProMsg).toMatchObject({
+        to: 'mcp-pro-recipient@example.com',
+        replyTo: 'replies@baas.example',
+        templateId: 'mcp_welcome_pro_v1',
+        templateData: {
+          firstName: 'Ada',
+          secretInviteCode: 'MCP_PRO_TEMPLATE_SECRET_777',
+        },
+        idempotencyKey: mcpIdemKey,
+      });
+
+      // MCP list_tables conceals template_data and request_hash on system_emails
+      const listTablesProRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${proAiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 104,
+          method: 'tools/call',
+          params: {
+            name: 'list_tables',
+            arguments: { includeSystemTables: true },
+          },
+        });
+      const listTablesProParsed = parseToolText<{
+        tables: Array<{
+          name: string;
+          readableColumns: Array<{ name: string }>;
+        }>;
+      }>(readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(listTablesProRes));
+      expect(listTablesProParsed.isError).toBe(false);
+      const emailsMeta = listTablesProParsed.data.tables.find(
+        (t) => t.name === 'system_emails',
+      );
+      const readableNames = emailsMeta?.readableColumns.map((c) => c.name) ?? [];
+      expect(readableNames).toContain('template_id');
+      expect(readableNames).toContain('idempotency_key');
+      expect(readableNames).toContain('reply_to');
+      expect(readableNames).not.toContain('template_data');
+      expect(readableNames).not.toContain('request_hash');
+
+      // MCP query_records conceals template_data & request_hash and rejects selecting them
+      const queryProRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${proAiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 105,
+          method: 'tools/call',
+          params: {
+            name: 'query_records',
+            arguments: {
+              table: 'system_emails',
+              filter: { id: { _equals: mcpProEmailId } },
+            },
+          },
+        });
+      const queryProParsed = parseToolText<ApiListResponse>(
+        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(queryProRes),
+      );
+      expect(queryProParsed.isError).toBe(false);
+      expect(queryProParsed.data.data).toHaveLength(1);
+      const queriedRow = queryProParsed.data.data[0] ?? {};
+      expect(queriedRow).toMatchObject({
+        id: mcpProEmailId,
+        reply_to: 'replies@baas.example',
+        template_id: 'mcp_welcome_pro_v1',
+        idempotency_key: mcpIdemKey,
+      });
+      expect('template_data' in queriedRow).toBe(false);
+      expect('request_hash' in queriedRow).toBe(false);
+
+      for (const concealedCol of ['template_data', 'request_hash'] as const) {
+        const selectConcealedRes = await request(server.app)
+          .post('/system/mcp')
+          .set('Authorization', `Bearer ${proAiToken}`)
+          .send({
+            jsonrpc: '2.0',
+            id: 106,
+            method: 'tools/call',
+            params: {
+              name: 'query_records',
+              arguments: {
+                table: 'system_emails',
+                select: ['id', concealedCol],
+              },
+            },
+          });
+        const selectConcealedParsed = parseToolText<ApiErrorResponse>(
+          readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(selectConcealedRes),
+        );
+        expect(selectConcealedParsed.isError).toBe(true);
+        expect(selectConcealedParsed.data.error.code).toBe('UNKNOWN_COLUMN');
+      }
     });
   });
 
@@ -3732,6 +3968,792 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           });
         }
       } finally {
+        server.emailService?.start();
+      }
+    });
+  });
+
+  describe('10. Cleanup Security Fixes & Edge Cases', () => {
+    it('conceals request_hash on GET /system/emails (omitted from payloads and rejected on select/filter/sort)', async () => {
+      const sendRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          to: 'conceal-hash@example.com',
+          subject: 'Request Hash Concealment',
+          text: 'Verify request_hash is write-only.',
+          idempotencyKey: 'conceal-request-hash-key-1',
+        });
+      expect(sendRes.status).toBe(202);
+      const emailId = readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+      // Confirm Postgres actually persisted a 64-char sha256 hex request_hash
+      const rawHashRes = await pg.pool.query<{ request_hash: string | null }>(
+        `SELECT request_hash FROM system_emails WHERE id = $1::uuid`,
+        [emailId],
+      );
+      const storedHash = rawHashRes.rows[0]?.request_hash;
+      expect(typeof storedHash).toBe('string');
+      expect(storedHash).toMatch(/^[0-9a-f]{64}$/);
+
+      // GET /system/emails/:id omits request_hash
+      const getItemRes = await request(server.app)
+        .get(`/system/emails/${emailId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      expect(getItemRes.status).toBe(200);
+      const itemData = readBody<ApiItemResponse>(getItemRes).data;
+      expect('request_hash' in itemData).toBe(false);
+      expect(JSON.stringify(getItemRes.body)).not.toContain(storedHash ?? '');
+
+      // GET /system/emails list omits request_hash
+      const listRes = await request(server.app)
+        .get(
+          `/system/emails?filter=${encodeURIComponent(JSON.stringify({ id: { _equals: emailId } }))}`,
+        )
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      expect(listRes.status).toBe(200);
+      const listRows = readBody<ApiListResponse>(listRes).data;
+      expect(listRows).toHaveLength(1);
+      expect('request_hash' in (listRows[0] ?? {})).toBe(false);
+      expect(JSON.stringify(listRes.body)).not.toContain(storedHash ?? '');
+
+      // Selecting, filtering, or sorting by request_hash is rejected with 400 UNKNOWN_COLUMN
+      const forbiddenQueries = [
+        '/system/emails?select=request_hash',
+        '/system/emails?select=id,request_hash',
+        `/system/emails/${emailId}?select=id,request_hash`,
+        `/system/emails?filter=${encodeURIComponent(JSON.stringify({ request_hash: { _isNull: false } }))}`,
+        '/system/emails?sort=request_hash',
+      ];
+      for (const queryUrl of forbiddenQueries) {
+        const badRes = await request(server.app)
+          .get(queryUrl)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(badRes.status).toBe(400);
+        expect(readBody<ApiErrorResponse>(badRes).error.code).toBe('UNKNOWN_COLUMN');
+      }
+    });
+
+    it('returns 409 CONFLICT on idempotencyKey payload mismatch and still enforces checkFilter on replay', async () => {
+      // Part 1: Payload mismatch (different subject, recipient, or body) returns 409 CONFLICT
+      const mismatchKey = 'idem-payload-mismatch-2026-12';
+      const basePayload = {
+        to: 'orig-recipient@example.com',
+        subject: 'Original Subject',
+        text: 'Original body text.',
+        idempotencyKey: mismatchKey,
+      };
+
+      const initialRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send(basePayload);
+      expect(initialRes.status).toBe(202);
+      const initialId = readBody<ApiItemResponse<QueuedEmailSummary>>(initialRes).data.id;
+
+      const mismatchVariants = [
+        { ...basePayload, subject: 'Mutated Subject' },
+        { ...basePayload, to: 'different-recipient@example.com' },
+        { ...basePayload, text: 'Mutated body text.' },
+      ];
+      for (const variant of mismatchVariants) {
+        const conflictRes = await request(server.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send(variant);
+        expect(conflictRes.status).toBe(409);
+        expect(readBody<ApiErrorResponse>(conflictRes).error).toMatchObject({
+          code: 'CONFLICT',
+          details: { field: 'idempotencyKey' },
+        });
+      }
+
+      // Exact replay still succeeds with the original id, and only 1 row exists in DB
+      const exactReplayRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send(basePayload);
+      expect(exactReplayRes.status).toBe(202);
+      expect(readBody<ApiItemResponse<QueuedEmailSummary>>(exactReplayRes).data.id).toBe(
+        initialId,
+      );
+
+      const countRes = await pg.pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM system_emails
+         WHERE idempotency_key = $1 AND sent_by_user_id = $2::uuid`,
+        [mismatchKey, adminUserId],
+      );
+      expect(countRes.rows[0]?.count).toBe('1');
+
+      // Part 2: Idempotency replay still enforces checkFilter after user's policy is tightened
+      const replayUserCreate = await request(server.app)
+        .post('/system/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          email: 'replay-policy-user@example.com',
+          password: 'ReplayUserPassword123!',
+          kind: 'human',
+          is_admin: false,
+          status: 'active',
+        });
+      expect(replayUserCreate.status).toBe(201);
+      const replayUserId =
+        readBody<ApiItemResponse<{ id: string }>>(replayUserCreate).data.id;
+
+      const replayPolicyCreate = await request(server.app)
+        .post('/system/policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'replay-tightenable-email-policy',
+          rules: [
+            {
+              table: 'system_emails',
+              action: 'create',
+              columns: '*',
+              checkFilter: {
+                to_address: { _endsWith: '@allowed.example' },
+              },
+            },
+          ],
+        });
+      expect(replayPolicyCreate.status).toBe(201);
+      const replayPolicyId =
+        readBody<ApiItemResponse<{ id: string }>>(replayPolicyCreate).data.id;
+
+      const attachReplayPolicy = await request(server.app)
+        .post('/system/user_policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ user_id: replayUserId, policy_id: replayPolicyId });
+      expect(attachReplayPolicy.status).toBe(201);
+
+      const replayLogin = await request(server.app).post('/system/login').send({
+        email: 'replay-policy-user@example.com',
+        password: 'ReplayUserPassword123!',
+      });
+      expect(replayLogin.status).toBe(200);
+      const replayUserToken =
+        readBody<ApiItemResponse<LoginPayload>>(replayLogin).data.access_token;
+
+      const replayPayload = {
+        to: 'member@allowed.example',
+        subject: 'Tightened Replay Check',
+        text: 'Allowed on first send.',
+        idempotencyKey: 'replay-checkfilter-key-1',
+      };
+
+      const firstSendRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${replayUserToken}`)
+        .send(replayPayload);
+      expect(firstSendRes.status).toBe(202);
+
+      // Tighten policy so @allowed.example is no longer permitted (only @vip.allowed.example)
+      const tightenRes = await request(server.app)
+        .patch(`/system/policies/${replayPolicyId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          rules: [
+            {
+              table: 'system_emails',
+              action: 'create',
+              columns: '*',
+              checkFilter: {
+                to_address: { _endsWith: '@vip.allowed.example' },
+              },
+            },
+          ],
+        });
+      expect(tightenRes.status).toBe(200);
+
+      // Replaying the exact same idempotencyKey + payload now fails with 403 FORBIDDEN
+      const blockedReplayRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${replayUserToken}`)
+        .send(replayPayload);
+      expect(blockedReplayRes.status).toBe(403);
+      expect(readBody<ApiErrorResponse>(blockedReplayRes).error.code).toBe('FORBIDDEN');
+
+      // Sending to the newly allowed subdomain still succeeds
+      const allowedNewRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${replayUserToken}`)
+        .send({
+          to: 'lead@vip.allowed.example',
+          subject: 'VIP Allowed',
+          text: 'Matches tightened policy.',
+          idempotencyKey: 'replay-checkfilter-key-2',
+        });
+      expect(allowedNewRes.status).toBe(202);
+      const allowedNewId =
+        readBody<ApiItemResponse<QueuedEmailSummary>>(allowedNewRes).data.id;
+      const deliveredAllowedNew = await pollUntil(
+        () => getRawDbEmail(allowedNewId),
+        (row) => row?.status === 'sent',
+      );
+      expect(deliveredAllowedNew?.status).toBe('sent');
+    });
+
+    it('wipes template_data to NULL in Postgres on permanent delivery failure (status = failed, attempts = 1)', async () => {
+      const mockRejectServer = createServer(
+        (req: IncomingMessage, res: ServerResponse) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: 'Invalid template payload containing PERM_FAIL_TPL_SECRET_999',
+              }),
+            );
+          });
+        },
+      );
+
+      await new Promise<void>((resolve) => {
+        mockRejectServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const addr = mockRejectServer.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      await server.emailService?.stop();
+
+      const failTplServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          emailTransport: 'webhook',
+          emailFrom: 'templates@baas.example',
+          emailWebhookUrl: `http://127.0.0.1:${port}/perm-fail`,
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+      await failTplServer.emailService?.stop();
+
+      try {
+        const sendRes = await request(failTplServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'perm-fail-tpl@example.com',
+            templateId: 'perm-fail-template-v1',
+            templateData: {
+              recipientName: 'Grace',
+              oneTimeSecret: 'PERM_FAIL_TPL_SECRET_999',
+            },
+          });
+        expect(sendRes.status).toBe(202);
+        const emailId = readBody<ApiItemResponse<QueuedEmailSummary>>(sendRes).data.id;
+
+        const pendingRow = await getRawDbEmail(emailId);
+        expect(pendingRow?.status).toBe('pending');
+        expect(pendingRow?.template_data).toEqual({
+          recipientName: 'Grace',
+          oneTimeSecret: 'PERM_FAIL_TPL_SECRET_999',
+        });
+
+        await failTplServer.emailService?.processDueEmailsOnce();
+
+        const failedRow = await getRawDbEmail(emailId);
+        expect(failedRow).toMatchObject({
+          id: emailId,
+          status: 'failed',
+          attempts: 1,
+          template_id: 'perm-fail-template-v1',
+          template_data: null,
+          text_body: null,
+          html_body: null,
+        });
+        expect(failedRow?.last_error).toBeTruthy();
+        expect(failedRow?.last_error ?? '').not.toContain('PERM_FAIL_TPL_SECRET_999');
+        expect(failedRow?.last_error ?? '').toContain('[REDACTED]');
+
+        // Permanent failure does not retry on subsequent ticks
+        await failTplServer.emailService?.processDueEmailsOnce();
+        const afterSecondTick = await getRawDbEmail(emailId);
+        expect(afterSecondTick?.status).toBe('failed');
+        expect(afterSecondTick?.attempts).toBe(1);
+      } finally {
+        await failTplServer.stop();
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockRejectServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+      }
+    });
+
+    it('enforces system_files rowFilter, rejects non-existent file UUIDs with 404, and permanently fails when an attached file row is deleted after enqueue', async () => {
+      const tmpStorageDir = await mkdtemp(
+        path.join(os.tmpdir(), 'baas-email-attach-edge-'),
+      );
+      const receivedPayloads: Array<Record<string, unknown>> = [];
+
+      const mockAttachServer = createServer(
+        (req: IncomingMessage, res: ServerResponse) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            receivedPayloads.push(
+              JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+                string,
+                unknown
+              >,
+            );
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ id: 'att_edge_msg_1' }));
+          });
+        },
+      );
+
+      await new Promise<void>((resolve) => {
+        mockAttachServer.listen(0, '127.0.0.1', () => {
+          resolve();
+        });
+      });
+
+      const addr = mockAttachServer.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      await server.emailService?.stop();
+
+      const attachServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          storageDriver: 'local',
+          storageLocalDir: tmpStorageDir,
+          emailTransport: 'webhook',
+          emailFrom: 'files@baas.example',
+          emailWebhookUrl: `http://127.0.0.1:${port}/attach-edge`,
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+      await attachServer.emailService?.stop();
+
+      try {
+        // Create a non-admin user with create on system_emails and own-file read/create on system_files
+        const fileOwnerCreate = await request(attachServer.app)
+          .post('/system/users')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            email: 'file-owner-sender@example.com',
+            password: 'FileOwnerPassword123!',
+            kind: 'human',
+            is_admin: false,
+            status: 'active',
+          });
+        expect(fileOwnerCreate.status).toBe(201);
+        const fileOwnerId =
+          readBody<ApiItemResponse<{ id: string }>>(fileOwnerCreate).data.id;
+
+        const fileOwnerPolicyRes = await request(attachServer.app)
+          .post('/system/policies')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            name: 'own-files-and-email-sender',
+            rules: [
+              {
+                table: 'system_emails',
+                action: 'create',
+                columns: '*',
+              },
+              {
+                table: 'system_files',
+                action: 'create',
+                columns: '*',
+              },
+              {
+                table: 'system_files',
+                action: 'read',
+                columns: '*',
+                rowFilter: {
+                  uploaded_by: { _equals: '$USER_ID' },
+                },
+              },
+            ],
+          });
+        expect(fileOwnerPolicyRes.status).toBe(201);
+        const fileOwnerPolicyId =
+          readBody<ApiItemResponse<{ id: string }>>(fileOwnerPolicyRes).data.id;
+
+        const attachOwnerPolicyRes = await request(attachServer.app)
+          .post('/system/user_policies')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({ user_id: fileOwnerId, policy_id: fileOwnerPolicyId });
+        expect(attachOwnerPolicyRes.status).toBe(201);
+
+        const fileOwnerLogin = await request(attachServer.app)
+          .post('/system/login')
+          .send({
+            email: 'file-owner-sender@example.com',
+            password: 'FileOwnerPassword123!',
+          });
+        expect(fileOwnerLogin.status).toBe(200);
+        const fileOwnerToken =
+          readBody<ApiItemResponse<LoginPayload>>(fileOwnerLogin).data.access_token;
+
+        // Admin uploads a private file; fileOwner uploads their own file
+        const adminFileBytes = Buffer.from('ADMIN_PRIVATE_DOCUMENT', 'utf8');
+        const adminUploadRes = await request(attachServer.app)
+          .post('/system/files/upload')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .attach('file', adminFileBytes, {
+            filename: 'admin-private.txt',
+            contentType: 'text/plain',
+          });
+        expect(adminUploadRes.status).toBe(201);
+        const adminFileId =
+          readBody<ApiItemResponse<{ id: string }>>(adminUploadRes).data.id;
+
+        const ownerFileBytes = Buffer.from('OWNER_REPORT_CONTENTS', 'utf8');
+        const ownerUploadRes = await request(attachServer.app)
+          .post('/system/files/upload')
+          .set('Authorization', `Bearer ${fileOwnerToken}`)
+          .attach('file', ownerFileBytes, {
+            filename: 'owner-report.txt',
+            contentType: 'text/plain',
+          });
+        expect(ownerUploadRes.status).toBe(201);
+        const ownerFileId =
+          readBody<ApiItemResponse<{ id: string }>>(ownerUploadRes).data.id;
+
+        // 1. rowFilter blocks attaching admin's file -> 404 NOT_FOUND
+        const attachOtherRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${fileOwnerToken}`)
+          .send({
+            to: 'recipient@example.com',
+            subject: 'Should Fail RowFilter',
+            text: 'Trying to attach admin file.',
+            attachments: [adminFileId],
+          });
+        expect(attachOtherRes.status).toBe(404);
+        expect(readBody<ApiErrorResponse>(attachOtherRes).error.code).toBe('NOT_FOUND');
+
+        // 2. rowFilter allows attaching the user's own file -> 202 Accepted and delivers bytes
+        const attachOwnRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${fileOwnerToken}`)
+          .send({
+            to: 'recipient@example.com',
+            subject: 'Own File Attached',
+            text: 'Attaching my own file.',
+            attachments: [ownerFileId],
+          });
+        expect(attachOwnRes.status).toBe(202);
+        const ownEmailId =
+          readBody<ApiItemResponse<QueuedEmailSummary>>(attachOwnRes).data.id;
+
+        await attachServer.emailService?.processDueEmailsOnce();
+
+        const ownDelivered = await getRawDbEmail(ownEmailId);
+        expect(ownDelivered?.status).toBe('sent');
+        expect(receivedPayloads).toHaveLength(1);
+        const ownPayload = receivedPayloads[0] as {
+          attachments?: Array<{
+            filename: string;
+            contentType: string;
+            contentBase64: string;
+          }>;
+        };
+        expect(ownPayload.attachments).toHaveLength(1);
+        expect(ownPayload.attachments?.[0]?.filename).toBe('owner-report.txt');
+        expect(
+          Buffer.from(ownPayload.attachments?.[0]?.contentBase64 ?? '', 'base64').equals(
+            ownerFileBytes,
+          ),
+        ).toBe(true);
+
+        // 3. Attaching a non-existent system_files UUID as admin returns 404 NOT_FOUND
+        const missingUuidRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'recipient@example.com',
+            subject: 'Non-existent File UUID',
+            text: 'Should 404.',
+            attachments: ['00000000-0000-4000-8000-999999999999'],
+          });
+        expect(missingUuidRes.status).toBe(404);
+        expect(readBody<ApiErrorResponse>(missingUuidRes).error.code).toBe('NOT_FOUND');
+
+        // 4. Deleting a system_files row after enqueue causes permanent delivery failure (attempts = 1, no retries)
+        const ephemeralUploadRes = await request(attachServer.app)
+          .post('/system/files/upload')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .attach('file', Buffer.from('EPHEMERAL_FILE_DATA', 'utf8'), {
+            filename: 'ephemeral.txt',
+            contentType: 'text/plain',
+          });
+        expect(ephemeralUploadRes.status).toBe(201);
+        const ephemeralFileId =
+          readBody<ApiItemResponse<{ id: string }>>(ephemeralUploadRes).data.id;
+
+        const queuedEphemeralRes = await request(attachServer.app)
+          .post('/system/emails/send')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            to: 'recipient@example.com',
+            subject: 'Deleted File Before Delivery',
+            text: 'Attachment will be removed before worker runs.',
+            attachments: [ephemeralFileId],
+          });
+        expect(queuedEphemeralRes.status).toBe(202);
+        const ephemeralEmailId =
+          readBody<ApiItemResponse<QueuedEmailSummary>>(queuedEphemeralRes).data.id;
+
+        const deleteFileRes = await request(attachServer.app)
+          .delete(`/system/files/${ephemeralFileId}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`);
+        expect(deleteFileRes.status).toBe(200);
+
+        await attachServer.emailService?.processDueEmailsOnce();
+
+        const failedEphemeralRow = await getRawDbEmail(ephemeralEmailId);
+        expect(failedEphemeralRow).toMatchObject({
+          id: ephemeralEmailId,
+          status: 'failed',
+          attempts: 1,
+          text_body: null,
+          html_body: null,
+        });
+        expect(failedEphemeralRow?.last_error ?? '').toContain(ephemeralFileId);
+
+        // Subsequent ticks do not retry permanently failed attachment delivery
+        await attachServer.emailService?.processDueEmailsOnce();
+        const afterRetryCheck = await getRawDbEmail(ephemeralEmailId);
+        expect(afterRetryCheck?.status).toBe('failed');
+        expect(afterRetryCheck?.attempts).toBe(1);
+      } finally {
+        await attachServer.stop();
+        server.emailService?.start();
+        await new Promise<void>((resolve, reject) => {
+          mockAttachServer.close((err) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
+        await rm(tmpStorageDir, { recursive: true, force: true });
+      }
+    });
+
+    it('enforces checkFilter on template_id and from_address columns (403 FORBIDDEN on mismatch, 202 on match)', async () => {
+      const scopedUserCreate = await request(server.app)
+        .post('/system/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          email: 'pro-checkfilter-sender@example.com',
+          password: 'ProCheckFilterPassword123!',
+          kind: 'human',
+          is_admin: false,
+          status: 'active',
+        });
+      expect(scopedUserCreate.status).toBe(201);
+      const scopedUserId =
+        readBody<ApiItemResponse<{ id: string }>>(scopedUserCreate).data.id;
+
+      const scopedPolicyRes = await request(server.app)
+        .post('/system/policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'scoped-template-and-from-policy',
+          rules: [
+            {
+              table: 'system_emails',
+              action: 'create',
+              columns: '*',
+              checkFilter: {
+                _and: [
+                  { template_id: { _startsWith: 'approved_' } },
+                  { from_address: { _equals: 'Billing <billing@baas.example>' } },
+                ],
+              },
+            },
+          ],
+        });
+      expect(scopedPolicyRes.status).toBe(201);
+      const scopedPolicyId =
+        readBody<ApiItemResponse<{ id: string }>>(scopedPolicyRes).data.id;
+
+      const attachScopedPolicyRes = await request(server.app)
+        .post('/system/user_policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ user_id: scopedUserId, policy_id: scopedPolicyId });
+      expect(attachScopedPolicyRes.status).toBe(201);
+
+      const scopedLoginRes = await request(server.app).post('/system/login').send({
+        email: 'pro-checkfilter-sender@example.com',
+        password: 'ProCheckFilterPassword123!',
+      });
+      expect(scopedLoginRes.status).toBe(200);
+      const scopedToken =
+        readBody<ApiItemResponse<LoginPayload>>(scopedLoginRes).data.access_token;
+
+      // Disallowed template_id -> 403 FORBIDDEN + rollback
+      const badTplRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${scopedToken}`)
+        .send({
+          to: 'customer@example.com',
+          from: 'Billing <billing@baas.example>',
+          templateId: 'unapproved_promo_v1',
+          templateData: { name: 'Alex' },
+        });
+      expect(badTplRes.status).toBe(403);
+      expect(readBody<ApiErrorResponse>(badTplRes).error.code).toBe('FORBIDDEN');
+
+      // Disallowed from_address -> 403 FORBIDDEN + rollback
+      const badFromRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${scopedToken}`)
+        .send({
+          to: 'customer@example.com',
+          from: 'Spoofed CEO <ceo@baas.example>',
+          templateId: 'approved_receipt_v1',
+          templateData: { name: 'Alex' },
+        });
+      expect(badFromRes.status).toBe(403);
+      expect(readBody<ApiErrorResponse>(badFromRes).error.code).toBe('FORBIDDEN');
+
+      // Confirm rolled-back inserts left 0 rows for this user
+      const blockedCountRes = await pg.pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM system_emails
+         WHERE sent_by_user_id = $1::uuid`,
+        [scopedUserId],
+      );
+      expect(blockedCountRes.rows[0]?.count).toBe('0');
+
+      // Matching template_id AND from_address -> 202 Accepted
+      const allowedRes = await request(server.app)
+        .post('/system/emails/send')
+        .set('Authorization', `Bearer ${scopedToken}`)
+        .send({
+          to: 'customer@example.com',
+          from: 'Billing <billing@baas.example>',
+          templateId: 'approved_receipt_v1',
+          templateData: { name: 'Alex' },
+        });
+      expect(allowedRes.status).toBe(202);
+      const allowedSummary =
+        readBody<ApiItemResponse<QueuedEmailSummary>>(allowedRes).data;
+      expect(allowedSummary.template_id).toBe('approved_receipt_v1');
+
+      const deliveredAllowed = await pollUntil(
+        () => getRawDbEmail(allowedSummary.id),
+        (row) => row?.status === 'sent',
+      );
+      expect(deliveredAllowed).toMatchObject({
+        status: 'sent',
+        from_address: 'Billing <billing@baas.example>',
+        template_id: 'approved_receipt_v1',
+        template_data: null,
+        sent_by_user_id: scopedUserId,
+      });
+    });
+
+    it('includes the default plain-text fallback alongside rendered HTML when EMAIL_PASSWORD_RESET_HTML is set without EMAIL_PASSWORD_RESET_TEXT', async () => {
+      const htmlOnlyEmail = 'branded-html-only@example.com';
+      const createUserRes = await request(server.app)
+        .post('/system/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          email: htmlOnlyEmail,
+          password: 'HtmlOnlyInitialPassword123!',
+          kind: 'human',
+          is_admin: false,
+          status: 'active',
+        });
+      expect(createUserRes.status).toBe(201);
+
+      await server.emailService?.stop();
+
+      const htmlOnlyServer = await createBaasServer({
+        dbClient: server.dbClient,
+        config: {
+          databaseUrl: pg.connectionString,
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          jwtSecret: server.config.jwtSecret,
+          cursorSecret: server.config.cursorSecret,
+          emailTransport: 'log',
+          emailFrom: 'brand@baas.example',
+          passwordResetUrlBase: 'https://app.baas.example/reset-html?src=web',
+          passwordResetTtlSeconds: 1200,
+          emailPasswordResetHtml:
+            '<h1>Reset</h1><p>For {{email}} ({{expires_in_minutes}}m): <a href="{{url}}">Reset Password</a></p>',
+          triggersWorkerEnabled: false,
+          logRequests: false,
+        },
+      });
+
+      try {
+        const reqRes = await request(htmlOnlyServer.app)
+          .post('/system/password_reset/request')
+          .send({ email: htmlOnlyEmail });
+        expect(reqRes.status).toBe(200);
+
+        const msg = htmlOnlyServer.mailer.sentMessages.find(
+          (m) => m.to === htmlOnlyEmail && m.subject === 'Reset your password',
+        );
+        expect(msg).toBeDefined();
+
+        // Rendered HTML with HTML-escaped '&amp;token='
+        expect(msg?.html).toContain(
+          `<h1>Reset</h1><p>For ${htmlOnlyEmail} (20m): <a href="https://app.baas.example/reset-html?src=web&amp;token=`,
+        );
+
+        // Default plain-text fallback is included alongside HTML
+        expect(msg?.text).toContain('Use the following link to reset your password:');
+        expect(msg?.text).toContain('https://app.baas.example/reset-html?src=web&token=');
+        expect(msg?.text).toContain('This link expires in 20 minutes.');
+
+        // Verify the token from the fallback plain-text body actually resets the password
+        const match = /[?&]token=([^\s&"'<>]+)/.exec(msg?.text ?? '');
+        const token = match?.[1] ? decodeURIComponent(match[1]) : '';
+        expect(token.length).toBeGreaterThan(10);
+
+        const confirmRes = await request(htmlOnlyServer.app)
+          .post('/system/password_reset/confirm')
+          .send({
+            token,
+            new_password: 'HtmlOnlyNewPassword456!',
+          });
+        expect(confirmRes.status).toBe(200);
+
+        const loginRes = await request(htmlOnlyServer.app).post('/system/login').send({
+          email: htmlOnlyEmail,
+          password: 'HtmlOnlyNewPassword456!',
+        });
+        expect(loginRes.status).toBe(200);
+      } finally {
+        await htmlOnlyServer.stop();
         server.emailService?.start();
       }
     });

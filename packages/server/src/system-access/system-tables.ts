@@ -653,6 +653,7 @@ export async function bootstrapSystemTables(
         template_data jsonb,
         attachment_file_ids uuid[],
         idempotency_key text,
+        request_hash text,
         provider text,
         provider_message_id text,
         sent_by_user_id uuid REFERENCES ${sql.id(schema, 'system_users')}(id) ON DELETE SET NULL,
@@ -677,8 +678,15 @@ export async function bootstrapSystemTables(
         ADD COLUMN IF NOT EXISTS template_data jsonb,
         ADD COLUMN IF NOT EXISTS attachment_file_ids uuid[],
         ADD COLUMN IF NOT EXISTS idempotency_key text,
+        ADD COLUMN IF NOT EXISTS request_hash text,
         ADD COLUMN IF NOT EXISTS provider text,
         ADD COLUMN IF NOT EXISTS provider_message_id text
+    `.execute(trx);
+
+    await sql`
+      UPDATE ${sql.id(schema, 'system_emails')}
+      SET to_addresses = ARRAY[to_address]
+      WHERE cardinality(to_addresses) = 0
     `.execute(trx);
 
     await sql`

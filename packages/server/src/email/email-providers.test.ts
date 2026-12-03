@@ -895,9 +895,10 @@ describe('createMailgunEmailProvider', () => {
     expect(euUrl).toBe('https://api.eu.mailgun.net/v3/eu.example.com/messages');
     const euForm = euInit.body as FormData;
     expect(euForm.get('template')).toBe('password-reset');
-    expect(euForm.get('h:X-Mailgun-Variables')).toBe(
+    expect(euForm.get('t:variables')).toBe(
       JSON.stringify({ url: 'https://eu.example.com/reset' }),
     );
+    expect(euForm.get('h:X-Mailgun-Variables')).toBeNull();
     expect(euForm.get('text')).toBeNull();
   });
 
@@ -1764,6 +1765,101 @@ describe('loadServerConfig email configuration', () => {
     );
   });
 
+  it('validates EMAIL_FROM, SES_REGION, MAILGUN_DOMAIN, EMAIL_WEBHOOK_URL, SMTP template guard, and control chars / lengths', () => {
+    expect(loadServerConfig({ ...baseEnv, EMAIL_FROM: '   ' }).emailFrom).toBe(
+      'noreply@localhost',
+    );
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_FROM: '  Acme Team <noreply@example.com>  ',
+      }).emailFrom,
+    ).toBe('Acme Team <noreply@example.com>');
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_FROM: 'Dev Bot <noreply@localhost>',
+      }).emailFrom,
+    ).toBe('Dev Bot <noreply@localhost>');
+    expect(
+      loadServerConfig({
+        ...baseEnv,
+        SMTP_HOST: '  smtp.example.com  ',
+        SMTP_USER: '  mailer  ',
+        EMAIL_WEBHOOK_URL: '  https://hooks.example.com/send  ',
+      }),
+    ).toMatchObject({
+      smtpHost: 'smtp.example.com',
+      smtpUser: 'mailer',
+      emailWebhookUrl: 'https://hooks.example.com/send',
+    });
+
+    for (const badFrom of [
+      'not-an-email',
+      'user@singlelabel',
+      'noreply@example.com\r\nBcc: evil@example.com',
+      'Acme, Inc <noreply@example.com>',
+      '"Acme" <noreply@example.com>',
+      'Acme (Ops) <noreply@example.com>',
+      'Acme; Ops <noreply@example.com>',
+      'Acme: Ops <noreply@example.com>',
+      'Acme \\ Ops <noreply@example.com>',
+    ]) {
+      expect(() => loadServerConfig({ ...baseEnv, EMAIL_FROM: badFrom })).toThrow(
+        'EMAIL_FROM must be a valid single-line sender address',
+      );
+    }
+
+    expect(() =>
+      loadServerConfig({ ...baseEnv, SES_REGION: 'us-east-1.attacker.com#' }),
+    ).toThrow('SES_REGION must contain only letters, numbers, and hyphens');
+
+    expect(() => loadServerConfig({ ...baseEnv, MAILGUN_DOMAIN: '../evil' })).toThrow(
+      'MAILGUN_DOMAIN must be a valid domain name',
+    );
+
+    expect(() =>
+      loadServerConfig({ ...baseEnv, EMAIL_WEBHOOK_URL: 'ftp://hooks.example.com' }),
+    ).toThrow('EMAIL_WEBHOOK_URL must use http:// or https:// protocol');
+
+    for (const envKey of [
+      'EMAIL_API_KEY',
+      'POSTMARK_MESSAGE_STREAM',
+      'SES_ACCESS_KEY_ID',
+      'SES_CONFIGURATION_SET',
+      'EMAIL_PASSWORD_RESET_TEMPLATE_ID',
+      'EMAIL_MAGIC_LINK_TEMPLATE_ID',
+    ]) {
+      expect(() => loadServerConfig({ ...baseEnv, [envKey]: 'val\x07ue' })).toThrow(
+        `${envKey} must not contain control characters`,
+      );
+    }
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_PASSWORD_RESET_TEMPLATE_ID: 't'.repeat(256),
+      }),
+    ).toThrow('EMAIL_PASSWORD_RESET_TEMPLATE_ID must not exceed 255 characters');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_MAGIC_LINK_SUBJECT: 's'.repeat(999),
+      }),
+    ).toThrow('EMAIL_MAGIC_LINK_SUBJECT must not exceed 998 characters');
+
+    expect(() =>
+      loadServerConfig({
+        ...baseEnv,
+        EMAIL_TRANSPORT: 'smtp',
+        EMAIL_PASSWORD_RESET_TEMPLATE_ID: 'tpl_reset',
+      }),
+    ).toThrow(
+      'EMAIL_PASSWORD_RESET_TEMPLATE_ID and EMAIL_MAGIC_LINK_TEMPLATE_ID cannot be used when EMAIL_TRANSPORT is "smtp"',
+    );
+  });
+
   it('documents EMAIL_API_KEY and updated EMAIL_TRANSPORT in SERVER_CONFIG_SPECS', () => {
     const apiKeySpec = SERVER_CONFIG_SPECS.find(
       (spec) => spec.envVar === 'EMAIL_API_KEY',
@@ -1787,6 +1883,240 @@ describe('loadServerConfig email configuration', () => {
     expect(transportSpec?.description).toContain('sendgrid');
     expect(transportSpec?.description).toContain('mailgun');
     expect(transportSpec?.description).toContain('ses');
+  });
+});
+
+describe('email provider hardening and mailer production guard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('rejects invalid Mailgun domain and SES region with permanent EmailDeliveryError', async () => {
+    const mailgun = createMailgunEmailProvider({
+      apiKey: 'key-123',
+      domain: '../evil.example.com',
+    });
+    await expect(
+      mailgun.send({
+        from: 'noreply@example.com',
+        to: 'user@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toMatchObject({
+      name: 'EmailDeliveryError',
+      permanent: true,
+      message: 'MAILGUN_DOMAIN must be a valid domain name',
+    });
+
+    const ses = createSesEmailProvider({
+      region: 'us-east-1.evil.com#',
+      accessKeyId: 'AKIA123',
+      secretAccessKey: 'secret123',
+    });
+    await expect(
+      ses.send({
+        from: 'noreply@example.com',
+        to: 'user@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toMatchObject({
+      name: 'EmailDeliveryError',
+      permanent: true,
+      message: 'SES_REGION must contain only letters, numbers, and hyphens',
+    });
+  });
+
+  it('uses Postmark TemplateAlias for 0 or > 32-bit numeric template IDs', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ MessageID: 'pm-1' }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ MessageID: 'pm-2' }), { status: 200 }),
+      );
+
+    const provider = createPostmarkEmailProvider({ apiKey: 'pm-token' });
+    await provider.send({
+      from: 'noreply@example.com',
+      to: 'user@example.com',
+      templateId: '0',
+    });
+    await provider.send({
+      from: 'noreply@example.com',
+      to: 'user@example.com',
+      templateId: '2147483648',
+    });
+
+    const firstBody = JSON.parse(
+      (fetchSpy.mock.calls[0]?.[1] as RequestInit).body as string,
+    ) as Record<string, unknown>;
+    const secondBody = JSON.parse(
+      (fetchSpy.mock.calls[1]?.[1] as RequestInit).body as string,
+    ) as Record<string, unknown>;
+    expect(firstBody.TemplateId).toBeUndefined();
+    expect(firstBody.TemplateAlias).toBe('0');
+    expect(secondBody.TemplateId).toBeUndefined();
+    expect(secondBody.TemplateAlias).toBe('2147483648');
+  });
+
+  it('parses balanced quoted display names and unescapes quotes/backslashes in SendGrid addresses', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+
+    const provider = createSendGridEmailProvider({ apiKey: 'SG.key' });
+    await provider.send({
+      from: '"Acme \\"Pro\\" \\\\ Ops" <ops@example.com>',
+      to: 'user@example.com',
+      subject: 'Hi',
+      text: 'Body',
+    });
+    await provider.send({
+      from: '"Alice" and "Bob" <team@example.com>',
+      to: 'user@example.com',
+      subject: 'Hi',
+      text: 'Body',
+    });
+
+    const firstBody = JSON.parse(
+      (fetchSpy.mock.calls[0]?.[1] as RequestInit).body as string,
+    ) as { from: { name?: string; email: string } };
+    const secondBody = JSON.parse(
+      (fetchSpy.mock.calls[1]?.[1] as RequestInit).body as string,
+    ) as { from: { name?: string; email: string } };
+    expect(firstBody.from).toEqual({
+      name: 'Acme "Pro" \\ Ops',
+      email: 'ops@example.com',
+    });
+    expect(secondBody.from).toEqual({
+      name: '"Alice" and "Bob"',
+      email: 'team@example.com',
+    });
+  });
+
+  it('caps providerMessageId to 512 chars across JSON, SendGrid header, and SMTP messageId, and passes SMTP timeouts', async () => {
+    const oversizedId = 'm'.repeat(600);
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: oversizedId }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 202,
+          headers: { 'x-message-id': oversizedId },
+        }),
+      );
+
+    const resend = createResendEmailProvider({ apiKey: 're_123' });
+    const resendRes = await resend.send({
+      from: 'noreply@example.com',
+      to: 'user@example.com',
+      subject: 'Hi',
+      text: 'Body',
+    });
+    expect(resendRes?.providerMessageId?.length).toBe(512);
+
+    const sendgrid = createSendGridEmailProvider({ apiKey: 'SG.123' });
+    const sgRes = await sendgrid.send({
+      from: 'noreply@example.com',
+      to: 'user@example.com',
+      subject: 'Hi',
+      text: 'Body',
+    });
+    expect(sgRes?.providerMessageId?.length).toBe(512);
+
+    const sendMailSpy = vi.fn().mockResolvedValue({ messageId: oversizedId });
+    const createTransportSpy = vi
+      .spyOn(nodemailer, 'createTransport')
+      .mockReturnValue({ sendMail: sendMailSpy } as never);
+
+    const smtp = createSmtpEmailProvider({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+    });
+    const smtpRes = await smtp.send({
+      from: 'noreply@example.com',
+      to: 'user@example.com',
+      subject: 'Hi',
+      text: 'Body',
+    });
+    expect(smtpRes?.providerMessageId?.length).toBe(512);
+    expect(createTransportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectionTimeout: 15_000,
+        greetingTimeout: 15_000,
+        socketTimeout: 30_000,
+      }),
+    );
+  });
+
+  it('redacts normalized webhook URL and query string on webhook errors', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        'Failed calling https://hooks.example.com/?api_key=super_secret_token and ?api_key=super_secret_token',
+        { status: 502 },
+      ),
+    );
+
+    const webhook = createWebhookEmailProvider({
+      webhookUrl: 'https://hooks.example.com?api_key=super_secret_token',
+    });
+
+    await expect(
+      webhook.send({
+        from: 'noreply@example.com',
+        to: 'user@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toThrow(/\[REDACTED\]/);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('Error for ?api_key=super_secret_token', { status: 502 }),
+    );
+    try {
+      await webhook.send({
+        from: 'noreply@example.com',
+        to: 'user@example.com',
+        subject: 'Hi',
+        text: 'Body',
+      });
+      expect.unreachable('Expected webhook failure');
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(EmailDeliveryError);
+      expect((err as EmailDeliveryError).message).not.toContain('super_secret_token');
+    }
+  });
+
+  it('does not retain sentMessages in memory when NODE_ENV is production', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      const mailer = createMailer({
+        emailTransport: 'log',
+        emailFrom: 'noreply@example.com',
+        smtpPort: 587,
+        smtpSecure: false,
+      });
+      await mailer.send({
+        to: 'user@example.com',
+        subject: 'Secret token',
+        text: 'https://app.example.com/reset?token=secret',
+      });
+      expect(mailer.sentMessages).toHaveLength(0);
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+    }
   });
 });
 
@@ -2180,6 +2510,206 @@ describe('validateSendEmailPayload', () => {
       );
     }
   });
+
+  it('rejects NUL bytes in templateData (values, nested objects/arrays, keys) and excessive nesting depth (> 64)', () => {
+    const nulTemplateDataPayloads: Record<string, unknown>[] = [
+      // Top-level string value
+      { greeting: 'hello\0world' },
+      // Nested object string value
+      { user: { profile: { name: 'Ada\0Lovelace' } } },
+      // Nested array string value & object inside array
+      { tags: ['valid', 'bad\0tag'] },
+      { items: [{ nested: ['ok', 'inner\0nul'] }] },
+      // Top-level and nested object keys
+      { 'bad\0key': 'safe-value' },
+      { outer: { 'nested\0key': 123 } },
+    ];
+
+    for (const templateData of nulTemplateDataPayloads) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            templateId: 'tpl_nul_check',
+            templateData,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'templateData' },
+        },
+      );
+    }
+
+    const buildNestedObject = (depth: number): Record<string, unknown> => {
+      let current: Record<string, unknown> = { leaf: 'ok' };
+      for (let i = 1; i < depth; i += 1) {
+        current = { next: current };
+      }
+      return current;
+    };
+
+    // Depth 64 (root at depth 0, leaf value at depth 64) succeeds
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        templateId: 'tpl_depth_ok',
+        templateData: buildNestedObject(64),
+      }).templateId,
+    ).toBe('tpl_depth_ok');
+
+    // Depth 65 (exceeds MAX_TEMPLATE_DATA_DEPTH = 64) is rejected
+    expectSyncAppError(
+      () =>
+        validateSendEmailPayload({
+          to: 'alex@example.com',
+          templateId: 'tpl_depth_too_deep',
+          templateData: buildNestedObject(65),
+        }),
+      {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'templateData' },
+      },
+    );
+
+    // Excessive array nesting inside templateData (> 64) is also rejected
+    let deepArray: unknown = 'leaf';
+    for (let i = 0; i < 65; i += 1) {
+      deepArray = [deepArray];
+    }
+    expectSyncAppError(
+      () =>
+        validateSendEmailPayload({
+          to: 'alex@example.com',
+          templateId: 'tpl_array_depth_too_deep',
+          templateData: { nested: deepArray },
+        }),
+      {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'templateData' },
+      },
+    );
+  });
+
+  it('rejects header/address injection in from and replyTo and ASCII control characters in to/cc/bcc/subject/templateId', () => {
+    const headerInjectionValues = [
+      'attacker@evil.com, Support <support@acme.com>',
+      'Support; Evil <support@acme.com>',
+      'support@acme.com; evil@evil.com',
+      '"Support" <support@acme.com>',
+      'support"evil@acme.com',
+      'Support\x07 <support@acme.com>',
+      'support\x07@acme.com',
+      'Support\x1b <support@acme.com>',
+      'support\x7f@acme.com',
+    ];
+
+    for (const field of ['from', 'replyTo'] as const) {
+      for (const badAddr of headerInjectionValues) {
+        expectSyncAppError(
+          () =>
+            validateSendEmailPayload({
+              to: 'alex@example.com',
+              subject: 'Hi',
+              text: 'Body',
+              [field]: badAddr,
+            }),
+          {
+            code: 'VALIDATION_ERROR',
+            details: { field },
+          },
+        );
+      }
+    }
+
+    // Control characters in to, cc, bcc
+    for (const field of ['to', 'cc', 'bcc'] as const) {
+      for (const badRecipient of [
+        'alex\x07@example.com',
+        'alex\x1f@example.com',
+        'alex\x7f@example.com',
+      ]) {
+        expectSyncAppError(
+          () =>
+            validateSendEmailPayload({
+              to: 'ok@example.com',
+              subject: 'Hi',
+              text: 'Body',
+              [field]: badRecipient,
+            }),
+          {
+            code: 'VALIDATION_ERROR',
+            details: { field },
+          },
+        );
+      }
+    }
+
+    // Control characters in subject
+    for (const badSubject of ['Hello\x07World', 'Hello\x1fWorld', 'Hello\x7fWorld']) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: badSubject,
+            text: 'Body',
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'subject' },
+        },
+      );
+    }
+
+    // Control characters in templateId
+    for (const badTemplateId of ['tpl\x07_v1', 'tpl\x1f_v1', 'tpl\x7f_v1']) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            templateId: badTemplateId,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'templateId' },
+        },
+      );
+    }
+  });
+
+  it('rejects non-ASCII and whitespace characters in idempotencyKey', () => {
+    expect(
+      validateSendEmailPayload({
+        to: 'alex@example.com',
+        subject: 'Hi',
+        text: 'Body',
+        idempotencyKey: 'ord_2026-12-02:retry#1',
+      }).idempotencyKey,
+    ).toBe('ord_2026-12-02:retry#1');
+
+    for (const badKey of [
+      'key-€-1',
+      'key with space',
+      'key\twith\ttab',
+      'clé-française',
+      'key-🚀-1',
+      'key\x07bell',
+      'key\x7fdel',
+    ]) {
+      expectSyncAppError(
+        () =>
+          validateSendEmailPayload({
+            to: 'alex@example.com',
+            subject: 'Hi',
+            text: 'Body',
+            idempotencyKey: badKey,
+          }),
+        {
+          code: 'VALIDATION_ERROR',
+          details: { field: 'idempotencyKey' },
+        },
+      );
+    }
+  });
 });
 
 describe('createEmailService unit behavior', () => {
@@ -2196,6 +2726,65 @@ describe('createEmailService unit behavior', () => {
     roleIds: [],
     userKind: 'human',
   };
+
+  it('rejects idempotencyKey with 422 VALIDATION_ERROR when actor.userId is undefined or null', async () => {
+    const { dbClient, queries } = createMockDbClient();
+    const allowGate: AccessGate = {
+      authorizeTableAction: () =>
+        Promise.resolve({
+          allowed: true,
+          allowedFields: '*',
+          rowFilter: null,
+          checkFilter: null,
+        }),
+      authorizeSystemAction: () => Promise.resolve(true),
+    };
+
+    const service = createEmailService({
+      dbClient,
+      config: {
+        databaseSchema: 'public',
+        enableSystemTables: true,
+        emailTransport: 'log',
+        emailFrom: 'noreply@example.com',
+      },
+      accessGate: allowGate,
+      getSchemaRegistry: () => createTestSchemaRegistry(),
+      providerRegistry: createEmailProviderRegistry([createLogEmailProvider()]),
+    });
+
+    const undefinedUserActor = {
+      userId: undefined,
+      isAdmin: false,
+      roleIds: [],
+      userKind: null,
+    } as unknown as RequestActor;
+
+    const nullUserActor: RequestActor = {
+      userId: null,
+      isAdmin: false,
+      roleIds: [],
+      userKind: null,
+    };
+
+    for (const actor of [undefinedUserActor, nullUserActor]) {
+      await expect(
+        service.sendEmail(actor, {
+          to: 'alex@example.com',
+          subject: 'Anonymous Idempotency',
+          text: 'Should be rejected',
+          idempotencyKey: 'anon-idem-key-1',
+        }),
+      ).rejects.toMatchObject({
+        name: 'AppError',
+        code: 'VALIDATION_ERROR',
+        status: 422,
+        details: { field: 'idempotencyKey' },
+      });
+    }
+
+    expect(queries).toHaveLength(0);
+  });
 
   it('checks create permission BEFORE payload validation and returns NOT_FOUND when unauthorized or system tables disabled', async () => {
     const { dbClient, queries } = createMockDbClient();

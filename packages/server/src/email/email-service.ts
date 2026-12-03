@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   combineFiltersWithAnd,
   combineFiltersWithOr,
@@ -9,6 +10,7 @@ import type { RequestActor } from '../auth/request-actor.js';
 import type { KyselyExecutor } from '../db/database-types.js';
 import { AppError, mapDatabaseError } from '../errors/app-error.js';
 import { compileFilterToSql } from '../query-engine/filter-compiler.js';
+import type { TableSchema } from '../schema/schema-types.js';
 import {
   EmailDeliveryError,
   isPermanentEmailError,
@@ -20,6 +22,7 @@ import {
   type SendEmailInput,
   type ValidatedSendEmailInput,
 } from './email-types.js';
+import { redactSecretsFromText, stripNullCharacters } from './providers.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_CONCURRENCY = 5;
@@ -33,6 +36,10 @@ const MAX_EMAIL_SUBJECT_LENGTH = 998;
 const MAX_TEMPLATE_ID_LENGTH = 255;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
 const MAX_EMAIL_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_FILENAME_LENGTH = 255;
+const MAX_PROVIDER_MESSAGE_ID_LENGTH = 512;
+const MAX_TEMPLATE_DATA_DEPTH = 64;
+const MIN_REDACTED_TEMPLATE_VALUE_LENGTH = 8;
 const MAX_LAST_ERROR_LENGTH = 1_000;
 const SYSTEM_SENDER_SENTINEL_UUID = '00000000-0000-0000-0000-000000000000';
 
@@ -51,7 +58,19 @@ const ALLOWED_EMAIL_PAYLOAD_KEYS: ReadonlySet<string> = new Set([
   'idempotencyKey',
 ]);
 
-const SINGLE_EMAIL_ADDRESS_PATTERN = /^[^\s@,\r\n<>]+@[^\s@,\r\n<>]+\.[^\s@,\r\n<>]+$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_GLOBAL_PATTERN = /[\x00-\x1f\x7f]/g;
+// eslint-disable-next-line no-control-regex
+const UNSAFE_ATTACHMENT_FILENAME_CHARS = /[\x00-\x1f\x7f/\\";]/g;
+const SINGLE_EMAIL_ADDRESS_PATTERN =
+  // eslint-disable-next-line no-control-regex
+  /^[^\s@,\r\n<>;"\\:\x00-\x1f\x7f]+@[^\s@,\r\n<>;"\\:\x00-\x1f\x7f]+\.[^\s@,\r\n<>;"\\:\x00-\x1f\x7f]+$/;
+const DISPLAY_HEADER_ADDRESS_PATTERN =
+  // eslint-disable-next-line no-control-regex
+  /^([^<>,;:"\\()\x00-\x1f\x7f]+)<\s*([^<>\s@,\r\n;"\\:\x00-\x1f\x7f]+@[^<>\s@,\r\n;"\\:\x00-\x1f\x7f]+\.[^<>\s@,\r\n;"\\:\x00-\x1f\x7f]+)\s*>$/;
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]+$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createEmailService(deps: EmailServiceDependencies): EmailService {
@@ -208,6 +227,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
       byId.set(row.id, row);
     }
 
+    const resolvedMeta: AttachmentFileMetadataRow[] = [];
     let declaredTotalBytes = 0;
     for (const fileId of fileIds) {
       const meta = byId.get(fileId);
@@ -231,48 +251,40 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           { permanent: true },
         );
       }
+      resolvedMeta.push(meta);
     }
 
     const loadedByFileId = new Map<string, Buffer>();
     const attachments: OutboundEmailAttachment[] = [];
     let actualTotalBytes = 0;
 
-    for (const fileId of fileIds) {
-      const meta = byId.get(fileId);
-      if (!meta) {
-        throw new EmailDeliveryError(
-          `Attachment file "${fileId}" was deleted before email delivery`,
-          { permanent: true },
-        );
-      }
-      let content = loadedByFileId.get(fileId);
+    for (const meta of resolvedMeta) {
+      let content = loadedByFileId.get(meta.id);
       if (!content) {
-        let obj;
+        const chunks: Buffer[] = [];
         try {
-          obj = await deps.storageAdapter.getObject(meta.storage_key);
+          const obj = await deps.storageAdapter.getObject(meta.storage_key);
+          for await (const chunk of obj.stream) {
+            actualTotalBytes += chunk.byteLength;
+            if (actualTotalBytes > maxAttachmentBytes) {
+              throw new EmailDeliveryError(
+                `Total attachment size exceeds ${maxAttachmentBytes} bytes`,
+                { permanent: true },
+              );
+            }
+            chunks.push(chunk);
+          }
         } catch (err: unknown) {
           if (err instanceof AppError && err.code === 'NOT_FOUND') {
             throw new EmailDeliveryError(
-              `Attachment file "${fileId}" is missing from storage`,
+              `Attachment file "${meta.id}" is missing from storage`,
               { permanent: true, cause: err },
             );
           }
           throw err;
         }
-
-        const chunks: Buffer[] = [];
-        for await (const chunk of obj.stream) {
-          actualTotalBytes += chunk.byteLength;
-          if (actualTotalBytes > maxAttachmentBytes) {
-            throw new EmailDeliveryError(
-              `Total attachment size exceeds ${maxAttachmentBytes} bytes`,
-              { permanent: true },
-            );
-          }
-          chunks.push(chunk);
-        }
         content = Buffer.concat(chunks);
-        loadedByFileId.set(fileId, content);
+        loadedByFileId.set(meta.id, content);
       } else {
         actualTotalBytes += content.byteLength;
         if (actualTotalBytes > maxAttachmentBytes) {
@@ -284,8 +296,8 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
       }
 
       attachments.push({
-        filename: meta.original_filename,
-        contentType: meta.mime_type,
+        filename: sanitizeAttachmentFilename(meta.original_filename),
+        contentType: sanitizeAttachmentMimeType(meta.mime_type),
         content,
       });
     }
@@ -344,9 +356,13 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
       ...(row.idempotency_key !== null ? { idempotencyKey: row.idempotency_key } : {}),
     });
 
-    const providerMessageId =
+    const rawProviderMessageId =
       result && typeof result.providerMessageId === 'string'
-        ? result.providerMessageId
+        ? stripNullCharacters(result.providerMessageId).trim()
+        : '';
+    const providerMessageId =
+      rawProviderMessageId.length > 0
+        ? rawProviderMessageId.slice(0, MAX_PROVIDER_MESSAGE_ID_LENGTH)
         : undefined;
     return {
       providerName: provider.name,
@@ -361,13 +377,28 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
     try {
       deliveryInfo = await deliverViaActiveTransport(row);
     } catch (err: unknown) {
+      const trimmedEmailApiKey = deps.config.emailApiKey?.trim();
+      const mailgunBasicAuthToken =
+        trimmedEmailApiKey && trimmedEmailApiKey.length > 0
+          ? Buffer.from(`api:${trimmedEmailApiKey}`, 'utf8').toString('base64')
+          : undefined;
+      const rawMailgunBasicAuthToken =
+        deps.config.emailApiKey &&
+        deps.config.emailApiKey.length > 0 &&
+        deps.config.emailApiKey !== trimmedEmailApiKey
+          ? Buffer.from(`api:${deps.config.emailApiKey}`, 'utf8').toString('base64')
+          : undefined;
+
       const errorMessage = sanitizeDeliveryErrorMessage(err, [
         deps.config.emailApiKey,
+        mailgunBasicAuthToken,
+        rawMailgunBasicAuthToken,
         deps.config.sesAccessKeyId,
         deps.config.sesSecretAccessKey,
         deps.config.smtpPass,
         deps.config.emailWebhookUrl,
         deps.config.emailWebhookSecret,
+        ...collectTemplateDataSecrets(row.template_data),
       ]);
       const permanent = isPermanentEmailError(err);
 
@@ -713,6 +744,38 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
     }
   };
 
+  const verifyRowSatisfiesCheckFilter = async (
+    rowCtid: string,
+    effectiveCheckFilter: FilterNode,
+    emailTable: TableSchema,
+    trx: KyselyExecutor,
+    actor: RequestActor,
+  ): Promise<void> => {
+    const checkExpr = await compileFilterToSql(effectiveCheckFilter, emailTable, {
+      schemaRegistry: deps.getSchemaRegistry(),
+      accessGate: deps.accessGate,
+      actor,
+      alias: 't',
+      executor: trx,
+      ...(deps.config.maxNestingDepth !== undefined
+        ? { maxDepth: deps.config.maxNestingDepth }
+        : {}),
+      enforceFieldVisibility: false,
+    });
+
+    const checkRes = await sql<{ matched: number }>`
+      SELECT 1 AS matched
+      FROM ${sql.id(schema, 'system_emails')} AS t
+      WHERE t.ctid = ${rowCtid}::tid
+        AND (${checkExpr})
+      LIMIT 1
+    `.execute(trx);
+
+    if (checkRes.rows.length === 0) {
+      throw new AppError('FORBIDDEN', 'Email violates policy checkFilter rules');
+    }
+  };
+
   const sendEmail = async (
     actor: RequestActor,
     rawInput: unknown,
@@ -740,6 +803,14 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
         }
 
         const validated = validateSendEmailPayload(rawInput);
+        if (validated.idempotencyKey !== undefined && !actor.userId) {
+          throw new AppError(
+            'VALIDATION_ERROR',
+            'Email "idempotencyKey" requires an authenticated user',
+            { field: 'idempotencyKey' },
+          );
+        }
+
         const effectiveCheckFilter = resolveEmailCreatePolicyFilter(
           validated,
           decision,
@@ -763,111 +834,74 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           );
         }
 
-        const insertRes = validated.idempotencyKey
-          ? await sql<RawInsertedEmailDbRow>`
-              INSERT INTO ${sql.id(schema, 'system_emails')} (
-                status,
-                to_address,
-                subject,
-                text_body,
-                html_body,
-                sent_by_user_id,
-                to_addresses,
-                from_address,
-                reply_to,
-                cc_addresses,
-                bcc_addresses,
-                template_id,
-                template_data,
-                attachment_file_ids,
-                idempotency_key
-              )
-              VALUES (
-                'pending',
-                ${primaryTo},
-                ${validated.subject},
-                ${validated.text ?? null},
-                ${validated.html ?? null},
-                ${actor.userId ?? null},
-                ${validated.to},
-                ${validated.from ?? null},
-                ${validated.replyTo ?? null},
-                ${validated.cc ?? null},
-                ${validated.bcc ?? null},
-                ${validated.templateId ?? null},
-                ${templateDataJson}::jsonb,
-                ${validated.attachments ?? null}::uuid[],
-                ${validated.idempotencyKey}
-              )
+        const requestHash = computeEmailRequestHash(validated);
+        const onConflictClause = validated.idempotencyKey
+          ? sql`
               ON CONFLICT (
                 COALESCE(sent_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid),
                 idempotency_key
               )
               WHERE idempotency_key IS NOT NULL
               DO NOTHING
-              RETURNING
-                ctid::text AS __baas_ctid,
-                id,
-                status,
-                to_address,
-                to_addresses,
-                subject,
-                template_id,
-                idempotency_key,
-                created_at
-            `.execute(trx)
-          : await sql<RawInsertedEmailDbRow>`
-              INSERT INTO ${sql.id(schema, 'system_emails')} (
-                status,
-                to_address,
-                subject,
-                text_body,
-                html_body,
-                sent_by_user_id,
-                to_addresses,
-                from_address,
-                reply_to,
-                cc_addresses,
-                bcc_addresses,
-                template_id,
-                template_data,
-                attachment_file_ids,
-                idempotency_key
-              )
-              VALUES (
-                'pending',
-                ${primaryTo},
-                ${validated.subject},
-                ${validated.text ?? null},
-                ${validated.html ?? null},
-                ${actor.userId ?? null},
-                ${validated.to},
-                ${validated.from ?? null},
-                ${validated.replyTo ?? null},
-                ${validated.cc ?? null},
-                ${validated.bcc ?? null},
-                ${validated.templateId ?? null},
-                ${templateDataJson}::jsonb,
-                ${validated.attachments ?? null}::uuid[],
-                ${null}
-              )
-              RETURNING
-                ctid::text AS __baas_ctid,
-                id,
-                status,
-                to_address,
-                to_addresses,
-                subject,
-                template_id,
-                idempotency_key,
-                created_at
-            `.execute(trx);
+            `
+          : sql``;
+
+        const insertRes = await sql<RawInsertedEmailDbRow>`
+          INSERT INTO ${sql.id(schema, 'system_emails')} (
+            status,
+            to_address,
+            subject,
+            text_body,
+            html_body,
+            sent_by_user_id,
+            to_addresses,
+            from_address,
+            reply_to,
+            cc_addresses,
+            bcc_addresses,
+            template_id,
+            template_data,
+            attachment_file_ids,
+            idempotency_key,
+            request_hash
+          )
+          VALUES (
+            'pending',
+            ${primaryTo},
+            ${validated.subject},
+            ${validated.text ?? null},
+            ${validated.html ?? null},
+            ${actor.userId ?? null},
+            ${validated.to},
+            ${validated.from ?? null},
+            ${validated.replyTo ?? null},
+            ${validated.cc ?? null},
+            ${validated.bcc ?? null},
+            ${validated.templateId ?? null},
+            ${templateDataJson}::jsonb,
+            ${validated.attachments ?? null}::uuid[],
+            ${validated.idempotencyKey ?? null},
+            ${requestHash}
+          )
+          ${onConflictClause}
+          RETURNING
+            ctid::text AS __baas_ctid,
+            id,
+            status,
+            to_address,
+            to_addresses,
+            subject,
+            template_id,
+            idempotency_key,
+            created_at
+        `.execute(trx);
 
         const insertedRow = insertRes.rows[0];
         if (!insertedRow) {
           if (validated.idempotencyKey) {
-            const existingRes = await sql<RawSummaryEmailDbRow>`
+            const existingRes = await sql<RawExistingIdempotentEmailDbRow>`
               SELECT
+                ctid::text AS __baas_ctid,
                 id,
                 status,
                 to_address,
@@ -875,6 +909,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
                 subject,
                 template_id,
                 idempotency_key,
+                request_hash,
                 created_at
               FROM ${sql.id(schema, 'system_emails')}
               WHERE COALESCE(sent_by_user_id, ${SYSTEM_SENDER_SENTINEL_UUID}::uuid) =
@@ -885,6 +920,26 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
 
             const existingRow = existingRes.rows[0];
             if (existingRow) {
+              if (!actor.isAdmin && effectiveCheckFilter !== null) {
+                await verifyRowSatisfiesCheckFilter(
+                  existingRow.__baas_ctid,
+                  effectiveCheckFilter,
+                  emailTable,
+                  trx,
+                  actor,
+                );
+              }
+              if (
+                existingRow.request_hash !== null &&
+                existingRow.request_hash !== undefined &&
+                existingRow.request_hash !== requestHash
+              ) {
+                throw new AppError(
+                  'CONFLICT',
+                  'Idempotency key was already used with a different email payload',
+                  { field: 'idempotencyKey' },
+                );
+              }
               return {
                 summary: buildQueuedEmailSummary(existingRow),
                 deduplicated: true,
@@ -895,29 +950,13 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
         }
 
         if (!actor.isAdmin && effectiveCheckFilter !== null) {
-          const checkExpr = await compileFilterToSql(effectiveCheckFilter, emailTable, {
-            schemaRegistry: deps.getSchemaRegistry(),
-            accessGate: deps.accessGate,
+          await verifyRowSatisfiesCheckFilter(
+            insertedRow.__baas_ctid,
+            effectiveCheckFilter,
+            emailTable,
+            trx,
             actor,
-            alias: 't',
-            executor: trx,
-            ...(deps.config.maxNestingDepth !== undefined
-              ? { maxDepth: deps.config.maxNestingDepth }
-              : {}),
-            enforceFieldVisibility: false,
-          });
-
-          const checkRes = await sql<{ matched: number }>`
-            SELECT 1 AS matched
-            FROM ${sql.id(schema, 'system_emails')} AS t
-            WHERE t.ctid = ${insertedRow.__baas_ctid}::tid
-              AND (${checkExpr})
-            LIMIT 1
-          `.execute(trx);
-
-          if (checkRes.rows.length === 0) {
-            throw new AppError('FORBIDDEN', 'Email violates policy checkFilter rules');
-          }
+          );
         }
 
         return {
@@ -1094,7 +1133,7 @@ export function validateSendEmailPayload(raw: unknown): ValidatedSendEmailInput 
       });
     }
   } else {
-    if (typeof rawSubject !== 'string' || rawSubject.includes('\0')) {
+    if (typeof rawSubject !== 'string') {
       throw new AppError('VALIDATION_ERROR', 'Email "subject" is required', {
         field: 'subject',
       });
@@ -1103,6 +1142,13 @@ export function validateSendEmailPayload(raw: unknown): ValidatedSendEmailInput 
       throw new AppError(
         'VALIDATION_ERROR',
         'Email "subject" must be a single line without newline characters',
+        { field: 'subject' },
+      );
+    }
+    if (CONTROL_CHAR_PATTERN.test(rawSubject)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Email "subject" must not contain control characters',
         { field: 'subject' },
       );
     }
@@ -1145,11 +1191,7 @@ export function validateSendEmailPayload(raw: unknown): ValidatedSendEmailInput 
   }
 
   const attachments = validateOptionalAttachments(record.attachments);
-  const idempotencyKey = validateOptionalSingleLineString(
-    record.idempotencyKey,
-    'idempotencyKey',
-    MAX_IDEMPOTENCY_KEY_LENGTH,
-  );
+  const idempotencyKey = validateOptionalIdempotencyKey(record.idempotencyKey);
 
   return {
     to: to ?? [],
@@ -1209,12 +1251,7 @@ function validateRecipientField(
 
   const normalized: string[] = [];
   for (const item of rawList) {
-    if (
-      typeof item !== 'string' ||
-      item.includes('\r') ||
-      item.includes('\n') ||
-      item.includes('\0')
-    ) {
+    if (typeof item !== 'string' || CONTROL_CHAR_PATTERN.test(item)) {
       throw new AppError(
         'VALIDATION_ERROR',
         `A valid email address is required in "${field}"`,
@@ -1246,12 +1283,7 @@ function validateOptionalHeaderAddress(
   if (raw === undefined) {
     return undefined;
   }
-  if (
-    typeof raw !== 'string' ||
-    raw.includes('\r') ||
-    raw.includes('\n') ||
-    raw.includes('\0')
-  ) {
+  if (typeof raw !== 'string' || CONTROL_CHAR_PATTERN.test(raw)) {
     throw new AppError(
       'VALIDATION_ERROR',
       `Email "${field}" must be a valid email address`,
@@ -1271,8 +1303,7 @@ function validateOptionalHeaderAddress(
     return trimmed;
   }
 
-  const angleMatch =
-    /^([^<>\r\n]+)<\s*([^<>\s@,\r\n]+@[^<>\s@,\r\n]+\.[^<>\s@,\r\n]+)\s*>$/.exec(trimmed);
+  const angleMatch = DISPLAY_HEADER_ADDRESS_PATTERN.exec(trimmed);
   if (angleMatch) {
     const display = (angleMatch[1] ?? '').trim();
     const addr = (angleMatch[2] ?? '').trim();
@@ -1290,18 +1321,13 @@ function validateOptionalHeaderAddress(
 
 function validateOptionalSingleLineString(
   raw: unknown,
-  field: 'templateId' | 'idempotencyKey',
+  field: 'templateId',
   maxLength: number,
 ): string | undefined {
   if (raw === undefined) {
     return undefined;
   }
-  if (
-    typeof raw !== 'string' ||
-    raw.includes('\r') ||
-    raw.includes('\n') ||
-    raw.includes('\0')
-  ) {
+  if (typeof raw !== 'string' || CONTROL_CHAR_PATTERN.test(raw)) {
     throw new AppError(
       'VALIDATION_ERROR',
       `Email "${field}" must be a single-line string`,
@@ -1314,6 +1340,35 @@ function validateOptionalSingleLineString(
       'VALIDATION_ERROR',
       `Email "${field}" must be between 1 and ${maxLength} characters`,
       { field },
+    );
+  }
+  return trimmed;
+}
+
+function validateOptionalIdempotencyKey(raw: unknown): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || CONTROL_CHAR_PATTERN.test(raw)) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Email "idempotencyKey" must be a printable ASCII string',
+      { field: 'idempotencyKey' },
+    );
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `Email "idempotencyKey" must be between 1 and ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
+      { field: 'idempotencyKey' },
+    );
+  }
+  if (!IDEMPOTENCY_KEY_PATTERN.test(trimmed)) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Email "idempotencyKey" must contain only printable ASCII characters without spaces',
+      { field: 'idempotencyKey' },
     );
   }
   return trimmed;
@@ -1537,6 +1592,92 @@ function normalizeNullableJsonObject(value: unknown): Record<string, unknown> | 
   return null;
 }
 
+function sanitizeAttachmentFilename(raw: string): string {
+  const cleaned = raw
+    .replace(UNSAFE_ATTACHMENT_FILENAME_CHARS, '')
+    .trim()
+    .slice(0, MAX_ATTACHMENT_FILENAME_LENGTH)
+    .trim();
+  return cleaned.length > 0 ? cleaned : 'attachment';
+}
+
+function sanitizeAttachmentMimeType(raw: string): string {
+  const cleaned = raw.replace(CONTROL_CHAR_GLOBAL_PATTERN, '').trim();
+  return cleaned.length > 0 ? cleaned : 'application/octet-stream';
+}
+
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeJsonValue(item));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>;
+    const sortedKeys = Object.keys(record).sort();
+    const result: Record<string, unknown> = {};
+    for (const key of sortedKeys) {
+      const entry = record[key];
+      if (entry !== undefined) {
+        result[key] = canonicalizeJsonValue(entry);
+      }
+    }
+    return result;
+  }
+  return value;
+}
+
+function computeEmailRequestHash(validated: ValidatedSendEmailInput): string {
+  const canonicalPayload = {
+    to: validated.to,
+    from: validated.from ?? null,
+    replyTo: validated.replyTo ?? null,
+    cc: validated.cc ?? null,
+    bcc: validated.bcc ?? null,
+    subject: validated.subject,
+    text: validated.text ?? null,
+    html: validated.html ?? null,
+    templateId: validated.templateId ?? null,
+    templateData:
+      validated.templateData !== undefined
+        ? canonicalizeJsonValue(validated.templateData)
+        : null,
+    attachments: validated.attachments ?? null,
+  };
+  return createHash('sha256')
+    .update(JSON.stringify(canonicalPayload), 'utf8')
+    .digest('hex');
+}
+
+function collectTemplateDataSecrets(
+  templateData: Record<string, unknown> | null,
+): string[] {
+  if (!templateData) {
+    return [];
+  }
+  const collected = new Set<string>();
+  const stack: unknown[] = [templateData];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (typeof current === 'string') {
+      if (current.trim().length >= MIN_REDACTED_TEMPLATE_VALUE_LENGTH) {
+        collected.add(current);
+      }
+      continue;
+    }
+    if (Array.isArray(current)) {
+      for (const item of current) {
+        stack.push(item);
+      }
+      continue;
+    }
+    if (typeof current === 'object' && current !== null) {
+      for (const value of Object.values(current as Record<string, unknown>)) {
+        stack.push(value);
+      }
+    }
+  }
+  return Array.from(collected).sort((a, b) => b.length - a.length);
+}
+
 function sanitizeDeliveryErrorMessage(
   err: unknown,
   secrets: readonly (string | undefined)[],
@@ -1545,17 +1686,7 @@ function sanitizeDeliveryErrorMessage(
     err instanceof Error && err.message.trim().length > 0
       ? err.message.trim()
       : 'Email delivery failed';
-  let message = rawErrText.includes('\0') ? rawErrText.replace(/\0/g, '') : rawErrText;
-
-  for (const rawSecret of secrets) {
-    if (typeof rawSecret === 'string' && rawSecret.length > 0) {
-      message = message.split(rawSecret).join('[REDACTED]');
-      const trimmedSecret = rawSecret.trim();
-      if (trimmedSecret.length > 0 && trimmedSecret !== rawSecret) {
-        message = message.split(trimmedSecret).join('[REDACTED]');
-      }
-    }
-  }
+  const message = redactSecretsFromText(stripNullCharacters(rawErrText), secrets);
 
   if (message.length > MAX_LAST_ERROR_LENGTH) {
     return message.slice(0, MAX_LAST_ERROR_LENGTH);
@@ -1573,20 +1704,47 @@ function formatCreatedAtIso(value: unknown): string {
   return new Date().toISOString();
 }
 
-function containsNulCharacter(value: unknown): boolean {
-  if (typeof value === 'string') {
-    return value.includes('\0');
-  }
-  if (Array.isArray(value)) {
-    return value.some((item) => containsNulCharacter(item));
-  }
-  if (typeof value === 'object' && value !== null) {
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if (key.includes('\0') || containsNulCharacter(entry)) {
+function containsNulCharacter(
+  value: unknown,
+  maxDepth = MAX_TEMPLATE_DATA_DEPTH,
+): boolean {
+  const stack: Array<{ node: unknown; depth: number }> = [{ node: value, depth: 0 }];
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) {
+      continue;
+    }
+    const { node, depth } = current;
+    if (depth > maxDepth) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Email "templateData" nesting exceeds maximum depth of ${maxDepth}`,
+        { field: 'templateData' },
+      );
+    }
+    if (typeof node === 'string') {
+      if (node.includes('\0')) {
         return true;
+      }
+      continue;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        stack.push({ node: item, depth: depth + 1 });
+      }
+      continue;
+    }
+    if (typeof node === 'object' && node !== null) {
+      for (const [key, entry] of Object.entries(node as Record<string, unknown>)) {
+        if (key.includes('\0')) {
+          return true;
+        }
+        stack.push({ node: entry, depth: depth + 1 });
       }
     }
   }
+
   return false;
 }
 
@@ -1627,6 +1785,10 @@ interface RawSummaryEmailDbRow {
 
 interface RawInsertedEmailDbRow extends RawSummaryEmailDbRow {
   __baas_ctid: string;
+}
+
+interface RawExistingIdempotentEmailDbRow extends RawInsertedEmailDbRow {
+  request_hash?: string | null;
 }
 
 interface RawClaimedEmailDbRow {

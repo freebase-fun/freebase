@@ -1935,18 +1935,21 @@ function buildPermittedToolDefinitions(
           },
           templateData: {
             type: 'object',
+            additionalProperties: true,
             description:
               'JSON variables passed to the provider template (requires templateId).',
           },
           attachments: {
             type: 'array',
-            items: { type: 'string' },
+            items: { type: 'string', format: 'uuid' },
             maxItems: 10,
             description:
               'Up to 10 system_files UUIDs to attach (caller must have read access).',
           },
           idempotencyKey: {
             type: 'string',
+            minLength: 1,
+            maxLength: 255,
             description:
               'Optional per-sender dedup key (1-255 chars); retries return the existing queued email.',
           },

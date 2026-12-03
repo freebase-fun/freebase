@@ -15,7 +15,7 @@ App / Bot / Auth Flow → Permission Check → Queue in Postgres (202) → Provi
 1. **Door check** — Caller hits `POST /system/emails/send` (or `send_email` on MCP). No `create` permission on `system_emails` → `404`. If `attachments` are provided, the caller must also have `read` access to every referenced `system_files` row (`404` otherwise). Built-in auth emails (password resets and magic links) drop straight into this exact same queue internally.
 2. **Queue in ~5ms (`202`)** — Validates addresses, single-line `subject`, body or `templateId`, attachment IDs, and optional `idempotencyKey` (re-sending the same `idempotencyKey` returns the existing queued email instead of sending a duplicate). Saves a `"pending"` row in `system_emails`, wakes the background worker, and replies immediately.
 3. **Send via Provider Registry** — Worker claims due rows in Postgres (safe across multiple server instances and restarts), streams any referenced `system_files` attachments straight from storage at send time (never duplicating bytes in Postgres), and hands the email to whichever provider you picked in `EMAIL_TRANSPORT`.
-4. **Smart retries** — Temporary hiccup (timeout, network drop, `429`, `5xx`)? Backs off (`2s`, `4s`, `8s`, `16s`, `32s` — up to 5 attempts), keeping the body strictly for the next try. Permanent rejection (bad address, bad API key, other `4xx`)? Fails immediately without wasting retries.
+4. **Smart retries** — Temporary hiccup (timeout, network drop, `429`, `5xx`)? Backs off (`2s`, `4s`, `8s`, `16s` across up to 5 attempts — attempt 5 fails immediately), keeping the body strictly for the next try. Permanent rejection (bad address, bad API key, other `4xx`)? Fails immediately without wasting retries.
 5. **Log the envelope, wipe the letter** — As soon as an email hits `"sent"` or `"failed"`, `text_body`, `html_body`, and `template_data` are wiped to `NULL` (and they're hidden from the API even while `"pending"`). When the provider returns a message ID, we save `provider` and `provider_message_id` so you can trace delivery and bounces straight in your provider's dashboard.
 
 ---
@@ -107,7 +107,7 @@ properties:
     description: 'Up to 10 system_files UUIDs (25 MiB total cap; caller must have read access)'
   idempotencyKey:
     type: string
-    description: 'Optional per-sender dedup key (1–255 chars); retries return the existing queued email'
+    description: 'Optional per-sender dedup key (1–255 printable ASCII chars; requires an authenticated user); retries with the same payload return the existing queued email'
     example: 'receipt-order-1042'
 ```
 
@@ -129,6 +129,7 @@ When extra options are used (`to` array with multiple recipients, `templateId`, 
 - `400` / `422` — Invalid address, newline in `subject`, missing body/`templateId`, `templateData` without `templateId`, or attachment count/size limit exceeded
 - `403` — Blocked by policy `checkFilter`
 - `404` — Caller lacks `create` access on `system_emails`, or lacks `read` access to a requested attachment file
+- `409` — `idempotencyKey` was already used with a different email payload
 
 ---
 
@@ -198,22 +199,22 @@ interface EmailSendResult {
 
 interface EmailProvider {
   readonly name: string;
-  send(email: OutboundEmail): Promise<EmailSendResult | void>;
+  send(email: OutboundEmail): Promise<EmailSendResult> | Promise<void>;
 }
 ```
 
 Built-in providers:
 
-| `EMAIL_TRANSPORT` | Required Env Vars                                                            | Optional Env Vars                                    | Hosted Templates                              | Message ID Saved                       |
-| ----------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------- | -------------------------------------- |
-| `log` _(default)_ | None                                                                         | —                                                    | Pass-through logged                           | No                                     |
-| `resend`          | `EMAIL_API_KEY`                                                              | —                                                    | Yes (`template.id` + `variables`)             | Yes (`id`)                             |
-| `postmark`        | `EMAIL_API_KEY`                                                              | `POSTMARK_MESSAGE_STREAM`                            | Yes (numeric ID or alias + `TemplateModel`)   | Yes (`MessageID`)                      |
-| `sendgrid`        | `EMAIL_API_KEY`                                                              | —                                                    | Yes (`template_id` + `dynamic_template_data`) | Yes (`X-Message-Id`)                   |
-| `mailgun`         | `EMAIL_API_KEY`, `MAILGUN_DOMAIN`                                            | `MAILGUN_REGION` (`us` \| `eu`)                      | Yes (`template` + `h:X-Mailgun-Variables`)    | Yes (`id`)                             |
-| `ses`             | `SES_REGION` (or `AWS_REGION`), `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` | `SES_ENDPOINT`, `SES_CONFIGURATION_SET`              | Yes (`TemplateName` + `TemplateData`)         | Yes (`MessageId`)                      |
-| `smtp`            | `SMTP_HOST`                                                                  | `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | No (use `text`/`html`)                        | Yes (`messageId`)                      |
-| `webhook`         | `EMAIL_WEBHOOK_URL`                                                          | `EMAIL_WEBHOOK_SECRET`                               | Yes (forwarded in JSON)                       | Optional (`id` or `messageId` in JSON) |
+| `EMAIL_TRANSPORT` | Required Env Vars                                                            | Optional Env Vars                                    | Hosted Templates                                                             | Message ID Saved                       |
+| ----------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------- |
+| `log` _(default)_ | None                                                                         | —                                                    | Pass-through logged                                                          | No                                     |
+| `resend`          | `EMAIL_API_KEY`                                                              | —                                                    | Yes (`template.id` + `variables`)                                            | Yes (`id`)                             |
+| `postmark`        | `EMAIL_API_KEY`                                                              | `POSTMARK_MESSAGE_STREAM`                            | Yes (numeric ID or alias + `TemplateModel`)                                  | Yes (`MessageID`)                      |
+| `sendgrid`        | `EMAIL_API_KEY`                                                              | —                                                    | Yes (`template_id` + `dynamic_template_data`)                                | Yes (`X-Message-Id`)                   |
+| `mailgun`         | `EMAIL_API_KEY`, `MAILGUN_DOMAIN`                                            | `MAILGUN_REGION` (`us` \| `eu`)                      | Yes (`template` + `t:variables`)                                             | Yes (`id`)                             |
+| `ses`             | `SES_REGION` (or `AWS_REGION`), `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` | `SES_ENDPOINT`, `SES_CONFIGURATION_SET`              | Yes (`TemplateName` + `TemplateData`; cannot be combined with `attachments`) | Yes (`MessageId`)                      |
+| `smtp`            | `SMTP_HOST`                                                                  | `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | No (use `text`/`html`)                                                       | Yes (`messageId`)                      |
+| `webhook`         | `EMAIL_WEBHOOK_URL`                                                          | `EMAIL_WEBHOOK_SECRET`                               | Yes (forwarded in JSON)                                                      | Optional (`id` or `messageId` in JSON) |
 
 ### Signed Custom Webhooks (`EMAIL_TRANSPORT=webhook`)
 

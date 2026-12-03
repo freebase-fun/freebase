@@ -891,18 +891,6 @@ export class OAuthCodeSignInProvider implements SignInProvider {
   }
 }
 
-interface BrandedAuthEmailOptions {
-  to: string;
-  url: string;
-  expiresInMinutes: number;
-  templateId?: string;
-  subjectOverride?: string;
-  defaultSubject: string;
-  textTemplate?: string;
-  htmlTemplate?: string;
-  defaultText: string;
-}
-
 function buildBrandedAuthEmail(options: BrandedAuthEmailOptions): SendEmailInput {
   if (options.templateId) {
     return {
@@ -928,9 +916,9 @@ function buildBrandedAuthEmail(options: BrandedAuthEmailOptions): SendEmailInput
     return {
       to: options.to,
       subject,
-      ...(options.textTemplate
-        ? { text: renderAuthEmailTemplate(options.textTemplate, vars, false) }
-        : {}),
+      text: options.textTemplate
+        ? renderAuthEmailTemplate(options.textTemplate, vars, false)
+        : options.defaultText,
       ...(options.htmlTemplate
         ? { html: renderAuthEmailTemplate(options.htmlTemplate, vars, true) }
         : {}),
@@ -1126,4 +1114,16 @@ interface PasswordLookupRow {
   kind: 'human' | 'ai';
   is_admin: boolean;
   status: 'active' | 'suspended';
+}
+
+interface BrandedAuthEmailOptions {
+  to: string;
+  url: string;
+  expiresInMinutes: number;
+  templateId?: string;
+  subjectOverride?: string;
+  defaultSubject: string;
+  textTemplate?: string;
+  htmlTemplate?: string;
+  defaultText: string;
 }
