@@ -1595,7 +1595,12 @@ function buildPlatformPaths(
                   properties: {
                     data: {
                       type: 'object',
-                      required: ['signup_mode', 'signup_enabled', 'oauth_providers'],
+                      required: [
+                        'signup_mode',
+                        'signup_enabled',
+                        'oauth_providers',
+                        'email_configured',
+                      ],
                       properties: {
                         signup_mode: { type: 'string', enum: ['invite_only', 'open'] },
                         signup_enabled: { type: 'boolean' },
@@ -1603,6 +1608,7 @@ function buildPlatformPaths(
                           type: 'array',
                           items: { type: 'string', enum: ['google', 'github'] },
                         },
+                        email_configured: { type: 'boolean' },
                       },
                     },
                   },

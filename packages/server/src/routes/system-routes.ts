@@ -296,6 +296,7 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
         signup_mode: deps.config.authSignupMode,
         signup_enabled: deps.config.authSignupMode === 'open',
         oauth_providers: oauthProviders,
+        email_configured: deps.config.emailTransport !== 'log',
       },
     });
   });

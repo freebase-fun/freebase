@@ -305,8 +305,13 @@
   pointer-events: auto;
 }
 
-.emptyTd {
+.emptyStateWrap {
+  position: sticky;
+  left: 0;
+  width: 100%;
   padding: var(--space-2xl) var(--space-xl);
+  display: flex;
+  justify-content: center;
   text-align: center;
 }
 

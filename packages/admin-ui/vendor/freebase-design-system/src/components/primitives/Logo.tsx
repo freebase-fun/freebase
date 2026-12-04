@@ -17,14 +17,14 @@ export function Logo({ size = "md", variant = "full" }: LogoProps) {
   if (variant === "monogram") {
     return (
       <span className={cls}>
-        <span className={styles.monogram}>FT</span>
+        <span className={styles.monogram}>FB</span>
       </span>
     );
   }
 
   return (
     <span className={cls}>
-      <span className={styles.wordmark}>Freebase</span>
+      <span className={styles.wordmark}>FreeBase</span>
       {variant === "full" && <span className={styles.dotFun}>.fun</span>}
     </span>
   );

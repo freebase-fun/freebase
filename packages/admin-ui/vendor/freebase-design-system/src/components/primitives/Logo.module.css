@@ -5,57 +5,72 @@
 }
 
 .wordmark {
-  font-family: Norwester, var(--font-brand), system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-bold);
   color: var(--fg-default);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .dotFun {
-  font-family: Sensei-Medium, var(--font-serif), system-ui, sans-serif;
+  font-family: "Share Tech Mono", var(--font-mono);
+  font-weight: var(--font-weight-normal);
   color: var(--semantic-primary);
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
 .monogram {
-  font-family: Norwester, var(--font-brand), system-ui, sans-serif;
-  color: var(--fg-default);
-  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--fg-default);
+  color: var(--bg-page);
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
 .sm .wordmark {
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .sm .dotFun {
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .sm .monogram {
-  font-size: 20px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }
 
 .md .wordmark {
-  font-size: 32px;
+  font-size: 24px;
 }
 
 .md .dotFun {
-  font-size: 27px;
+  font-size: 18px;
 }
 
 .md .monogram {
-  font-size: 32px;
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
 }
 
 .lg .wordmark {
-  font-size: 48px;
+  font-size: 36px;
 }
 
 .lg .dotFun {
-  font-size: 40px;
+  font-size: 26px;
 }
 
 .lg .monogram {
-  font-size: 48px;
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
 }
