@@ -16,7 +16,7 @@ mkdir freebase && cd freebase
 curl -fsSL https://raw.githubusercontent.com/freebase-fun/freebase/main/setup.sh | bash
 ```
 
-Pick **1) Bundled Postgres** (or **3) Northwind Demo** if you want pre-loaded store tables to explore right away). The wizard generates strong random secrets, sets up your admin login, writes `.env`, and starts the containers.
+Pick **1) Bundled Postgres** (or **3) SaaS Starter Demo** if you want pre-seeded workspaces, tasks, roles, and row policies to explore right away). The wizard generates strong random secrets, sets up your admin login, writes `.env`, and starts the containers.
 
 > Want to run from source instead? Clone the repo and run `pnpm install && cp .env.example .env && pnpm db:up && pnpm dev` (set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` first).
 

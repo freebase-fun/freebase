@@ -65,14 +65,12 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 │   ├── file-storage.md        # Local & S3 file uploads, streaming, and file policies
 │   ├── deploying.md           # Docker, secrets, SSL, poolers, CORS, and email
 │   └── reference.md           # Complete API, operator, env var, and error reference
-├── seeds/
-│   └── northwind.sql          # Optional Northwind sample database for Docker demo mode
 ├── CHANGELOG.md               # Notable changes & releases
 ├── TODO.md                    # Public release checklist & upcoming milestones
 ├── TODO-DONE.md               # Completed milestones
 ├── .env.example               # Default environment settings
 ├── Dockerfile                 # Production container image
-├── docker-compose.yml         # 3-mode Docker setup (bundled, external DB, Northwind demo)
+├── docker-compose.yml         # 3-mode Docker setup (bundled, external DB, SaaS demo)
 ├── docker-compose.dev.yml     # Local source-dev Postgres (`pnpm db:up`)
 └── setup.sh                   # Interactive 60-second Docker setup wizard
 ```
@@ -93,7 +91,7 @@ The wizard lets you pick a mode, sets up your admin login, generates strong rand
 
 - **Bundled Postgres** (default) — Freebase + fresh Postgres 16 + persistent volumes
 - **Existing Postgres** (`--profile external`) — point Freebase at your own `DATABASE_URL`
-- **Northwind Demo** (`--profile demo`) — Freebase + Postgres pre-loaded with sample store tables
+- **SaaS Starter Demo** (`--profile demo`) — Freebase + Postgres auto-seeded with `workspaces`, `tasks`, `tags`, `public` & `member` roles, `$USER_ID` row policies, and starter accounts
 
 Check that server and database are talking:
 
@@ -114,7 +112,7 @@ docker compose --profile bundled up -d
 # Existing Postgres (set DATABASE_URL in .env)
 docker compose --profile external up -d
 
-# Northwind Demo
+# SaaS Starter Demo
 docker compose --profile demo up -d
 ```
 

@@ -21,7 +21,7 @@ Pre-built multi-arch images (`linux/amd64` and `linux/arm64`) are published to G
 
 ### Option 1: Docker Compose (Fastest)
 
-Run the interactive setup wizard to generate `.env` with strong secrets and pick **Bundled Postgres**, **Existing Postgres**, or **Northwind Demo**:
+Run the interactive setup wizard to generate `.env` with strong secrets and pick **Bundled Postgres**, **Existing Postgres**, or **SaaS Starter Demo**:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/freebase-fun/freebase/main/setup.sh | bash

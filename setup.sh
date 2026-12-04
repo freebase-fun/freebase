@@ -102,9 +102,9 @@ fi
 # ---------------------------------------------------------------------------
 
 echo "How do you want to run Freebase?"
-echo "  1) Bundled Postgres  — fresh database + persistent volumes (default)"
-echo "  2) Existing Postgres — point Freebase at your own DATABASE_URL"
-echo "  3) Northwind Demo    — bundled Postgres pre-loaded with sample store data"
+echo "  1) Bundled Postgres   — fresh database + persistent volumes (default)"
+echo "  2) Existing Postgres  — point Freebase at your own DATABASE_URL"
+echo "  3) SaaS Starter Demo  — bundled Postgres pre-seeded with workspaces, tasks, roles & policies"
 echo ""
 
 MODE_CHOICE="$(prompt "Choose a mode (1-3)" "1")"
@@ -119,7 +119,7 @@ case "$MODE_CHOICE" in
     ;;
   3|demo)
     COMPOSE_PROFILES="demo"
-    MODE_LABEL="Northwind Demo"
+    MODE_LABEL="SaaS Starter Demo"
     ;;
   *)
     echo "Invalid choice '${MODE_CHOICE}'. Please choose 1, 2, or 3." >&2
@@ -165,7 +165,7 @@ if [[ "$COMPOSE_PROFILES" == "external" ]]; then
 else
   POSTGRES_PASSWORD="$(generate_secret 24)"
   if [[ "$COMPOSE_PROFILES" == "demo" ]]; then
-    POSTGRES_DB="northwind"
+    POSTGRES_DB="freebase_demo"
   fi
 fi
 
@@ -296,6 +296,9 @@ echo "  Admin Email:  ${ADMIN_EMAIL}"
 if [[ "$ADMIN_PASSWORD_GENERATED" == "true" ]]; then
   echo "  Admin Pass:   ${ADMIN_PASSWORD}"
   echo "  (Saved in .env — keep it safe)"
+fi
+if [[ "$COMPOSE_PROFILES" == "demo" ]]; then
+  echo "  Demo Member:  ada@example.com / demo-member-pass"
 fi
 echo "----------------------------------------"
 echo "  Logs:         docker compose logs -f"

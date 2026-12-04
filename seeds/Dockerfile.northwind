@@ -1,5 +1,0 @@
-# syntax=docker/dockerfile:1
-
-FROM postgres:16-alpine
-
-COPY northwind.sql /docker-entrypoint-initdb.d/01-northwind.sql

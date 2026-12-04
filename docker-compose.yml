@@ -7,7 +7,7 @@
 # Or choose a mode manually without the wizard:
 #   Bundled Postgres:   docker compose --profile bundled up -d
 #   Existing Postgres:  docker compose --profile external up -d
-#   Northwind Demo:     docker compose --profile demo up -d
+#   SaaS Starter Demo:  docker compose --profile demo up -d
 
 x-freebase-common: &freebase-common
   image: ${FREEBASE_IMAGE:-ghcr.io/freebase-fun/freebase:beta}
@@ -86,20 +86,21 @@ services:
       DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
 
   # ---------------------------------------------------------------------------
-  # Mode 3: Northwind Demo (--profile demo)
+  # Mode 3: SaaS Starter Demo (--profile demo)
+  # Auto-seeds workspaces, tasks, tags, roles, and $USER_ID row policies on boot
   # ---------------------------------------------------------------------------
   postgres-demo:
-    image: ${NORTHWIND_DB_IMAGE:-ghcr.io/freebase-fun/northwind-db:16}
+    image: postgres:16-alpine
     profiles: ['demo']
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-freebase}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-freebase_demo_password}
-      POSTGRES_DB: ${POSTGRES_DB:-northwind}
+      POSTGRES_DB: ${POSTGRES_DB:-freebase_demo}
     volumes:
       - freebase_demo_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-northwind}']
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-freebase_demo}']
       interval: 3s
       timeout: 3s
       retries: 15
@@ -112,8 +113,9 @@ services:
         condition: service_healthy
     environment:
       <<: *freebase-env
-      DATABASE_URL: postgres://${POSTGRES_USER:-freebase}:${POSTGRES_PASSWORD:-freebase_demo_password}@postgres-demo:5432/${POSTGRES_DB:-northwind}
+      DATABASE_URL: postgres://${POSTGRES_USER:-freebase}:${POSTGRES_PASSWORD:-freebase_demo_password}@postgres-demo:5432/${POSTGRES_DB:-freebase_demo}
       DATABASE_SSL: 'false'
+      FREEBASE_DEMO_SEED: 'true'
 
 volumes:
   freebase_pgdata:

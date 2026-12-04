@@ -411,6 +411,7 @@ export function loadServerConfig(
     adminEmail: overrides.adminEmail ?? env.ADMIN_EMAIL ?? undefined,
     adminPassword: overrides.adminPassword ?? env.ADMIN_PASSWORD ?? undefined,
     enableSystemTables,
+    demoSeed: overrides.demoSeed ?? parseBoolean(env.FREEBASE_DEMO_SEED, false),
     emailTransport,
     emailFrom,
     emailApiKey,
@@ -942,6 +943,7 @@ export interface ServerConfig {
   adminEmail?: string;
   adminPassword?: string;
   enableSystemTables: boolean;
+  demoSeed: boolean;
   emailTransport: EmailTransportMode;
   emailFrom: string;
   emailApiKey?: string;
@@ -1328,6 +1330,15 @@ const SERVER_CONFIG_SPEC_MAP: {
       'Must not use default placeholder password when NODE_ENV=production',
     description:
       'Plaintext password hashed at boot when seeding the initial `ADMIN_EMAIL` administrator.',
+  },
+  demoSeed: {
+    envVar: 'FREEBASE_DEMO_SEED',
+    configKey: 'demoSeed',
+    category: 'Auth, JWT & Bootstrap',
+    defaultValue: 'false',
+    productionRequirement: 'Optional',
+    description:
+      'When `true` on an empty database (no user tables yet), seeds a starter SaaS workspace (`workspaces`, `tasks`, `tags`, `task_tags`), `public` and `member` roles with `$USER_ID` row policies, and demo accounts.',
   },
   emailTransport: {
     envVar: 'EMAIL_TRANSPORT',
