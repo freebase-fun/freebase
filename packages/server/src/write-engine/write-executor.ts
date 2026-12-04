@@ -36,6 +36,7 @@ import type {
 } from '../schema/schema-types.js';
 import type { StorageAdapter } from '../storage/storage-types.js';
 import { hashPassword } from '../system-access/password-hash.js';
+import { isEnvRef, pickUniqueTriggerSlug } from '../triggers/trigger-env.js';
 
 const DEFAULT_MAX_NESTING_DEPTH = 5;
 const CTID_COLUMN_ALIAS = '__freebase_ctid';
@@ -564,6 +565,31 @@ async function executeWriteStepCore(
         ctx.actor.isAdmin,
       );
       effectiveCheckFilter = scopedFilters.checkFilter;
+
+      if (tableSchema.name === 'system_triggers') {
+        const rawSlug = preparedData.slug;
+        const needsAutoSlug =
+          rawSlug === undefined ||
+          rawSlug === null ||
+          (typeof rawSlug === 'string' && rawSlug.trim().length === 0);
+        if (
+          needsAutoSlug &&
+          typeof preparedData.name === 'string' &&
+          preparedData.name.trim().length > 0
+        ) {
+          const existingSlugsRes = await sql<{ slug: string }>`
+            SELECT slug
+            FROM ${tableIdent}
+            WHERE slug IS NOT NULL
+          `.execute(trx);
+          const existingSlugs = new Set<string>(existingSlugsRes.rows.map((r) => r.slug));
+          setSafeProperty(
+            preparedData,
+            'slug',
+            pickUniqueTriggerSlug(preparedData.name, existingSlugs),
+          );
+        }
+      }
 
       const entries = Object.entries(preparedData);
       const insertQuery =
@@ -2234,7 +2260,11 @@ function isFieldAllowedInSet(
     return fieldSet.has('password') || fieldSet.has('password_hash');
   }
   if (tableName === 'system_triggers' && fieldKey === 'webhook_secret') {
-    return fieldSet.has('webhook_secret') || fieldSet.has('webhook_secret_hash');
+    return (
+      fieldSet.has('webhook_secret') ||
+      fieldSet.has('webhook_secret_hash') ||
+      fieldSet.has('webhook_secret_env')
+    );
   }
   return fieldSet.has(fieldKey);
 }
@@ -2269,6 +2299,27 @@ async function validateAndPrepareWriteData(
       throw new AppError(
         'BAD_REQUEST',
         'Cannot specify both "password" and "password_hash"',
+      );
+    }
+  }
+
+  if (isSystemTriggers) {
+    const rawRunAsUserId = Object.prototype.hasOwnProperty.call(data, 'run_as_user_id')
+      ? data.run_as_user_id
+      : undefined;
+    const rawRunAsUserEnv = Object.prototype.hasOwnProperty.call(data, 'run_as_user_env')
+      ? data.run_as_user_env
+      : undefined;
+    if (
+      rawRunAsUserId !== undefined &&
+      rawRunAsUserId !== null &&
+      rawRunAsUserEnv !== undefined &&
+      rawRunAsUserEnv !== null
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Cannot specify both "run_as_user_id" and "run_as_user_env"',
+        { table: 'system_triggers', field: 'run_as_user_env' },
       );
     }
   }
@@ -2331,6 +2382,7 @@ async function validateAndPrepareWriteData(
 
       if (rawValue === null) {
         setSafeProperty(preparedData, 'webhook_secret_hash', null);
+        setSafeProperty(preparedData, 'webhook_secret_env', null);
         permissionKeys.push('webhook_secret');
         continue;
       }
@@ -2338,9 +2390,16 @@ async function validateAndPrepareWriteData(
       if (typeof rawValue !== 'string') {
         throw new AppError(
           'VALIDATION_ERROR',
-          'webhook_secret must be a string between 8 and 512 bytes, or null',
+          'webhook_secret must be a string between 8 and 512 bytes, an $ENV.VAR_NAME reference, or null',
           { table: 'system_triggers', field: 'webhook_secret' },
         );
+      }
+
+      if (isEnvRef(rawValue)) {
+        setSafeProperty(preparedData, 'webhook_secret_env', rawValue);
+        setSafeProperty(preparedData, 'webhook_secret_hash', null);
+        permissionKeys.push('webhook_secret');
+        continue;
       }
 
       const secretBytes = Buffer.byteLength(rawValue, 'utf8');
@@ -2357,6 +2416,7 @@ async function validateAndPrepareWriteData(
 
       const hashedSecret = createHash('sha256').update(rawValue, 'utf8').digest('hex');
       setSafeProperty(preparedData, 'webhook_secret_hash', hashedSecret);
+      setSafeProperty(preparedData, 'webhook_secret_env', null);
       permissionKeys.push('webhook_secret');
       continue;
     }
@@ -2538,12 +2598,45 @@ async function validateAndPrepareWriteData(
           { table: 'system_triggers', field: 'webhook_secret_hash' },
         );
       }
+      if (key === 'webhook_secret_env') {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'Column "webhook_secret_env" cannot be written directly; use "webhook_secret" instead',
+          { table: 'system_triggers', field: 'webhook_secret_env' },
+        );
+      }
       if (IMMUTABLE_SYSTEM_TRIGGER_COLUMNS.has(key)) {
         throw new AppError(
           'VALIDATION_ERROR',
           `Column "${key}" on table "system_triggers" is immutable and cannot be modified`,
           { table: 'system_triggers', field: key },
         );
+      }
+      if (key === 'run_as_user_id') {
+        if (typeof rawValue === 'string' && isEnvRef(rawValue)) {
+          setSafeProperty(preparedData, 'run_as_user_env', rawValue);
+          setSafeProperty(preparedData, 'run_as_user_id', null);
+          permissionKeys.push('run_as_user_id');
+          continue;
+        }
+        if (
+          rawValue !== null &&
+          !Object.prototype.hasOwnProperty.call(data, 'run_as_user_env')
+        ) {
+          setSafeProperty(preparedData, 'run_as_user_env', null);
+        }
+      }
+      if (key === 'run_as_user_env' && rawValue !== null) {
+        if (typeof rawValue !== 'string' || !isEnvRef(rawValue)) {
+          throw new AppError(
+            'VALIDATION_ERROR',
+            'Trigger "run_as_user_env" must be a valid $ENV.VAR_NAME reference or null',
+            { table: 'system_triggers', field: 'run_as_user_env' },
+          );
+        }
+        if (!Object.prototype.hasOwnProperty.call(data, 'run_as_user_id')) {
+          setSafeProperty(preparedData, 'run_as_user_id', null);
+        }
       }
     }
 

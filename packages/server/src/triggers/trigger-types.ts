@@ -69,8 +69,10 @@ export interface SystemTriggerRow {
   endpoint_auth: EndpointAuthMode;
   endpoint_mode: EndpointExecutionMode;
   webhook_secret_hash: string | null;
+  webhook_secret_env: string | null;
   run_as: TriggerRunAsMode;
   run_as_user_id: string | null;
+  run_as_user_env: string | null;
   token_ttl_seconds: number;
   target_url: string;
   signing_secret: string;

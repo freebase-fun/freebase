@@ -53,6 +53,7 @@ const RESERVED_SYSTEM_SLUGS: ReadonlySet<string> = new Set([
   'settings',
   'websockets',
   'automations',
+  'releases',
 ]);
 
 export function createSystemRouter(deps: SystemRouteDependencies): Router {

@@ -37,6 +37,7 @@ export interface OpenApiTablePermissions {
 export interface OpenApiPermissionsSnapshot {
   canRefreshSchema: boolean;
   canManageSchema?: boolean;
+  canManageReleases?: boolean;
   canBatch: boolean;
   canUseMcp?: boolean;
   canInvokeAutomations?: boolean;
@@ -93,6 +94,10 @@ const RESERVED_PLATFORM_PATHS: ReadonlySet<string> = new Set([
   '/system/automations/{idOrSlug}',
   '/system/jobs/{id}/retry',
   '/system/emails/send',
+  '/system/releases',
+  '/system/releases/snapshot',
+  '/system/releases/plan',
+  '/system/releases/apply',
 ]);
 
 function setSafeProperty(
@@ -175,6 +180,7 @@ export async function generateScopedOpenApiDocument(
     permissions: {
       canRefreshSchema,
       canManageSchema,
+      canManageReleases: actor.isAdmin === true,
       canBatch,
       canUseMcp: actor.isAdmin || actor.userKind === 'ai',
       canInvokeAutomations:
@@ -549,7 +555,9 @@ function buildTableWriteInputSchema(
     }
     if (
       table.name === 'system_triggers' &&
-      (IMMUTABLE_SYSTEM_TRIGGER_COLUMNS.has(colName) || colName === 'webhook_secret_hash')
+      (IMMUTABLE_SYSTEM_TRIGGER_COLUMNS.has(colName) ||
+        colName === 'webhook_secret_hash' ||
+        colName === 'webhook_secret_env')
     ) {
       continue;
     }
@@ -582,7 +590,8 @@ function buildTableWriteInputSchema(
     if (
       allowedFields === '*' ||
       allowedFields.has('webhook_secret') ||
-      allowedFields.has('webhook_secret_hash')
+      allowedFields.has('webhook_secret_hash') ||
+      allowedFields.has('webhook_secret_env')
     ) {
       setSafeProperty(properties, 'webhook_secret', {
         type: ['string', 'null'],
@@ -1525,6 +1534,12 @@ function buildPlatformPaths(
 
   if (canManageSchema) {
     Object.assign(paths, buildSchemaBuilderPaths());
+  }
+
+  const canManageReleases = !permissions || permissions.canManageReleases === true;
+
+  if (canManageReleases) {
+    Object.assign(paths, buildReleasePaths());
   }
 
   if (!permissions || permissions.canBatch) {
@@ -2542,6 +2557,198 @@ function errorResponseRef(description: string): Record<string, unknown> {
       'application/json': {
         schema: {
           $ref: '#/components/schemas/ApiError',
+        },
+      },
+    },
+  };
+}
+
+function buildReleasePaths(): Record<string, unknown> {
+  const releaseChangeSchema: Record<string, unknown> = {
+    type: 'object',
+    required: ['kind', 'action', 'target', 'destructive'],
+    properties: {
+      kind: { type: 'string' },
+      action: { type: 'string', enum: ['create', 'update', 'delete'] },
+      target: { type: 'string' },
+      destructive: { type: 'boolean' },
+      details: { type: 'object', additionalProperties: true },
+    },
+    additionalProperties: false,
+  };
+
+  const releaseWarningSchema: Record<string, unknown> = {
+    type: 'object',
+    required: ['code', 'message'],
+    properties: {
+      code: { type: 'string' },
+      target: { type: 'string' },
+      slug: { type: 'string' },
+      message: { type: 'string' },
+    },
+    additionalProperties: false,
+  };
+
+  return {
+    '/system/releases/snapshot': {
+      get: {
+        tags: ['Releases'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Export the live Postgres schema and platform configuration as a deterministic ReleaseSnapshotV1 JSON blueprint',
+        responses: {
+          '200': {
+            description: 'Exported ReleaseSnapshotV1 and portability warnings',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['data', 'warnings'],
+                  properties: {
+                    data: {
+                      type: 'object',
+                      additionalProperties: true,
+                    },
+                    warnings: {
+                      type: 'array',
+                      items: releaseWarningSchema,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '404': errorResponseRef('Access denied (admin only)'),
+        },
+      },
+    },
+    '/system/releases/plan': {
+      post: {
+        tags: ['Releases'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Dry-run diff a ReleaseSnapshotV1 against this environment without modifying the database',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['snapshot'],
+                properties: {
+                  snapshot: {
+                    type: 'object',
+                    additionalProperties: true,
+                    description: 'ReleaseSnapshotV1 JSON object to diff against this environment',
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Computed release plan with planHash, changes, warnings, and missingEnvVars',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'object',
+                      required: [
+                        'planHash',
+                        'hasChanges',
+                        'hasDestructiveChanges',
+                        'missingEnvVars',
+                        'warnings',
+                        'changes',
+                      ],
+                      properties: {
+                        planHash: { type: 'string' },
+                        hasChanges: { type: 'boolean' },
+                        hasDestructiveChanges: { type: 'boolean' },
+                        missingEnvVars: { type: 'array', items: { type: 'string' } },
+                        warnings: { type: 'array', items: releaseWarningSchema },
+                        changes: { type: 'array', items: releaseChangeSchema },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': errorResponseRef('INVALID_SNAPSHOT — snapshot validation failed'),
+          '404': errorResponseRef('Access denied (admin only)'),
+        },
+      },
+    },
+    '/system/releases/apply': {
+      post: {
+        tags: ['Releases'],
+        security: [{ bearerAuth: [] }],
+        summary:
+          'Apply a ReleaseSnapshotV1 atomically inside a locked transaction with stale-plan and destructive-change guards',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['snapshot'],
+                properties: {
+                  snapshot: {
+                    type: 'object',
+                    additionalProperties: true,
+                    description: 'ReleaseSnapshotV1 JSON object to apply',
+                  },
+                  expectedPlanHash: {
+                    type: 'string',
+                    description:
+                      'Optional planHash from POST /system/releases/plan to guard against concurrent environment changes',
+                  },
+                  allowDestructive: {
+                    type: 'boolean',
+                    description:
+                      'Must be true to apply destructive drops (tables, columns, enums, roles, policies, or narrowing type changes)',
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Release applied (or no-op if unchanged) and live schema reloaded',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'object',
+                      required: ['applied', 'planHash', 'changes', 'refreshedAt'],
+                      properties: {
+                        applied: { type: 'boolean' },
+                        planHash: { type: 'string' },
+                        changes: { type: 'array', items: releaseChangeSchema },
+                        refreshedAt: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': errorResponseRef(
+            'INVALID_SNAPSHOT, DESTRUCTIVE_CONFIRMATION_REQUIRED, or MISSING_ENV_VARS',
+          ),
+          '404': errorResponseRef('Access denied (admin only)'),
+          '409': errorResponseRef('DEPLOY_IN_PROGRESS or PLAN_STALE'),
         },
       },
     },

@@ -14,6 +14,13 @@ import {
   executeListQuery,
 } from '../query-engine/index.js';
 import {
+  applyReleaseSnapshot,
+  computeReleasePlan,
+  exportReleaseSnapshot,
+  ReleaseError,
+  validateReleaseSnapshot,
+} from '../releases/index.js';
+import {
   createSchemaManager,
   MANAGED_FIELD_TYPES,
   type CreateFieldInput,
@@ -82,6 +89,7 @@ interface CallerCapabilitiesSnapshot {
   canDeleteAny: boolean;
   canBatch: boolean;
   canManageSchema: boolean;
+  canManageReleases: boolean;
   canInvokeAutomations: boolean;
   canRetryJob: boolean;
   canSendEmail: boolean;
@@ -376,11 +384,13 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
             (canCreate &&
               (createDecision.allowedFields === '*' ||
                 createDecision.allowedFields.has('webhook_secret') ||
-                createDecision.allowedFields.has('webhook_secret_hash'))) ||
+                createDecision.allowedFields.has('webhook_secret_hash') ||
+                createDecision.allowedFields.has('webhook_secret_env'))) ||
             (canUpdate &&
               (updateDecision.allowedFields === '*' ||
                 updateDecision.allowedFields.has('webhook_secret') ||
-                updateDecision.allowedFields.has('webhook_secret_hash')));
+                updateDecision.allowedFields.has('webhook_secret_hash') ||
+                updateDecision.allowedFields.has('webhook_secret_env')));
           if (canWriteWebhookSecret && !writableColumnNames.has('webhook_secret')) {
             writableColumns.push('webhook_secret');
             writableColumnNames.add('webhook_secret');
@@ -496,6 +506,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         canDeleteAny,
         canBatch,
         canManageSchema,
+        canManageReleases: actor.isAdmin === true,
         canInvokeAutomations,
         canRetryJob: allowSystemTables && canRetryJob,
         canSendEmail: allowSystemTables && Boolean(deps.emailService) && canSendEmail,
@@ -1254,6 +1265,63 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         return { data: queued };
       }
 
+      case 'export_release_snapshot': {
+        if (actor.isAdmin !== true) {
+          throw new AppError('NOT_FOUND');
+        }
+        const { snapshot, warnings } = await exportReleaseSnapshot(
+          deps.dbClient.db,
+          deps.config.databaseSchema,
+        );
+        return { data: snapshot, warnings };
+      }
+
+      case 'plan_release': {
+        if (actor.isAdmin !== true) {
+          throw new AppError('NOT_FOUND');
+        }
+        if (!Object.prototype.hasOwnProperty.call(args, 'snapshot')) {
+          throw new ReleaseError(
+            400,
+            'INVALID_SNAPSHOT',
+            'Argument "snapshot" is required',
+          );
+        }
+        const desired = validateReleaseSnapshot(args.snapshot);
+        const { snapshot: current } = await exportReleaseSnapshot(
+          deps.dbClient.db,
+          deps.config.databaseSchema,
+        );
+        const plan = computeReleasePlan(current, desired, deps.env ?? process.env);
+        return { data: plan };
+      }
+
+      case 'apply_release': {
+        if (actor.isAdmin !== true) {
+          throw new AppError('NOT_FOUND');
+        }
+        if (!Object.prototype.hasOwnProperty.call(args, 'snapshot')) {
+          throw new ReleaseError(
+            400,
+            'INVALID_SNAPSHOT',
+            'Argument "snapshot" is required',
+          );
+        }
+        const expectedPlanHash = readOptionalStringArg(args, 'expectedPlanHash');
+        const allowDestructive = readOptionalBooleanArg(args, 'allowDestructive');
+        const result = await applyReleaseSnapshot({
+          dbClient: deps.dbClient,
+          schemaName: deps.config.databaseSchema,
+          desiredSnapshot: args.snapshot,
+          expectedPlanHash,
+          allowDestructive,
+          env: deps.env ?? process.env,
+          refreshSchema: deps.refreshSchema,
+          reloadWebsocketsState: deps.reloadWebsocketsState,
+        });
+        return { data: result };
+      }
+
       default:
         throw new AppError('NOT_FOUND', `Unknown or unpermitted MCP tool "${toolName}"`);
     }
@@ -1963,7 +2031,91 @@ function buildPermittedToolDefinitions(
     tools.push(...buildAdminSchemaToolDefinitions());
   }
 
+  if (capabilities.canManageReleases) {
+    tools.push(...buildAdminReleaseToolDefinitions());
+  }
+
   return tools;
+}
+
+function buildAdminReleaseToolDefinitions(): McpToolDefinition[] {
+  return [
+    {
+      name: 'export_release_snapshot',
+      description:
+        'Export the live Postgres schema and platform configuration as a deterministic, ID-free ReleaseSnapshotV1 JSON blueprint (admin only).',
+      annotations: {
+        title: 'Export Release Snapshot',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+    {
+      name: 'plan_release',
+      description:
+        'Dry-run diff a ReleaseSnapshotV1 against this environment and return ordered changes, destructive flags, missing $ENV vars, warnings, and planHash (admin only).',
+      annotations: {
+        title: 'Plan Release',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        type: 'object',
+        required: ['snapshot'],
+        properties: {
+          snapshot: {
+            type: 'object',
+            description: 'ReleaseSnapshotV1 JSON object exported from a source environment.',
+            additionalProperties: true,
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: 'apply_release',
+      description:
+        'Apply a ReleaseSnapshotV1 atomically inside a locked Postgres transaction with stale-plan and destructive-change guards, then reload schema and WebSocket state (admin only).',
+      annotations: {
+        title: 'Apply Release',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        type: 'object',
+        required: ['snapshot'],
+        properties: {
+          snapshot: {
+            type: 'object',
+            description: 'ReleaseSnapshotV1 JSON object to apply.',
+            additionalProperties: true,
+          },
+          expectedPlanHash: {
+            type: 'string',
+            description:
+              'Optional planHash from plan_release to guard against concurrent environment drift.',
+          },
+          allowDestructive: {
+            type: 'boolean',
+            description:
+              'Must be true to apply destructive drops (tables, columns, enums, roles, policies, or narrowing type changes).',
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  ];
 }
 
 function buildAdminSchemaToolDefinitions(): McpToolDefinition[] {

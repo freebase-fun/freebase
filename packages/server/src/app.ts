@@ -27,6 +27,7 @@ import {
   generateScopedOpenApiDocument,
 } from './openapi/index.js';
 import type { ServerPlugin } from './plugins/server-plugin.js';
+import { createReleaseRouter } from './routes/release-routes.js';
 import { createSystemRouter } from './routes/system-routes.js';
 import {
   createDynamicTableHandlers,
@@ -278,6 +279,8 @@ export async function createFreebaseServer(
         config,
         getSchemaRegistry: () => currentSchema,
         refreshSchema,
+        reloadWebsocketsState: () => websocketHub.initialize(),
+        env: options.env,
         storageAdapter,
         plugins,
         polymorphicRelations: runtimePolymorphicRelations,
@@ -315,6 +318,17 @@ export async function createFreebaseServer(
     plugins,
     storageAdapter,
   });
+
+  app.use(
+    '/system/releases',
+    createReleaseRouter({
+      dbClient,
+      config,
+      refreshSchema,
+      reloadWebsocketsState: () => websocketHub.initialize(),
+      env: options.env,
+    }),
+  );
 
   app.use(
     '/system',

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   combineFiltersWithOr,
   FilterParseError,
@@ -23,6 +24,12 @@ import {
   isConcealedTriggerColumn,
   projectRowForTrigger,
 } from './row-policy-projector.js';
+import {
+  isEnvRef,
+  MAX_TRIGGER_SLUG_LENGTH,
+  resolveEnvRef,
+  UUID_PATTERN,
+} from './trigger-env.js';
 import type {
   AuthTriggerEvent,
   EndpointAuthMode,
@@ -42,11 +49,10 @@ import type {
 } from './trigger-types.js';
 import { buildSignedWebhookHeaders, verifyWebhookSecret } from './webhook-signer.js';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const BEARER_HEADER_PATTERN = /^Bearer\s+(\S+)$/i;
 
-const MAX_SLUG_LENGTH = 64;
+const MAX_SLUG_LENGTH = MAX_TRIGGER_SLUG_LENGTH;
 const MAX_TARGET_URL_LENGTH = 2048;
 const MIN_SECRET_BYTES = 8;
 const MIN_TOKEN_TTL_SEC = 10;
@@ -277,7 +283,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     const rawTargetUrl =
       payload.target_url !== undefined ? payload.target_url : prev?.target_url;
-    validateTargetUrl(rawTargetUrl);
+    validateTargetUrl(rawTargetUrl, { allowEnvRef: true });
 
     if (mode === 'create') {
       validateSecretBytes(payload.signing_secret, 'signing_secret');
@@ -287,6 +293,19 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     if (payload.webhook_secret !== undefined && payload.webhook_secret !== null) {
       validateSecretBytes(payload.webhook_secret, 'webhook_secret');
+    }
+
+    if (
+      payload.webhook_secret_env !== undefined &&
+      payload.webhook_secret_env !== null &&
+      (typeof payload.webhook_secret_env !== 'string' ||
+        !isEnvRef(payload.webhook_secret_env))
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Trigger "webhook_secret_env" must be a valid $ENV.VAR_NAME reference or null',
+        { field: 'webhook_secret_env' },
+      );
     }
 
     const rawKind = payload.kind !== undefined ? payload.kind : prev?.kind;
@@ -314,6 +333,22 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       payload.run_as_user_id !== undefined
         ? payload.run_as_user_id
         : (prev?.run_as_user_id ?? null);
+
+    const rawRunAsUserEnv =
+      payload.run_as_user_env !== undefined
+        ? payload.run_as_user_env
+        : (prev?.run_as_user_env ?? null);
+
+    if (
+      rawRunAsUserEnv !== null &&
+      (typeof rawRunAsUserEnv !== 'string' || !isEnvRef(rawRunAsUserEnv))
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Trigger "run_as_user_env" must be a valid $ENV.VAR_NAME reference or null',
+        { field: 'run_as_user_env' },
+      );
+    }
 
     const rawEnabled =
       payload.enabled !== undefined ? payload.enabled : (prev?.enabled ?? true);
@@ -383,30 +418,35 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
 
     if (effectiveRunAs === 'user') {
-      if (typeof rawRunAsUserId !== 'string' || !UUID_PATTERN.test(rawRunAsUserId)) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          'Trigger with run_as="user" requires a valid UUID in "run_as_user_id"',
-          { field: 'run_as_user_id' },
-        );
-      }
+      const hasValidRunAsUserEnv =
+        typeof rawRunAsUserEnv === 'string' && isEnvRef(rawRunAsUserEnv);
 
-      const isPureDisableOfUnchangedUser =
-        mode === 'update' &&
-        !rawEnabled &&
-        prev !== null &&
-        prev.enabled === true &&
-        prev.run_as === 'user' &&
-        prev.run_as_user_id === rawRunAsUserId;
-
-      if (!isPureDisableOfUnchangedUser) {
-        const activeUser = await lookupActiveUser(trx, schema, rawRunAsUserId);
-        if (!activeUser) {
+      if (!hasValidRunAsUserEnv) {
+        if (typeof rawRunAsUserId !== 'string' || !UUID_PATTERN.test(rawRunAsUserId)) {
           throw new AppError(
             'VALIDATION_ERROR',
-            'Trigger "run_as_user_id" must reference an existing active user in system_users',
+            'Trigger with run_as="user" requires a valid UUID in "run_as_user_id" or a valid $ENV.VAR_NAME in "run_as_user_env"',
             { field: 'run_as_user_id' },
           );
+        }
+
+        const isPureDisableOfUnchangedUser =
+          mode === 'update' &&
+          !rawEnabled &&
+          prev !== null &&
+          prev.enabled === true &&
+          prev.run_as === 'user' &&
+          prev.run_as_user_id === rawRunAsUserId;
+
+        if (!isPureDisableOfUnchangedUser) {
+          const activeUser = await lookupActiveUser(trx, schema, rawRunAsUserId);
+          if (!activeUser) {
+            throw new AppError(
+              'VALIDATION_ERROR',
+              'Trigger "run_as_user_id" must reference an existing active user in system_users',
+              { field: 'run_as_user_id' },
+            );
+          }
         }
       }
     }
@@ -567,26 +607,39 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       if (effectiveEndpointAuth === 'secret') {
         const hasProvidedPlainSecret =
           typeof payload.webhook_secret === 'string' &&
-          payload.webhook_secret.trim().length > 0 &&
-          Buffer.byteLength(payload.webhook_secret, 'utf8') >= MIN_SECRET_BYTES;
+          (isEnvRef(payload.webhook_secret) ||
+            (payload.webhook_secret.trim().length > 0 &&
+              Buffer.byteLength(payload.webhook_secret, 'utf8') >= MIN_SECRET_BYTES));
         const hasPayloadSecretHash =
           typeof payload.webhook_secret_hash === 'string' &&
           payload.webhook_secret_hash.length > 0;
+        const hasPayloadSecretEnv =
+          typeof payload.webhook_secret_env === 'string' &&
+          isEnvRef(payload.webhook_secret_env);
         const explicitlyClearedSecret =
           payload.webhook_secret === null ||
           payload.webhook_secret === '' ||
-          payload.webhook_secret_hash === null ||
-          payload.webhook_secret_hash === '';
+          ((payload.webhook_secret_hash === null || payload.webhook_secret_hash === '') &&
+            (payload.webhook_secret_env === null ||
+              payload.webhook_secret_env === '' ||
+              payload.webhook_secret_env === undefined));
         const hasExistingSecretHash =
           mode === 'update' &&
           !explicitlyClearedSecret &&
-          typeof prev?.webhook_secret_hash === 'string' &&
-          prev.webhook_secret_hash.length > 0;
+          ((typeof prev?.webhook_secret_hash === 'string' &&
+            prev.webhook_secret_hash.length > 0) ||
+            (typeof prev?.webhook_secret_env === 'string' &&
+              isEnvRef(prev.webhook_secret_env)));
 
-        if (!hasProvidedPlainSecret && !hasPayloadSecretHash && !hasExistingSecretHash) {
+        if (
+          !hasProvidedPlainSecret &&
+          !hasPayloadSecretHash &&
+          !hasPayloadSecretEnv &&
+          !hasExistingSecretHash
+        ) {
           throw new AppError(
             'VALIDATION_ERROR',
-            'Endpoint triggers with endpoint_auth="secret" require a "webhook_secret" of at least 8 bytes',
+            'Endpoint triggers with endpoint_auth="secret" require a "webhook_secret" of at least 8 bytes or an $ENV.VAR_NAME reference',
             { field: 'webhook_secret' },
           );
         }
@@ -772,10 +825,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           targetActor = event.actor;
           targetUserId = event.actor.userId ?? null;
         } else if (trigger.run_as === 'user') {
-          if (!trigger.run_as_user_id) {
+          const runAsUserId = resolveTriggerRunAsUserId(trigger);
+          if (!runAsUserId) {
             continue;
           }
-          const botUser = await getCachedActiveUser(trigger.run_as_user_id);
+          const botUser = await getCachedActiveUser(runAsUserId);
           if (!botUser) {
             continue;
           }
@@ -915,13 +969,14 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       if (trigger.run_as === 'actor') {
         targetUserId = event.userId;
       } else if (trigger.run_as === 'user') {
-        if (!trigger.run_as_user_id) {
+        const runAsUserId = resolveTriggerRunAsUserId(trigger);
+        if (!runAsUserId) {
           continue;
         }
-        let botUser = activeUserCache.get(trigger.run_as_user_id);
+        let botUser = activeUserCache.get(runAsUserId);
         if (botUser === undefined) {
-          botUser = await lookupActiveUser(trx, schema, trigger.run_as_user_id);
-          activeUserCache.set(trigger.run_as_user_id, botUser);
+          botUser = await lookupActiveUser(trx, schema, runAsUserId);
+          activeUserCache.set(runAsUserId, botUser);
         }
         if (!botUser) {
           continue;
@@ -1016,7 +1071,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     if (triggerLookup.run_as === 'actor') {
       resolvedTargetUserId = input.actor.userId ?? null;
     } else if (triggerLookup.run_as === 'user') {
-      resolvedTargetUserId = triggerLookup.run_as_user_id;
+      resolvedTargetUserId = resolveTriggerRunAsUserId(triggerLookup);
     }
 
     const nextDepth = currentDepth + 1;
@@ -1029,7 +1084,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     if (triggerLookup.endpoint_mode === 'async') {
       const createdJob = await deps.dbClient.withTimeout(async (trx) => {
         if (triggerLookup.run_as === 'user') {
-          if (!triggerLookup.run_as_user_id) {
+          if (!resolvedTargetUserId) {
             return insertFailedJobInTransaction(trx, schema, {
               triggerId: triggerLookup.id,
               eventType: 'endpoint.invoke',
@@ -1043,11 +1098,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
               nowIso: now.toISOString(),
             });
           }
-          const botUser = await lookupActiveUser(
-            trx,
-            schema,
-            triggerLookup.run_as_user_id,
-          );
+          const botUser = await lookupActiveUser(trx, schema, resolvedTargetUserId);
           if (!botUser) {
             return insertFailedJobInTransaction(trx, schema, {
               triggerId: triggerLookup.id,
@@ -1095,14 +1146,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     const syncInit = await deps.dbClient.withTimeout(async (trx) => {
       let targetActive = true;
       if (triggerLookup.run_as === 'user') {
-        if (!triggerLookup.run_as_user_id) {
+        if (!resolvedTargetUserId) {
           targetActive = false;
         } else {
-          const activeBot = await lookupActiveUser(
-            trx,
-            schema,
-            triggerLookup.run_as_user_id,
-          );
+          const activeBot = await lookupActiveUser(trx, schema, resolvedTargetUserId);
           targetActive = activeBot !== null;
         }
       } else if (triggerLookup.run_as === 'actor' && resolvedTargetUserId !== null) {
@@ -1220,11 +1267,35 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     };
 
     const rawBody = JSON.stringify(envelope);
+
+    let resolvedTargetUrl: string;
+    let resolvedSigningSecret: string;
+    try {
+      resolvedTargetUrl = resolveEnvRef(triggerLookup.target_url).resolved;
+      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      resolvedSigningSecret = resolveEnvRef(triggerLookup.signing_secret).resolved;
+    } catch (err) {
+      const configMsg = truncateErrorMessage(
+        err instanceof Error && err.message.length > 0
+          ? err.message
+          : 'Failed to resolve trigger environment configuration',
+      );
+      await finalizeSyncJobOutcome(deps, schema, {
+        jobId: syncInit.jobId,
+        status: 'failed',
+        statusCode: null,
+        lastError: configMsg,
+        responseBody: null,
+        completedIso: getNow().toISOString(),
+      });
+      throw new AppError('UPSTREAM_ERROR', configMsg, { job_id: syncInit.jobId });
+    }
+
     const signedHeaders = buildSignedWebhookHeaders({
       jobId: syncInit.jobId,
       eventType: 'endpoint.invoke',
       rawBody,
-      signingSecret: triggerLookup.signing_secret,
+      signingSecret: resolvedSigningSecret,
       timestampSeconds: nowSeconds,
     });
 
@@ -1233,7 +1304,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     let response: Response;
     let boundedResponse: BoundedResponseReadResult;
     try {
-      response = await fetchFn(triggerLookup.target_url, {
+      response = await fetchFn(resolvedTargetUrl, {
         method: 'POST',
         headers: signedHeaders,
         body: rawBody,
@@ -1584,7 +1655,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           continue;
         }
 
-        const targetUserId = trigger.run_as === 'user' ? trigger.run_as_user_id : null;
+        const targetUserId =
+          trigger.run_as === 'user' ? resolveTriggerRunAsUserId(trigger) : null;
 
         await insertPendingJobInTransaction(trx, schema, {
           triggerId: trigger.id,
@@ -1744,20 +1816,25 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     };
 
     const rawBody = JSON.stringify(envelope);
-    const headers = buildSignedWebhookHeaders({
-      jobId: job.id,
-      eventType: job.event_type,
-      rawBody,
-      signingSecret: trigger.signing_secret,
-      timestampSeconds: nowSeconds,
-    });
 
     let statusCode: number | null = null;
     let parsedResponseBody: unknown = null;
     let failureReason: string | null = null;
 
     try {
-      const response = await fetchFn(trigger.target_url, {
+      const resolvedTargetUrl = resolveEnvRef(trigger.target_url).resolved;
+      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      const resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
+
+      const headers = buildSignedWebhookHeaders({
+        jobId: job.id,
+        eventType: job.event_type,
+        rawBody,
+        signingSecret: resolvedSigningSecret,
+        timestampSeconds: nowSeconds,
+      });
+
+      const response = await fetchFn(resolvedTargetUrl, {
         method: 'POST',
         headers,
         body: rawBody,
@@ -2163,7 +2240,14 @@ function normalizeValueForComparison(value: unknown): unknown {
   return value;
 }
 
-function validateTargetUrl(rawUrl: unknown): void {
+function validateTargetUrl(
+  rawUrl: unknown,
+  options?: { allowEnvRef?: boolean },
+): void {
+  if (options?.allowEnvRef === true && typeof rawUrl === 'string' && isEnvRef(rawUrl)) {
+    return;
+  }
+
   if (
     typeof rawUrl !== 'string' ||
     rawUrl.trim().length === 0 ||
@@ -2205,6 +2289,10 @@ function validateTargetUrl(rawUrl: unknown): void {
 }
 
 function validateSecretBytes(rawSecret: unknown, fieldName: string): void {
+  if (typeof rawSecret === 'string' && isEnvRef(rawSecret)) {
+    return;
+  }
+
   if (
     typeof rawSecret !== 'string' ||
     rawSecret.trim().length === 0 ||
@@ -2212,10 +2300,29 @@ function validateSecretBytes(rawSecret: unknown, fieldName: string): void {
   ) {
     throw new AppError(
       'VALIDATION_ERROR',
-      `Trigger "${fieldName}" must be a non-empty string of at least ${MIN_SECRET_BYTES} bytes`,
+      `Trigger "${fieldName}" must be a non-empty string of at least ${MIN_SECRET_BYTES} bytes or an $ENV.VAR_NAME reference`,
       { field: fieldName },
     );
   }
+}
+
+function resolveTriggerRunAsUserId(trigger: SystemTriggerRow): string | null {
+  if (trigger.run_as_user_env) {
+    try {
+      const { resolved } = resolveEnvRef(trigger.run_as_user_env);
+      const trimmed = resolved.trim();
+      return UUID_PATTERN.test(trimmed) ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+  return trigger.run_as_user_id;
+}
+
+function timingSafeCompareStrings(a: string, b: string): boolean {
+  const digestA = createHash('sha256').update(a, 'utf8').digest();
+  const digestB = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(digestA, digestB);
 }
 
 function assertBoundedInteger(
@@ -2310,8 +2417,20 @@ async function authorizeEndpointTriggerCall(
 
     case 'secret': {
       const providedSecret = extractAutomationSecretFromHeaders(input.headers);
-      if (
-        !providedSecret ||
+      if (!providedSecret) {
+        throw new AppError('NOT_FOUND');
+      }
+      if (trigger.webhook_secret_env) {
+        let expectedSecret: string;
+        try {
+          expectedSecret = resolveEnvRef(trigger.webhook_secret_env).resolved;
+        } catch {
+          throw new AppError('NOT_FOUND');
+        }
+        if (!timingSafeCompareStrings(providedSecret, expectedSecret)) {
+          throw new AppError('NOT_FOUND');
+        }
+      } else if (
         !trigger.webhook_secret_hash ||
         !verifyWebhookSecret(providedSecret, trigger.webhook_secret_hash)
       ) {
@@ -2923,6 +3042,8 @@ function normalizeTriggerRow(row: RawTriggerDbRow): SystemTriggerRow {
 
   return {
     ...row,
+    webhook_secret_env: row.webhook_secret_env ?? null,
+    run_as_user_env: row.run_as_user_env ?? null,
     filter: parsedFilter,
     token_ttl_seconds: Number(row.token_ttl_seconds),
     max_attempts: Number(row.max_attempts),

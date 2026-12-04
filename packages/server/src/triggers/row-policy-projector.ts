@@ -60,6 +60,7 @@ export function isConcealedTriggerColumn(tableName: string, columnName: string):
     lowerTable === 'system_triggers' &&
     (lowerCol === 'signing_secret' ||
       lowerCol === 'webhook_secret_hash' ||
+      lowerCol === 'webhook_secret_env' ||
       lowerCol === 'webhook_secret')
   ) {
     return true;

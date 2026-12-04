@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import { INTERNAL_SYSTEM_TABLES, isWriteOnlyColumn } from '../access/access-gate.js';
 import type { ServerConfig } from '../config/server-config.js';
 import type { DatabaseClient } from '../db/database-types.js';
+import { pickUniqueTriggerSlug } from '../triggers/trigger-env.js';
 import { hashPassword } from './password-hash.js';
 
 export const SYSTEM_TABLE_NAMES = [
@@ -564,8 +565,10 @@ export async function bootstrapSystemTables(
         endpoint_auth text NOT NULL DEFAULT 'policy' CHECK (endpoint_auth IN ('public', 'authenticated', 'policy', 'secret')),
         endpoint_mode text NOT NULL DEFAULT 'async' CHECK (endpoint_mode IN ('async', 'sync')),
         webhook_secret_hash text,
+        webhook_secret_env text,
         run_as text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
         run_as_user_id uuid REFERENCES ${sql.id(schema, 'system_users')}(id) ON DELETE SET NULL,
+        run_as_user_env text,
         token_ttl_seconds integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
         target_url text NOT NULL,
         signing_secret text NOT NULL,
@@ -576,6 +579,41 @@ export async function bootstrapSystemTables(
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `.execute(trx);
+
+    // Idempotent column upgrades for databases bootstrapped before Portable Triggers.
+    await sql`
+      ALTER TABLE ${sql.id(schema, 'system_triggers')}
+        ADD COLUMN IF NOT EXISTS webhook_secret_env text,
+        ADD COLUMN IF NOT EXISTS run_as_user_env text
+    `.execute(trx);
+
+    // Backfill missing slugs on existing system_triggers rows deterministically.
+    const missingSlugRows = await sql<{ id: string; name: string }>`
+      SELECT id, name
+      FROM ${sql.id(schema, 'system_triggers')}
+      WHERE slug IS NULL
+      ORDER BY created_at ASC, id ASC
+    `.execute(trx);
+
+    if (missingSlugRows.rows.length > 0) {
+      const existingSlugsRes = await sql<{ slug: string }>`
+        SELECT slug
+        FROM ${sql.id(schema, 'system_triggers')}
+        WHERE slug IS NOT NULL
+      `.execute(trx);
+      const usedSlugs = new Set<string>(existingSlugsRes.rows.map((r) => r.slug));
+
+      for (const row of missingSlugRows.rows) {
+        const generatedSlug = pickUniqueTriggerSlug(row.name, usedSlugs);
+        usedSlugs.add(generatedSlug);
+        await sql`
+          UPDATE ${sql.id(schema, 'system_triggers')}
+          SET slug = ${generatedSlug}
+          WHERE id = ${row.id}::uuid
+            AND slug IS NULL
+        `.execute(trx);
+      }
+    }
 
     await sql`
       CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_triggers_run_as_user_id')}

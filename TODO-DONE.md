@@ -2,6 +2,20 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### Dev-to-Prod Workflow (Completed 2026-12-03)
+
+> goal: Ship schema and config from Dev to Prod (`Snapshot → Plan → Apply`) over HTTP or MCP. Zero migration files.
+
+- [x] Write Dev-to-Prod spec (`docs/specs/dev-to-prod.md`) and end-user docs (`docs/dev-to-prod.md`)
+- [x] Make triggers portable across environments
+  - [x] auto-generate unique `slug` on every trigger
+  - [x] support `$ENV.VAR_NAME` for trigger URLs, secrets, and bot user IDs (plain values still work locally)
+- [x] Build release engine (HTTP + MCP)
+  - [x] **Snapshot:** export ID-free JSON of tables, links, indexes, enums, custom columns/links on core `system_` tables, roles, policies, realtime switches, and triggers (no users, bots, tokens, row data, or views)
+  - [x] **Plan:** diff snapshot against live Prod without writing — list adds, updates, drops, and missing `$ENV` vars
+  - [x] **Apply:** ship diff all-or-nothing behind a deploy lock, requiring confirm before dropping tables, columns, or roles
+        Definition of Done: You can export Dev's blueprint as JSON, preview the diff against Prod, and apply schema + config all-or-nothing without touching Prod by hand.
+
 ### 60-Second Docker Setup (Completed 2026-12-03)
 
 > goal: Give strangers a one-command way to run Freebase without cloning or building from source.
