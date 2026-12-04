@@ -74,7 +74,7 @@ export async function createField(
   input: CreateFieldInput,
 ): Promise<ManagedColumnMetadata> {
   const res = await apiRequest<SingleResponse<ManagedColumnMetadata>>(
-    `/system/schema/tables/${encodeURIComponent(tableName)}/fields`,
+    `/system/schema/tables/${encodeURIComponent(tableName)}/columns`,
     {
       method: 'POST',
       body: input,
@@ -89,7 +89,7 @@ export async function updateField(
   request: UpdateFieldRequest,
 ): Promise<ManagedColumnMetadata> {
   const res = await apiRequest<SingleResponse<ManagedColumnMetadata>>(
-    `/system/schema/tables/${encodeURIComponent(tableName)}/fields/${encodeURIComponent(fieldName)}`,
+    `/system/schema/tables/${encodeURIComponent(tableName)}/columns/${encodeURIComponent(fieldName)}`,
     {
       method: 'PATCH',
       body: request,
@@ -102,11 +102,11 @@ export async function deleteField(
   tableName: string,
   fieldName: string,
   options: { confirmDelete?: boolean } = {},
-): Promise<{ deleted: true; table: string; field: string }> {
+): Promise<{ deleted: true; table: string; column: string }> {
   const res = await apiRequest<
-    SingleResponse<{ deleted: true; table: string; field: string }>
+    SingleResponse<{ deleted: true; table: string; column: string }>
   >(
-    `/system/schema/tables/${encodeURIComponent(tableName)}/fields/${encodeURIComponent(fieldName)}`,
+    `/system/schema/tables/${encodeURIComponent(tableName)}/columns/${encodeURIComponent(fieldName)}`,
     {
       method: 'DELETE',
       query: {

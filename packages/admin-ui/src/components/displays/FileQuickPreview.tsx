@@ -307,7 +307,7 @@ export function FileQuickPreview({ file }: FileQuickPreviewProps) {
           ) : previewKind === 'raster-image' && objectUrl ? (
             <img
               src={objectUrl}
-              alt={file.title ?? file.filename_download}
+              alt={file.title ?? file.original_filename}
               className={styles.imagePreview}
             />
           ) : previewKind === 'audio' && objectUrl ? (
@@ -317,7 +317,7 @@ export function FileQuickPreview({ file }: FileQuickPreviewProps) {
           ) : previewKind === 'pdf' && objectUrl ? (
             <iframe
               src={objectUrl}
-              title={file.filename_download}
+              title={file.original_filename}
               className={styles.pdfFrame}
             />
           ) : previewKind === 'text' && textContent !== null ? (

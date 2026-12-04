@@ -3,14 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import { runMvpSeedCommand } from '../../../../scripts/mvp-seed.js';
-import { createBaasServer, type BaasServerInstance } from '../index.js';
+import { createFreebaseServer, type FreebaseServerInstance } from '../index.js';
 
 describe('Admin UI MVP seed & API contract integration', () => {
   let pgInstance: TestPostgresInstance;
   let storageDir: string;
-  let server: BaasServerInstance | undefined;
+  let server: FreebaseServerInstance | undefined;
 
   const baseEnv: Record<string, string> = {
     JWT_SECRET: 'test-jwt-secret-must-be-at-least-32-chars!!',
@@ -20,7 +20,7 @@ describe('Admin UI MVP seed & API contract integration', () => {
 
   beforeAll(async () => {
     pgInstance = await startTestPostgres();
-    storageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-admin-ui-seed-'));
+    storageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-admin-ui-seed-'));
   });
 
   afterAll(async () => {
@@ -65,7 +65,7 @@ describe('Admin UI MVP seed & API contract integration', () => {
     // Second run must be idempotent without duplicating rows or overwriting admin password
     await runMvpSeedCommand('seed', { env: seedEnv });
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       env: {
         ...seedEnv,
         TRIGGERS_WORKER_ENABLED: 'false',
@@ -74,7 +74,7 @@ describe('Admin UI MVP seed & API contract integration', () => {
     });
 
     const loginRes = await request(server.app).post('/system/login').send({
-      email: 'admin@baas.local',
+      email: 'admin@freebase.local',
       password: 'admin-dev-password',
     });
     expect(loginRes.status).toBe(200);
@@ -102,11 +102,11 @@ describe('Admin UI MVP seed & API contract integration', () => {
       ]),
     );
 
-    // Data Explorer query contract: meta=total_count + @baas/filters
+    // Data Explorer query contract: count=true + @freebase-fun/filters
     const tasksRes = await request(server.app)
       .get('/tasks')
       .query({
-        meta: 'total_count',
+        count: 'true',
         filter: JSON.stringify({ notes: { _isNotNull: true } }),
       })
       .set('Authorization', `Bearer ${token}`);
@@ -131,18 +131,18 @@ describe('Admin UI MVP seed & API contract integration', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(filesRes.status).toBe(200);
     const files = (
-      filesRes.body as { data: Array<{ id: string; filename_download: string }> }
+      filesRes.body as { data: Array<{ id: string; original_filename: string }> }
     ).data;
     expect(files).toHaveLength(2);
 
-    const readmeFile = files.find((f) => f.filename_download === 'mvp-readme.txt');
+    const readmeFile = files.find((f) => f.original_filename === 'mvp-readme.txt');
     expect(readmeFile).toBeDefined();
 
     const contentRes = await request(server.app)
       .get(`/system/files/${readmeFile?.id ?? ''}/content`)
       .set('Authorization', `Bearer ${token}`);
     expect(contentRes.status).toBe(200);
-    expect(contentRes.text).toContain('Welcome to BaaS Admin MVP.');
+    expect(contentRes.text).toContain('Welcome to Freebase Admin MVP.');
 
     await server.stop();
     server = undefined;
@@ -153,7 +153,7 @@ describe('Admin UI MVP seed & API contract integration', () => {
     const remainingStorageEntries = await readdir(storageDir);
     expect(remainingStorageEntries).toHaveLength(0);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       env: {
         ...seedEnv,
         TRIGGERS_WORKER_ENABLED: 'false',

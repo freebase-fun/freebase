@@ -1,4 +1,4 @@
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import { Tabs, type TabDef } from '@ds/components/inputs/Tabs';
 import { Button } from '@ds/components/primitives/Button';
 import { Checkbox } from '@ds/components/primitives/Checkbox';
@@ -174,19 +174,20 @@ export function evaluateRoleTableActionState(
 
   const hasUnconditional = matchingRules.some(
     (r) =>
-      (action === 'delete' || r.fields === '*') && !isRuleFilteredForAction(r, action),
+      (action === 'delete' || r.columns === '*') && !isRuleFilteredForAction(r, action),
   );
 
   if (hasUnconditional) {
     return { kind: 'all', inheritedNames };
   }
 
-  const hasAllFields = action === 'delete' || matchingRules.some((r) => r.fields === '*');
+  const hasAllFields =
+    action === 'delete' || matchingRules.some((r) => r.columns === '*');
   const grantedFields = new Set<string>();
   if (!hasAllFields) {
     for (const r of matchingRules) {
-      if (Array.isArray(r.fields)) {
-        for (const col of r.fields) {
+      if (Array.isArray(r.columns)) {
+        for (const col of r.columns) {
           grantedFields.add(col);
         }
       }
@@ -231,7 +232,7 @@ export function buildUnconditionalRule(
     return {
       table: tableName,
       action: 'create',
-      fields: '*',
+      columns: '*',
       rowFilter: null,
       checkFilter: null,
     };
@@ -240,7 +241,7 @@ export function buildUnconditionalRule(
     return {
       table: tableName,
       action: 'update',
-      fields: '*',
+      columns: '*',
       rowFilter: null,
       checkFilter: null,
     };
@@ -248,7 +249,7 @@ export function buildUnconditionalRule(
   return {
     table: tableName,
     action,
-    fields: '*',
+    columns: '*',
     rowFilter: null,
   };
 }
@@ -265,7 +266,7 @@ export function expandWildcardActionForTable(
           expanded.push({
             table: rule.table,
             action: 'create',
-            fields: rule.fields,
+            columns: rule.columns,
             rowFilter: null,
             checkFilter: rule.checkFilter ?? rule.rowFilter ?? null,
           });
@@ -273,7 +274,7 @@ export function expandWildcardActionForTable(
           expanded.push({
             table: rule.table,
             action: 'update',
-            fields: rule.fields,
+            columns: rule.columns,
             ...(rule.rowFilter !== undefined ? { rowFilter: rule.rowFilter } : {}),
             ...(rule.checkFilter !== undefined ? { checkFilter: rule.checkFilter } : {}),
           });
@@ -281,7 +282,7 @@ export function expandWildcardActionForTable(
           expanded.push({
             table: rule.table,
             action: act,
-            fields: rule.fields,
+            columns: rule.columns,
             ...(rule.rowFilter !== undefined ? { rowFilter: rule.rowFilter } : {}),
           });
         }
@@ -660,7 +661,7 @@ function coerceScalarForColumn(
   colMeta: ManagedColumnMetadata | undefined,
 ): unknown {
   const trimmed = rawItem.trim();
-  if (trimmed === '$CURRENT_USER' || trimmed === '$NOW') {
+  if (trimmed === '$USER_ID' || trimmed === '$NOW') {
     return trimmed;
   }
   if (operator === '_containsInsensitive') {
@@ -839,9 +840,7 @@ function FilterStepEditor({
       id: `builder-${seqRef.current}`,
       field: targetColName,
       operator: defaultOp,
-      value: presetCurrentUser
-        ? '$CURRENT_USER'
-        : getDefaultBuilderValue(colMeta, defaultOp),
+      value: presetCurrentUser ? '$USER_ID' : getDefaultBuilderValue(colMeta, defaultOp),
     };
     syncRulesToParent([...rules, nextRow]);
   };
@@ -947,10 +946,10 @@ function FilterStepEditor({
                     className={styles.presetBtn}
                     disabled={disabled}
                     onClick={() => handleAddCondition(true)}
-                    title={`Add ${preferredUserCol} = $CURRENT_USER`}
+                    title={`Add ${preferredUserCol} = $USER_ID`}
                   >
                     <Icon name="user" size={12} />
-                    <span>{`${preferredUserCol} = $CURRENT_USER`}</span>
+                    <span>{`${preferredUserCol} = $USER_ID`}</span>
                   </button>
                 ) : null}
               </div>
@@ -963,7 +962,7 @@ function FilterStepEditor({
                   !isNullaryOperator(rule.operator) &&
                   rule.operator !== '_containsInsensitive' &&
                   isUserOrIdColumn(colMeta, table);
-                const isCurrentUserActive = rule.value.trim() === '$CURRENT_USER';
+                const isCurrentUserActive = rule.value.trim() === '$USER_ID';
 
                 return (
                   <div key={rule.id} className={styles.ruleCard}>
@@ -1080,14 +1079,14 @@ function FilterStepEditor({
                           type="button"
                           className={`${styles.presetBtn}${isCurrentUserActive ? ` ${styles.presetBtnActive}` : ''}`}
                           disabled={disabled}
-                          title="Bind to signed-in caller ID ($CURRENT_USER)"
+                          title="Bind to signed-in caller ID ($USER_ID)"
                           onClick={() =>
                             handlePatchRule(rule.id, {
-                              value: isCurrentUserActive ? '' : '$CURRENT_USER',
+                              value: isCurrentUserActive ? '' : '$USER_ID',
                             })
                           }
                         >
-                          $CURRENT_USER
+                          $USER_ID
                         </button>
                       ) : null}
                     </div>
@@ -1114,7 +1113,7 @@ function FilterStepEditor({
                       onClick={() => handleAddCondition(true)}
                     >
                       <Icon name="user" size={12} />
-                      <span>$CURRENT_USER</span>
+                      <span>$USER_ID</span>
                     </button>
                   ) : null}
                 </div>
@@ -1262,12 +1261,12 @@ export function TableRuleEditorModal({
     const selectableNames = getSelectableFieldNames(table, action);
     const existing = rolePolicyAnalysis.initialRule;
     if (existing) {
-      if (action === 'delete' || existing.fields === '*') {
+      if (action === 'delete' || existing.columns === '*') {
         setColumnMode('all');
         setSelectedColumns(new Set(selectableNames));
       } else {
         setColumnMode('custom');
-        setSelectedColumns(new Set(existing.fields));
+        setSelectedColumns(new Set(existing.columns));
       }
       if (action === 'create') {
         setRowFilterText('{}');
@@ -1383,7 +1382,7 @@ export function TableRuleEditorModal({
         ? {
             table: table.name,
             action: 'create',
-            fields: resolvedFields,
+            columns: resolvedFields,
             rowFilter: null,
             checkFilter: parsedCheckFilter.value,
           }
@@ -1391,14 +1390,14 @@ export function TableRuleEditorModal({
           ? {
               table: table.name,
               action: 'update',
-              fields: resolvedFields,
+              columns: resolvedFields,
               rowFilter: parsedRowFilter.value,
               checkFilter: parsedCheckFilter.value,
             }
           : {
               table: table.name,
               action,
-              fields: resolvedFields,
+              columns: resolvedFields,
               rowFilter: parsedRowFilter.value,
             };
 
@@ -1487,7 +1486,7 @@ export function TableRuleEditorModal({
           title="Item Permissions (rowFilter)"
           subtitle={`Choose which items in ${table.name} this role is allowed to ${action}.`}
           emptyMessage="No item filter — applies to all items"
-          jsonHint='CamelCase @baas/filters JSON. Example: { "author_id": { "_equals": "$CURRENT_USER" } }'
+          jsonHint='CamelCase @freebase-fun/filters JSON. Example: { "author_id": { "_equals": "$USER_ID" } }'
           table={table}
           jsonText={rowFilterText}
           onChangeJsonText={setRowFilterText}
@@ -1605,7 +1604,7 @@ export function TableRuleEditorModal({
           title="Field Validation (checkFilter)"
           subtitle={`Submitted values must satisfy these rules after ${action} before the write commits.`}
           emptyMessage="No field validation — any submitted values allowed"
-          jsonHint='Verified against the resulting row on save. Example: { "author_id": { "_equals": "$CURRENT_USER" } }'
+          jsonHint='Verified against the resulting row on save. Example: { "author_id": { "_equals": "$USER_ID" } }'
           table={table}
           jsonText={checkFilterText}
           onChangeJsonText={setCheckFilterText}

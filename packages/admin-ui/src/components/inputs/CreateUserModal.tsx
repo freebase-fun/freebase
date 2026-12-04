@@ -117,7 +117,7 @@ export function CreateUserModal({ open, onOpenChange, onCreated }: CreateUserMod
           />
           <span className={styles.hint}>
             {kind === 'ai'
-              ? 'AI agents authenticate via revocable baas_... API tokens on REST and /system/mcp.'
+              ? 'AI agents authenticate via revocable freebase_... API tokens on REST and /system/mcp.'
               : 'Human users can sign in with password, magic link, or OAuth.'}
           </span>
         </div>

@@ -1,4 +1,8 @@
-import { combineFiltersWithOr, parseFilterInput, type FilterNode } from '@baas/filters';
+import {
+  combineFiltersWithOr,
+  parseFilterInput,
+  type FilterNode,
+} from '@freebase-fun/filters';
 import type { RequestActor } from '../auth/request-actor.js';
 import type { KyselyExecutor } from '../db/database-types.js';
 
@@ -22,7 +26,10 @@ export const WRITE_ONLY_TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> 
     ['system_auth_codes', new Set(['token_hash'])],
     ['system_api_tokens', new Set(['token_hash'])],
     ['system_triggers', new Set(['signing_secret', 'webhook_secret_hash'])],
-    ['system_emails', new Set(['text_body', 'html_body'])],
+    [
+      'system_emails',
+      new Set(['text_body', 'html_body', 'template_data', 'request_hash']),
+    ],
   ],
 );
 
@@ -121,18 +128,18 @@ export function mergePolicyRules(rules: PolicyRule[]): AccessDecision {
   const normalizedRules: NormalizedPolicyRule[] = [];
 
   for (const rule of rules) {
-    let ruleFields: '*' | ReadonlySet<string>;
-    if (rule.fields === '*' || rule.fields.includes('*')) {
-      ruleFields = '*';
+    let ruleColumns: '*' | ReadonlySet<string>;
+    if (rule.columns === '*' || rule.columns.includes('*')) {
+      ruleColumns = '*';
     } else {
-      const cleaned = rule.fields.filter(
-        (f) =>
-          f.length > 0 && (rule.action !== 'read' || !isWriteOnlyColumn(rule.table, f)),
+      const cleaned = rule.columns.filter(
+        (c) =>
+          c.length > 0 && (rule.action !== 'read' || !isWriteOnlyColumn(rule.table, c)),
       );
       if (cleaned.length === 0) {
         continue;
       }
-      ruleFields = new Set(cleaned);
+      ruleColumns = new Set(cleaned);
     }
 
     const parsedRowFilter = parsePolicyRuleFilter(rule.rowFilter);
@@ -146,7 +153,7 @@ export function mergePolicyRules(rules: PolicyRule[]): AccessDecision {
     }
 
     normalizedRules.push({
-      fields: ruleFields,
+      columns: ruleColumns,
       rowFilter: parsedRowFilter,
       checkFilter: parsedCheckFilter,
     });
@@ -164,11 +171,11 @@ export function mergePolicyRules(rules: PolicyRule[]): AccessDecision {
   const checkFilters: FilterNode[] = [];
 
   for (const nr of normalizedRules) {
-    if (nr.fields === '*') {
+    if (nr.columns === '*') {
       allowAllFields = true;
     } else {
-      for (const field of nr.fields) {
-        fieldSet.add(field);
+      for (const col of nr.columns) {
+        fieldSet.add(col);
       }
     }
 
@@ -237,7 +244,7 @@ const ALLOW_ALL_DECISION: AccessDecision = {
   allowedFields: '*',
   rowFilter: null,
   checkFilter: null,
-  rules: [{ fields: '*', rowFilter: null, checkFilter: null }],
+  rules: [{ columns: '*', rowFilter: null, checkFilter: null }],
 };
 
 export type TableAction = 'read' | 'create' | 'update' | 'delete';
@@ -247,13 +254,13 @@ export type SystemAction =
 export interface PolicyRule {
   table: string;
   action: TableAction;
-  fields: '*' | string[];
+  columns: '*' | string[];
   rowFilter?: FilterNode | Record<string, unknown> | null;
   checkFilter?: FilterNode | Record<string, unknown> | null;
 }
 
 export interface NormalizedPolicyRule {
-  fields: '*' | ReadonlySet<string>;
+  columns: '*' | ReadonlySet<string>;
   rowFilter: FilterNode | null;
   checkFilter: FilterNode | null;
 }

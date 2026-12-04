@@ -23,7 +23,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@ds/*": ["./vendor/freetalk-design-system/src/*"],
-      "@baas/filters": ["../filters/src/index.ts"]
+      "@freebase-fun/filters": ["../filters/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import { describe, expect, it } from 'vitest';
 import { createAccessGate, mergePolicyRules } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';
@@ -168,7 +168,7 @@ describe('webhook-signer', () => {
     data: { table: 'orders', id: '42' },
   });
 
-  it('builds deterministic signed webhook headers including X-Baas-Signature and X-Baas-Signature-256', () => {
+  it('builds deterministic signed webhook headers including X-Freebase-Signature and X-Freebase-Signature-256', () => {
     const ts = 1_796_070_000;
     const headers = buildSignedWebhookHeaders({
       jobId: '6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44',
@@ -186,11 +186,11 @@ describe('webhook-signer', () => {
       .digest('hex');
 
     expect(headers['Content-Type']).toBe('application/json');
-    expect(headers['X-Baas-Event-Id']).toBe('6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44');
-    expect(headers['X-Baas-Event']).toBe('data.create');
-    expect(headers['X-Baas-Timestamp']).toBe('1796070000');
-    expect(headers['X-Baas-Signature']).toBe(`t=${ts},v1=${expectedV1}`);
-    expect(headers['X-Baas-Signature-256']).toBe(expectedBodyHmac);
+    expect(headers['X-Freebase-Event-Id']).toBe('6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44');
+    expect(headers['X-Freebase-Event']).toBe('data.create');
+    expect(headers['X-Freebase-Timestamp']).toBe('1796070000');
+    expect(headers['X-Freebase-Signature']).toBe(`t=${ts},v1=${expectedV1}`);
+    expect(headers['X-Freebase-Signature-256']).toBe(expectedBodyHmac);
   });
 
   it('verifies valid signatures within replay tolerance and rejects tampered payloads, secrets, or stale timestamps', () => {
@@ -203,7 +203,7 @@ describe('webhook-signer', () => {
       timestampSeconds: ts,
     });
 
-    const sigHeader = headers['X-Baas-Signature'] ?? '';
+    const sigHeader = headers['X-Freebase-Signature'] ?? '';
 
     expect(
       verifySignedWebhookSignature({
@@ -303,13 +303,13 @@ describe('row-policy-projector & trigger helpers', () => {
           {
             table: 'orders',
             action: 'read',
-            fields: ['id', 'owner_id', 'status', 'total', 'secret_notes'],
-            rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+            columns: ['id', 'owner_id', 'status', 'total', 'secret_notes'],
+            rowFilter: { owner_id: { _equals: '$USER_ID' } },
           },
           {
             table: 'orders',
             action: 'read',
-            fields: ['id', 'status', 'total'],
+            columns: ['id', 'status', 'total'],
             rowFilter: { status: { _equals: 'paid' } },
           },
         ],
@@ -332,7 +332,7 @@ describe('row-policy-projector & trigger helpers', () => {
       internal_cost: '80.00',
     };
 
-    // Viewer matches rule 2 (status = 'paid'), NOT rule 1 (owner_id = $CURRENT_USER):
+    // Viewer matches rule 2 (status = 'paid'), NOT rule 1 (owner_id = $USER_ID):
     // - internal_cost is not in allowedFields -> omitted completely
     // - owner_id and secret_notes are in allowedFields via rule 1, but masked to null on this row!
     // - Even on 'delete' (useSnapshot: true), full readable/masked row is returned (not PK-only)

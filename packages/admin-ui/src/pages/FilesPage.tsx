@@ -80,7 +80,7 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
       if (trimmedSearch.length === 0) {
         return true;
       }
-      const inFilename = file.filename_download.toLowerCase().includes(trimmedSearch);
+      const inFilename = file.original_filename.toLowerCase().includes(trimmedSearch);
       const inTitle = (file.title ?? '').toLowerCase().includes(trimmedSearch);
       const inMime = file.mime_type.toLowerCase().includes(trimmedSearch);
       return inFilename || inTitle || inMime;
@@ -103,7 +103,7 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
         const displayLabel =
           file.title !== null && file.title.trim().length > 0
             ? file.title
-            : file.filename_download;
+            : file.original_filename;
         return {
           id: file.id,
           icon: <Icon name={getSidebarMimeIcon(file.mime_type)} size={14} />,

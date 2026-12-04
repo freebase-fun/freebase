@@ -60,7 +60,7 @@ export const useUiStore = create<UiState>()(
         }),
     }),
     {
-      name: 'baas-admin-ui',
+      name: 'freebase-admin-ui',
       merge: (persistedState, currentState) => ({
         ...currentState,
         ...(typeof persistedState === 'object' && persistedState !== null

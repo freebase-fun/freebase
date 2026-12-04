@@ -8,7 +8,7 @@ import { IconButton } from '@ds/components/primitives/IconButton';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Select, type SelectOption } from '@ds/components/primitives/Select';
 import { useEffect, useMemo, useState } from 'react';
-import { BaasApiError } from '../../api/client';
+import { FreebaseApiError } from '../../api/client';
 import {
   deleteField,
   deleteRelationship,
@@ -260,7 +260,7 @@ export function SchemaInspectorPane({
       await onSchemaChanged();
     } catch (err) {
       if (
-        err instanceof BaasApiError &&
+        err instanceof FreebaseApiError &&
         err.status === 409 &&
         !pendingRelDelete.needsForceConfirm
       ) {

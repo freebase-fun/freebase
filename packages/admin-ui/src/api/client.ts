@@ -2,20 +2,20 @@ import { queryClient } from '../query-client';
 import { useAuthStore } from '../state/auth-store';
 import type { ApiErrorDetail, RefreshResponse, SingleResponse } from './types';
 
-const rawEnvUrl: unknown = import.meta.env.VITE_BAAS_URL;
-export const BAAS_BASE_URL =
+const rawEnvUrl: unknown = import.meta.env.VITE_FREEBASE_URL;
+export const FREEBASE_BASE_URL =
   typeof rawEnvUrl === 'string' && rawEnvUrl.trim().length > 0
     ? rawEnvUrl.trim().replace(/\/+$/, '')
     : 'http://localhost:3000';
 
-export class BaasApiError extends Error {
+export class FreebaseApiError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly details?: Record<string, unknown>;
 
   constructor(status: number, error: ApiErrorDetail) {
     super(error.message);
-    this.name = 'BaasApiError';
+    this.name = 'FreebaseApiError';
     this.status = status;
     this.code = error.code;
     this.details = error.details;
@@ -72,16 +72,16 @@ async function rotateAccessToken(): Promise<string | null> {
   return activeRefreshPromise;
 }
 
-async function parseErrorResponse(response: Response): Promise<BaasApiError> {
+async function parseErrorResponse(response: Response): Promise<FreebaseApiError> {
   try {
     const body = (await response.json()) as { error?: ApiErrorDetail };
     if (body.error && typeof body.error.message === 'string') {
-      return new BaasApiError(response.status, body.error);
+      return new FreebaseApiError(response.status, body.error);
     }
   } catch {
     // Fall back to HTTP status text
   }
-  return new BaasApiError(response.status, {
+  return new FreebaseApiError(response.status, {
     code: `HTTP_${response.status}`,
     message: response.statusText || `Request failed (${response.status})`,
   });
@@ -99,10 +99,10 @@ export function buildApiUrl(
   query?: Record<string, string | number | boolean | undefined>,
 ): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const fullTarget = `${BAAS_BASE_URL}${normalizedPath}`;
+  const fullTarget = `${FREEBASE_BASE_URL}${normalizedPath}`;
   const fallbackOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-  const url = BAAS_BASE_URL.startsWith('/')
+  const url = FREEBASE_BASE_URL.startsWith('/')
     ? new URL(fullTarget, fallbackOrigin)
     : new URL(fullTarget);
   if (query) {

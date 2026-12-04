@@ -36,7 +36,7 @@ export const useAuthStore = create<AuthState>()(
         }),
     }),
     {
-      name: 'baas-admin-auth',
+      name: 'freebase-admin-auth',
     },
   ),
 );

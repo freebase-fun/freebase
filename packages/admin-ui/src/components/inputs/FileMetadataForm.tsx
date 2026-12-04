@@ -62,7 +62,7 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
 
   const [title, setTitle] = useState<string>(file.title ?? '');
   const [filenameDownload, setFilenameDownload] = useState<string>(
-    file.filename_download,
+    file.original_filename,
   );
   const [metadataText, setMetadataText] = useState<string>(() =>
     formatMetadataJson(file.metadata),
@@ -76,23 +76,23 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
 
   useEffect(() => {
     setTitle(file.title ?? '');
-    setFilenameDownload(file.filename_download);
+    setFilenameDownload(file.original_filename);
     setMetadataText(formatMetadataJson(file.metadata));
     setValidationError(null);
     setSavedBanner(false);
     setActionError(null);
     setCopiedUrl(false);
-  }, [file.id, file.updated_at, file.title, file.filename_download, file.metadata]);
+  }, [file.id, file.updated_at, file.title, file.original_filename, file.metadata]);
 
   const saveMutation = useMutation({
     mutationFn: (patch: {
       title: string | null;
-      filename_download: string;
+      original_filename: string;
       metadata: Record<string, unknown>;
     }) => updateFileMetadata(file.id, patch),
     onSuccess: async (updated) => {
       setTitle(updated.title ?? '');
-      setFilenameDownload(updated.filename_download);
+      setFilenameDownload(updated.original_filename);
       setMetadataText(formatMetadataJson(updated.metadata));
       setValidationError(null);
       setSavedBanner(true);
@@ -115,12 +115,12 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
   const initialMetadataText = formatMetadataJson(file.metadata);
   const isDirty =
     title !== (file.title ?? '') ||
-    filenameDownload !== file.filename_download ||
+    filenameDownload !== file.original_filename ||
     metadataText !== initialMetadataText;
 
   const handleReset = () => {
     setTitle(file.title ?? '');
-    setFilenameDownload(file.filename_download);
+    setFilenameDownload(file.original_filename);
     setMetadataText(formatMetadataJson(file.metadata));
     setValidationError(null);
     setSavedBanner(false);
@@ -157,7 +157,7 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
     const normalizedTitle = title.trim().length > 0 ? title.trim() : null;
     saveMutation.mutate({
       title: normalizedTitle,
-      filename_download: trimmedFilename,
+      original_filename: trimmedFilename,
       metadata: parsedMetadata,
     });
   };
@@ -170,7 +170,7 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = file.filename_download;
+      anchor.download = file.original_filename;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
@@ -265,7 +265,7 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
 
           <Reveal open={showSavedNotice} spaced="md">
             <Notice type="success" title="Metadata saved">
-              <Text preset="body-sm">Updated metadata for {file.filename_download}.</Text>
+              <Text preset="body-sm">Updated metadata for {file.original_filename}.</Text>
             </Notice>
           </Reveal>
         </div>
@@ -423,7 +423,7 @@ export function FileMetadataForm({ file, onDeleted }: FileMetadataFormProps) {
         open={confirmDeleteOpen}
         onOpenChange={setConfirmDeleteOpen}
         title="Delete file?"
-        description={`Permanently delete "${file.filename_download}" from ${file.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`}
+        description={`Permanently delete "${file.original_filename}" from ${file.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`}
         confirmLabel="Delete file"
         variant="destructive"
         onConfirm={async () => {

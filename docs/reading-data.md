@@ -6,12 +6,12 @@ User tables live at `GET /:table` and `GET /:table/:id` (exposed platform tables
 
 ---
 
-## Picking Fields and Related Records (`fields`)
+## Picking Columns and Related Records (`select`)
 
-Omit `fields` (or pass `fields=*`) to get every readable scalar column on the table. Pass comma-separated column names and dot paths to pick exact fields and pull in related records:
+Omit `select` (or pass `select=*`) to get every readable scalar column on the table. Pass comma-separated column names and dot paths to pick exact columns and pull in related records:
 
 ```bash
-curl -s "http://localhost:3000/posts?fields=id,title,author.name,comments.id,comments.body,tags.name" \
+curl -s "http://localhost:3000/posts?select=id,title,author.name,comments.id,comments.body,tags.name" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -29,20 +29,20 @@ curl -s "http://localhost:3000/posts?fields=id,title,author.name,comments.id,com
 }
 ```
 
-- **Shorthand relation names:** `fields=id,title,author,tags` selects all readable scalar columns on `author` and `tags`.
-- **Mix `*` with links:** `fields=*,author.name,tags.*` grabs every allowed column on `posts` plus nested fields.
-- **Read a single row by ID:** `GET /posts/1?fields=id,title,author.name,comments.body` returns `{ "data": { ... } }` (or `404 NOT_FOUND` if missing, malformed, or hidden by policy).
+- **Shorthand relation names:** `select=id,title,author,tags` selects all readable scalar columns on `author` and `tags`.
+- **Mix `*` with links:** `select=*,author.name,tags.*` grabs every allowed column on `posts` plus nested columns.
+- **Read a single row by ID:** `GET /posts/1?select=id,title,author.name,comments.body` returns `{ "data": { ... } }` (or `404 NOT_FOUND` if missing, malformed, or hidden by policy).
 
 ### Reading Polymorphic (`polymorphic`) Links
 
 When a table has a `polymorphic` link (like `activity_logs.subject` pointing to `posts` or `projects`), every resolved object automatically includes `"_table"` naming which table it came from:
 
-- **All readable fields on whichever table matches:** `fields=id,action,subject`
-- **Shared field names across targets:** `fields=id,subject.title,subject.name` (picks matching columns on targets that have them)
-- **Target-specific paths (`<relation>:<targetTable>.<field>`):** `fields=id,subject:posts.title,subject:projects.name`
+- **All readable columns on whichever table matches:** `select=id,action,subject`
+- **Shared column names across targets:** `select=id,subject.title,subject.name` (picks matching columns on targets that have them)
+- **Target-specific paths (`<relation>:<targetTable>.<column>`):** `select=id,subject:posts.title,subject:projects.name`
 
 ```bash
-curl -s "http://localhost:3000/activity_logs?fields=id,subject:posts.id,subject:posts.title,subject:projects.id,subject:projects.name" \
+curl -s "http://localhost:3000/activity_logs?select=id,subject:posts.id,subject:posts.title,subject:projects.id,subject:projects.name" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -74,7 +74,7 @@ Pass a JSON object to `filter` using full-word camelCase operators (`--get --dat
 
 - **Logical combinators:** `_and` (array), `_or` (array), `_not` (object). Multiple keys inside the same object combine with `_and` automatically.
 - **Comparisons:** `_equals`, `_notEquals`, `_lessThan`, `_lessThanOrEquals`, `_greaterThan`, `_greaterThanOrEquals`, `_in`, `_notIn`, `_isNull`, `_isNotNull`, `_contains`, `_notContains`, `_containsInsensitive`, `_startsWith`, `_endsWith`.
-- **Live server values:** `"$CURRENT_USER"` (current user's UUID; fails closed for anonymous callers) and `"$NOW"` (current UTC timestamp), always bound as SQL parameters.
+- **Live server values:** `"$USER_ID"` (current user's UUID; fails closed for anonymous callers) and `"$NOW"` (current UTC timestamp), always bound as SQL parameters.
 
 ### Filter Across Columns and Linked Tables
 
@@ -83,24 +83,24 @@ Find published posts created before now where the author's name contains `"ada"`
 ```bash
 curl -s -G "http://localhost:3000/posts" \
   -H "Authorization: Bearer $TOKEN" \
-  --data-urlencode 'fields=id,title,author.name' \
+  --data-urlencode 'select=id,title,author.name' \
   --data-urlencode 'filter={"_and":[{"status":{"_equals":"published"}},{"created_at":{"_lessThanOrEquals":"$NOW"}},{"author":{"name":{"_containsInsensitive":"ada"}}}]}'
 ```
 
 ### Filter Polymorphic Links
 
-Filter across every allowed target table that exposes a field, or narrow to one target table with `_table`:
+Filter across every allowed target table that exposes a column, or narrow to one target table with `_table`:
 
 ```bash
 curl -s -G "http://localhost:3000/activity_logs" \
   -H "Authorization: Bearer $TOKEN" \
-  --data-urlencode 'fields=id,subject' \
+  --data-urlencode 'select=id,subject' \
   --data-urlencode 'filter={"subject":{"_table":{"_equals":"posts"},"title":{"_containsInsensitive":"launch"}}}'
 ```
 
 ---
 
-## Sorting (`sort`) and Nested List Controls (`deep`)
+## Sorting (`sort`) and Nested List Controls (`include`)
 
 Sort root rows with comma-separated column names. Prefix `-` for descending order:
 
@@ -109,13 +109,13 @@ curl -s "http://localhost:3000/posts?sort=-created_at,id&limit=20" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Control nested child or join-table arrays independently with `deep` (`_sort`, `_limit`, `_filter`) — works on both `GET /:table` and `GET /:table/:id`:
+Control nested child or join-table arrays independently with `include` (`sort`, `limit`, `filter`) — works on both `GET /:table` and `GET /:table/:id`:
 
 ```bash
 curl -s -G "http://localhost:3000/posts" \
   -H "Authorization: Bearer $TOKEN" \
-  --data-urlencode 'fields=id,title,comments.id,comments.body' \
-  --data-urlencode 'deep={"comments":{"_sort":"-created_at","_limit":3,"_filter":{"approved":{"_equals":true}}}}'
+  --data-urlencode 'select=id,title,comments.id,comments.body' \
+  --data-urlencode 'include={"comments":{"sort":"-created_at","limit":3,"filter":{"approved":{"_equals":true}}}}'
 ```
 
 Every post comes back with at most its 3 newest approved comments, still inside the same single SQL query.
@@ -126,19 +126,19 @@ Every post comes back with at most its 3 newest approved comments, still inside 
 
 ### Offset Paging (Small Lists & Page Numbers)
 
-Use `limit` (default `DEFAULT_PAGE_LIMIT=100`, max `MAX_PAGE_LIMIT=1000`) and `offset`, plus `meta=total_count` when you need a page count:
+Use `limit` (default `DEFAULT_PAGE_LIMIT=100`, max `MAX_PAGE_LIMIT=1000`) and `offset`, plus `count=true` when you need `meta.total_count`:
 
 ```bash
-curl -s "http://localhost:3000/posts?sort=-created_at&limit=25&offset=50&meta=total_count" \
+curl -s "http://localhost:3000/posts?sort=-created_at&limit=25&offset=50&count=true" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
 ### Signed Cursor Bookmarks (Fast Deep Paging)
 
-`OFFSET` gets slower the deeper you page because Postgres still scans skipped rows. For infinite scroll, feeds, or large sync jobs, pass `meta=cursor` (combine as `meta=total_count,cursor` if you want both):
+`OFFSET` gets slower the deeper you page because Postgres still scans skipped rows. For infinite scroll, feeds, or large sync jobs, `meta.next_cursor` is returned automatically on eligible list queries whenever `offset` isn't used (add `count=true` if you also want `meta.total_count`):
 
 ```bash
-curl -s "http://localhost:3000/posts?sort=-created_at&limit=25&meta=cursor" \
+curl -s "http://localhost:3000/posts?sort=-created_at&limit=25" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -196,5 +196,5 @@ curl -s -G "http://localhost:3000/posts" \
 ## Next Steps
 
 - **Create, update, and nest writes in one transaction:** [`writing-data.md`](writing-data.md)
-- **See how field masking and row filters apply to reads:** [`permissions.md`](permissions.md)
+- **See how column masking and row filters apply to reads:** [`permissions.md`](permissions.md)
 - **Look up every filter operator, limit cap, and error code:** [`reference.md`](reference.md) or `GET /system/docs`

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import type { ServerConfig } from '../config/server-config.js';
 import type { DatabaseClient, DynamicDatabase } from '../db/database-types.js';
-import type { EmailService } from '../email/email-types.js';
+import type { EmailService, SendEmailInput } from '../email/email-types.js';
 import { createMailer, type Mailer } from '../email/mailer.js';
 import { AppError, mapDatabaseError } from '../errors/app-error.js';
 import type { ServerPlugin, WriteLifecycleEvent } from '../plugins/server-plugin.js';
@@ -21,7 +21,7 @@ import {
 import { signAccessToken } from './jwt.js';
 import { hashPassword, MAX_PASSWORD_BYTES, verifyPassword } from './password-hash.js';
 
-export const API_TOKEN_PREFIX = 'baas_';
+export const API_TOKEN_PREFIX = 'freebase_';
 const TOKEN_RANDOM_BYTES = 32;
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_AUTH_TOKEN_LENGTH = 512;
@@ -369,13 +369,19 @@ export function createAuthService(
         rawToken,
       );
       const ttlMinutes = Math.max(1, Math.round(config.passwordResetTtlSeconds / 60));
-      const subject = 'Reset your password';
-      const text = `Use the following link to reset your password:\n\n${resetLink}\n\nThis link expires in ${ttlMinutes} minutes.`;
+      const message = buildBrandedAuthEmail({
+        to: targetEmail,
+        url: resetLink,
+        expiresInMinutes: ttlMinutes,
+        templateId: config.emailPasswordResetTemplateId,
+        subjectOverride: config.emailPasswordResetSubject,
+        defaultSubject: 'Reset your password',
+        textTemplate: config.emailPasswordResetText,
+        htmlTemplate: config.emailPasswordResetHtml,
+        defaultText: `Use the following link to reset your password:\n\n${resetLink}\n\nThis link expires in ${ttlMinutes} minutes.`,
+      });
 
-      await deliverAuthEmail(
-        { emailService, mailer },
-        { to: targetEmail, subject, text },
-      );
+      await deliverAuthEmail({ emailService, mailer }, message);
 
       return { success: true };
     },
@@ -575,13 +581,19 @@ export function createAuthService(
 
       const magicLink = appendQueryParamToUrl(targetRedirectBase, 'token', rawToken);
       const ttlMinutes = Math.max(1, Math.round(config.magicLinkTtlSeconds / 60));
-      const subject = 'Your sign-in link';
-      const text = `Use the following link to sign in:\n\n${magicLink}\n\nThis link expires in ${ttlMinutes} minutes.`;
+      const message = buildBrandedAuthEmail({
+        to: targetEmail,
+        url: magicLink,
+        expiresInMinutes: ttlMinutes,
+        templateId: config.emailMagicLinkTemplateId,
+        subjectOverride: config.emailMagicLinkSubject,
+        defaultSubject: 'Your sign-in link',
+        textTemplate: config.emailMagicLinkText,
+        htmlTemplate: config.emailMagicLinkHtml,
+        defaultText: `Use the following link to sign in:\n\n${magicLink}\n\nThis link expires in ${ttlMinutes} minutes.`,
+      });
 
-      await deliverAuthEmail(
-        { emailService, mailer },
-        { to: targetEmail, subject, text },
-      );
+      await deliverAuthEmail({ emailService, mailer }, message);
 
       return { success: true };
     },
@@ -879,15 +891,126 @@ export class OAuthCodeSignInProvider implements SignInProvider {
   }
 }
 
+function buildBrandedAuthEmail(options: BrandedAuthEmailOptions): SendEmailInput {
+  if (options.templateId) {
+    return {
+      to: options.to,
+      templateId: options.templateId,
+      templateData: {
+        url: options.url,
+        expiresInMinutes: options.expiresInMinutes,
+        email: options.to,
+      },
+      ...(options.subjectOverride ? { subject: options.subjectOverride } : {}),
+    };
+  }
+
+  const subject = options.subjectOverride ?? options.defaultSubject;
+
+  if (options.textTemplate || options.htmlTemplate) {
+    const vars = {
+      url: options.url,
+      expiresInMinutes: String(options.expiresInMinutes),
+      email: options.to,
+    };
+    return {
+      to: options.to,
+      subject,
+      text: options.textTemplate
+        ? renderAuthEmailTemplate(options.textTemplate, vars, false)
+        : options.defaultText,
+      ...(options.htmlTemplate
+        ? { html: renderAuthEmailTemplate(options.htmlTemplate, vars, true) }
+        : {}),
+    };
+  }
+
+  return {
+    to: options.to,
+    subject,
+    text: options.defaultText,
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    switch (char) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      case "'":
+        return '&#39;';
+      default:
+        return char;
+    }
+  });
+}
+
+function renderAuthEmailTemplate(
+  template: string,
+  vars: { url: string; expiresInMinutes: string; email: string },
+  escapeForHtml: boolean,
+): string {
+  const format = (value: string): string => (escapeForHtml ? escapeHtml(value) : value);
+  return template.replace(/\{\{(url|expires_in_minutes|email)\}\}/g, (_, key: string) => {
+    switch (key) {
+      case 'url':
+        return format(vars.url);
+      case 'expires_in_minutes':
+        return format(vars.expiresInMinutes);
+      case 'email':
+        return format(vars.email);
+      default:
+        return '';
+    }
+  });
+}
+
 async function deliverAuthEmail(
   delivery: { emailService?: EmailService; mailer: Mailer },
-  message: { to: string; subject: string; text: string },
+  message: SendEmailInput,
 ): Promise<void> {
   try {
     if (delivery.emailService) {
       await delivery.emailService.enqueueSystemEmail(message);
     } else {
-      await delivery.mailer.send(message);
+      const toList = Array.isArray(message.to) ? message.to : [message.to];
+      const ccList =
+        message.cc === undefined
+          ? undefined
+          : Array.isArray(message.cc)
+            ? message.cc
+            : [message.cc];
+      const bccList =
+        message.bcc === undefined
+          ? undefined
+          : Array.isArray(message.bcc)
+            ? message.bcc
+            : [message.bcc];
+
+      await delivery.mailer.send({
+        to: toList[0] ?? '',
+        ...(toList.length > 1 ? { toAddresses: toList } : {}),
+        ...(message.from !== undefined ? { from: message.from } : {}),
+        ...(message.replyTo !== undefined ? { replyTo: message.replyTo } : {}),
+        ...(ccList !== undefined ? { cc: ccList } : {}),
+        ...(bccList !== undefined ? { bcc: bccList } : {}),
+        subject: message.subject ?? '',
+        text: message.text ?? '',
+        ...(message.html !== undefined ? { html: message.html } : {}),
+        ...(message.templateId !== undefined ? { templateId: message.templateId } : {}),
+        ...(message.templateData !== undefined
+          ? { templateData: message.templateData }
+          : {}),
+        ...(message.idempotencyKey !== undefined
+          ? { idempotencyKey: message.idempotencyKey }
+          : {}),
+      });
     }
   } catch {
     process.stderr.write(
@@ -991,4 +1114,16 @@ interface PasswordLookupRow {
   kind: 'human' | 'ai';
   is_admin: boolean;
   status: 'active' | 'suspended';
+}
+
+interface BrandedAuthEmailOptions {
+  to: string;
+  url: string;
+  expiresInMinutes: number;
+  templateId?: string;
+  subjectOverride?: string;
+  defaultSubject: string;
+  textTemplate?: string;
+  htmlTemplate?: string;
+  defaultText: string;
 }

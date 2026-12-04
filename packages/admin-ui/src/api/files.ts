@@ -35,7 +35,7 @@ export async function updateFileMetadata(
   id: string,
   patch: {
     title?: string | null;
-    filename_download?: string;
+    original_filename?: string;
     metadata?: Record<string, unknown>;
   },
 ): Promise<SystemFileRecord> {

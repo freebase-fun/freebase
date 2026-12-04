@@ -1,4 +1,4 @@
-# Tables, Fields & Relationships
+# Tables, Columns & Relationships
 
 Bring an existing Postgres database or build your schema over HTTP — both create standard Postgres tables, columns, constraints, and indexes. There is no shadow metadata file to drift out of sync: edit tables through `/system/schema/*` or straight in `psql`, and the server keeps REST routes and OpenAPI docs aligned without restarting.
 
@@ -16,7 +16,7 @@ Connect `DATABASE_URL` to any Postgres 14+ database. On startup, the server insp
 
 - **Tables** get full read/write routes (`/:table` and `/:table/:id`).
 - **Views** get read, filter, sort, and summary routes (`GET /:view`), while writes return `403 READ_ONLY_VIEW`.
-- **Foreign keys and join tables** become queryable and writable relation fields automatically.
+- **Foreign keys and join tables** become queryable and writable relation columns automatically.
 - **Unindexed foreign keys** emit a `[schema-warning]` log (`MISSING_FK_INDEX`) so slow joins never sneak into production unnoticed.
 
 If you run migrations or `psql` changes while the server is running, reload the live schema with zero dropped requests:
@@ -68,7 +68,7 @@ Create a table with `POST /system/schema/tables`:
 
 - `primaryKey`: `"bigint"` (default, 64-bit auto-incrementing identity returned as a string) or `"uuid"` (`gen_random_uuid()`).
 - `timestamps`: `true` by default — adds `created_at` and `updated_at` (`timestamptz NOT NULL DEFAULT now()`). Set `false` to skip them.
-- `fields`: optional initial columns and inline foreign keys (`references`). Tables can reference user tables or `system_users`, `system_files`, and `system_roles` (using `onDelete: "cascade"` or `"set_null"`).
+- `columns`: optional initial columns and inline foreign keys (`references`). Tables can reference user tables or `system_users`, `system_files`, and `system_roles` (using `onDelete: "cascade"` or `"set_null"`).
 
 ```bash
 curl -s -X POST http://localhost:3000/system/schema/tables \
@@ -78,7 +78,7 @@ curl -s -X POST http://localhost:3000/system/schema/tables \
     "name": "posts",
     "primaryKey": "bigint",
     "timestamps": true,
-    "fields": [
+    "columns": [
       { "name": "title", "type": "text", "nullable": false },
       { "name": "slug", "type": "text", "nullable": false, "unique": true },
       {
@@ -111,9 +111,9 @@ curl -s -X DELETE "http://localhost:3000/system/schema/tables/articles?confirmDe
 
 ---
 
-## Managing Fields
+## Managing Columns
 
-Supported field types across `POST` and `PATCH`:
+Supported column types across `POST` and `PATCH`:
 
 - **Text & IDs:** `text`, `uuid`
 - **Numbers:** `integer` (32-bit), `bigint` (64-bit, serialized as string), `numeric` (exact decimal)
@@ -123,12 +123,12 @@ Supported field types across `POST` and `PATCH`:
 
 Dynamic default helpers: pass `"$NOW"` on `timestamptz` (`now()`) or `date` (`CURRENT_DATE`) columns, or `"$UUID"` on `uuid` columns (`gen_random_uuid()`).
 
-### Add a Field: `POST /system/schema/tables/:table/fields`
+### Add a Column: `POST /system/schema/tables/:table/columns`
 
 Works on any user table, plus custom columns on `system_users`, `system_files`, and `system_roles` (custom columns on `system_*` tables must allow `null` or include a `defaultValue`; built-in and virtual names like `email` or `password` return `403 RESERVED_COLUMN`, and custom columns appear right away across REST, MCP, and OpenAPI):
 
 ```bash
-curl -s -X POST http://localhost:3000/system/schema/tables/posts/fields \
+curl -s -X POST http://localhost:3000/system/schema/tables/posts/columns \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -139,12 +139,12 @@ curl -s -X POST http://localhost:3000/system/schema/tables/posts/fields \
   }'
 ```
 
-### Edit a Field: `PATCH /system/schema/tables/:table/fields/:field`
+### Edit a Column: `PATCH /system/schema/tables/:table/columns/:column`
 
 Rename a column, change its type or `enumValues`, toggle `nullable`, `unique`, or `indexed`, or change `defaultValue` (pass `null` to drop an existing default). Built-in columns on `system_*` tables return `403 RESERVED_COLUMN`:
 
 ```bash
-curl -s -X PATCH http://localhost:3000/system/schema/tables/posts/fields/views \
+curl -s -X PATCH http://localhost:3000/system/schema/tables/posts/columns/views \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -154,12 +154,12 @@ curl -s -X PATCH http://localhost:3000/system/schema/tables/posts/fields/views \
   }'
 ```
 
-### Drop a Field: `DELETE /system/schema/tables/:table/fields/:field`
+### Drop a Column: `DELETE /system/schema/tables/:table/columns/:column`
 
 Primary keys cannot be dropped (`400 BAD_REQUEST`), and built-in `system_*` columns return `403 RESERVED_COLUMN`. Dropping a column on a table that already holds rows stops with `409 CONFLICT` (`{ rowCount }`) unless `confirmDelete: true`:
 
 ```bash
-curl -s -X DELETE "http://localhost:3000/system/schema/tables/posts/fields/published_at?confirmDelete=true" \
+curl -s -X DELETE "http://localhost:3000/system/schema/tables/posts/columns/published_at?confirmDelete=true" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -249,7 +249,7 @@ curl -s -X DELETE "http://localhost:3000/system/schema/relationships/activity_lo
 
 ## How Link Names Are Chosen
 
-When you read or write nested relations, the server picks clean, predictable field names from your schema:
+When you read or write nested relations, the server picks clean, predictable relation names from your schema:
 
 - **Parent (`many-to-one`):** Strips `_id` from `posts.author_id` → exposes `author` on `posts` alongside raw `author_id`. If `author` clashes with a column or a second FK prefers the same name, falls back to `<targetTable>_<sourceColumn>` (e.g. `users_author_id`).
 - **Children (`one-to-many`):** Exposes the child table name `posts` on `authors`. If `posts` has multiple foreign keys pointing to `authors` (such as `author_id` and `editor_id`), disambiguates them as `posts_by_author_id` and `posts_by_editor_id`.

@@ -1,4 +1,4 @@
-import type { FilterNode } from '@baas/filters';
+import type { FilterNode } from '@freebase-fun/filters';
 import { sql, type Expression, type SqlBool } from 'kysely';
 import {
   isWriteOnlyColumn,
@@ -34,7 +34,7 @@ const UNRESTRICTED_NONE_DECISION: AccessDecision = {
   allowedFields: '*',
   rowFilter: null,
   checkFilter: null,
-  rules: [{ fields: '*', rowFilter: null, checkFilter: null }],
+  rules: [{ columns: '*', rowFilter: null, checkFilter: null }],
 };
 
 const NONE_FILTER_ACTOR: RequestActor = {
@@ -334,7 +334,7 @@ function evaluateRowInMemoryWithPolicy(
       if (
         rule &&
         ruleMatches[i] === true &&
-        (rule.fields === '*' || rule.fields.has(colName))
+        (rule.columns === '*' || rule.columns.has(colName))
       ) {
         return true;
       }
@@ -348,7 +348,7 @@ function evaluateRowInMemoryWithPolicy(
     }
     let grantingCount = 0;
     for (const rule of rules) {
-      if (rule.fields === '*' || rule.fields.has(colName)) {
+      if (rule.columns === '*' || rule.columns.has(colName)) {
         if (rule.rowFilter === null) {
           return false;
         }
@@ -573,7 +573,7 @@ async function evaluateRowViaSql(
     }
 
     nextSavepointSeq = (nextSavepointSeq + 1) % 1_000_000;
-    const spIdent = sql.id(`__baas_trg_sp_${nextSavepointSeq}`);
+    const spIdent = sql.id(`__freebase_trg_sp_${nextSavepointSeq}`);
     await sql`SAVEPOINT ${spIdent}`.execute(exec);
     try {
       const projected = await buildAndExecuteProjection(exec);

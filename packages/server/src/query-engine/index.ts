@@ -30,11 +30,10 @@ export {
   type AggregateQueryResult,
   type AggregateSpec,
   type BaseQueryExecutionParams,
-  type DeepQueryOptions,
   type GetByIdQueryParams,
+  type IncludeQueryOptions,
   type ListQueryMeta,
   type ListQueryParams,
   type ListQueryResult,
-  type MetaFlag,
   type QueryEngineConfig,
 } from './query-executor.js';

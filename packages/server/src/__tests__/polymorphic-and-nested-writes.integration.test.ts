@@ -1,9 +1,9 @@
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  createBaasServer,
-  type BaasServerInstance,
+  createFreebaseServer,
+  type FreebaseServerInstance,
   type CreateRelationshipResult,
   type DeleteRelationshipResult,
   type ManagedSchemaSnapshot,
@@ -75,11 +75,11 @@ function defined<T>(
 
 describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Integration Suite', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let adminToken = '';
   const writeEventBatches: WriteLifecycleEvent[][] = [];
 
-  const ADMIN_EMAIL = 'poly-admin@baas.test';
+  const ADMIN_EMAIL = 'poly-admin@freebase.test';
   const ADMIN_PASSWORD = 'AdminPassword123!';
   const JWT_SECRET = 'polymorphic-and-nested-writes-jwt-secret-key-0123456789';
 
@@ -164,7 +164,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       );
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         enableSystemTables: true,
@@ -188,7 +188,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -416,10 +416,10 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           ('dirty_unknown_table', 'dropped_legacy_table', '123');
       `);
 
-      // 1. Shorthand `fields=id,action,subject` projects {_table, ...allReadableColumns} or null
+      // 1. Shorthand `select=id,action,subject` projects {_table, ...allReadableColumns} or null
       const fullReadRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,action,subject', sort: 'id' })
+        .query({ select: 'id,action,subject', sort: 'id' })
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(fullReadRes.status).toBe(200);
@@ -492,7 +492,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const dirtySafeFilterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action',
+          select: 'id,action',
           filter: JSON.stringify({
             subject: { title: { _containsInsensitive: 'Int8 Post' } },
           }),
@@ -520,10 +520,10 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         'INVALID_FILTER',
       );
 
-      // 2. Selective union fields `fields=id,action,subject.title,subject.name`
+      // 2. Selective union columns `select=id,action,subject.title,subject.name`
       const selectiveRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,action,subject.title,subject.name', sort: 'id' })
+        .query({ select: 'id,action,subject.title,subject.name', sort: 'id' })
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(selectiveRes.status).toBe(200);
@@ -546,11 +546,11 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         _table: 'tiny_buckets',
       });
 
-      // 3. Target-qualified syntax `fields=id,action,subject:posts.title,subject:customers.name`
+      // 3. Target-qualified syntax `select=id,action,subject:posts.title,subject:customers.name`
       const qualifiedRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action,subject:posts.title,subject:customers.name',
+          select: 'id,action,subject:posts.title,subject:customers.name',
           sort: 'id',
         })
         .set('Authorization', `Bearer ${adminToken}`);
@@ -565,14 +565,14 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         _table: 'tags',
       });
 
-      // 4. Unknown sub-field across ALL allowed targets throws 400 UNKNOWN_FIELD
+      // 4. Unknown sub-column across ALL allowed targets throws 400 UNKNOWN_COLUMN
       const unknownSubFieldRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,subject.nonexistent_everywhere' })
+        .query({ select: 'id,subject.nonexistent_everywhere' })
         .set('Authorization', `Bearer ${adminToken}`);
       expect(unknownSubFieldRes.status).toBe(400);
       expect((unknownSubFieldRes.body as ApiErrorResponse).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
 
       // Clean up dirty rows and restore the managed check constraint
@@ -722,7 +722,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'reader@baas.test',
+          email: 'reader@freebase.test',
           password: 'ReaderPassword123!',
           kind: 'human',
         });
@@ -738,12 +738,12 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
             {
               table: 'activity_logs',
               action: 'read',
-              fields: ['id', 'action', 'subject_table', 'subject_id'],
+              columns: ['id', 'action', 'subject_table', 'subject_id'],
             },
             {
               table: 'posts',
               action: 'read',
-              fields: ['id', 'title'],
+              columns: ['id', 'title'],
               rowFilter: { status: { _equals: 'published' } },
             },
           ],
@@ -758,16 +758,16 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const readerLogin = await request(server.app).post('/system/login').send({
-        email: 'reader@baas.test',
+        email: 'reader@freebase.test',
         password: 'ReaderPassword123!',
       });
       const readerToken = (readerLogin.body as SingleResponse<LoginPayload>).data
         .access_token;
 
-      // 1. Reader fetches `fields=id,action,subject` -> sees ONLY published post's id+title; draft post & customer are null!
+      // 1. Reader fetches `select=id,action,subject` -> sees ONLY published post's id+title; draft post & customer are null!
       const listRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,action,subject', sort: 'id' })
+        .query({ select: 'id,action,subject', sort: 'id' })
         .set('Authorization', `Bearer ${readerToken}`);
 
       expect(listRes.status).toBe(200);
@@ -783,19 +783,19 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(listByAction.get('draft_post_log')?.subject).toBeNull();
       expect(listByAction.get('customer_log')?.subject).toBeNull();
 
-      // 2. Requesting `subject.name` (exists ONLY on unauthorized `customers`) -> 400 UNKNOWN_FIELD
+      // 2. Requesting `subject.name` (exists ONLY on unauthorized `customers`) -> 400 UNKNOWN_COLUMN
       const unauthFieldRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,subject.name' })
+        .query({ select: 'id,subject.name' })
         .set('Authorization', `Bearer ${readerToken}`);
       expect(unauthFieldRes.status).toBe(400);
-      expect((unauthFieldRes.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((unauthFieldRes.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
 
       // 3. Polymorphic filter `{"subject":{"title":{"_containsInsensitive":"launch"}}}` matches ONLY published post (never draft!)
       const filterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action,subject',
+          select: 'id,action,subject',
           filter: JSON.stringify({
             subject: { title: { _containsInsensitive: 'launch' } },
           }),
@@ -811,7 +811,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const tablePseudoFilterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action',
+          select: 'id,action',
           filter: JSON.stringify({
             subject: { _table: { _equals: 'posts' } },
           }),
@@ -828,7 +828,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const custPseudoFilterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action',
+          select: 'id,action',
           filter: JSON.stringify({
             subject: { _table: { _equals: 'customers' } },
           }),
@@ -837,13 +837,13 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(custPseudoFilterRes.status).toBe(200);
       expect((custPseudoFilterRes.body as ListResponse).data).toEqual([]);
 
-      // 6. User with read ONLY on `activity_logs` and ZERO allowed target tables gets 400 UNKNOWN_FIELD on `subject`
+      // 6. User with read ONLY on `activity_logs` and ZERO allowed target tables gets 400 UNKNOWN_COLUMN on `subject`
       const zeroTargetPolicyRes = await request(server.app)
         .post('/system/policies')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           name: 'logs-only-no-targets',
-          rules: [{ table: 'activity_logs', action: 'read', fields: ['id', 'action'] }],
+          rules: [{ table: 'activity_logs', action: 'read', columns: ['id', 'action'] }],
         });
       const zeroPolicyId = (zeroTargetPolicyRes.body as SingleResponse<{ id: string }>)
         .data.id;
@@ -852,7 +852,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'notarget@baas.test',
+          email: 'notarget@freebase.test',
           password: 'NoTargetPassword123!',
           kind: 'human',
         });
@@ -866,7 +866,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const noTargetLogin = await request(server.app).post('/system/login').send({
-        email: 'notarget@baas.test',
+        email: 'notarget@freebase.test',
         password: 'NoTargetPassword123!',
       });
       const noTargetToken = (noTargetLogin.body as SingleResponse<LoginPayload>).data
@@ -874,10 +874,10 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
       const concealedRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,subject' })
+        .query({ select: 'id,subject' })
         .set('Authorization', `Bearer ${noTargetToken}`);
       expect(concealedRes.status).toBe(400);
-      expect((concealedRes.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((concealedRes.body as ApiErrorResponse).error.code).toBe('UNKNOWN_COLUMN');
 
       // 7. Hiding `subject_table` or `subject_id` on `activity_logs` blocks BOTH reading and filtering `subject` (even when `posts` IS readable!)
       const hiddenFkPolicyRes = await request(server.app)
@@ -886,8 +886,8 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           name: 'hidden-poly-fk-columns',
           rules: [
-            { table: 'activity_logs', action: 'read', fields: ['id', 'action'] },
-            { table: 'posts', action: 'read', fields: ['id', 'title'] },
+            { table: 'activity_logs', action: 'read', columns: ['id', 'action'] },
+            { table: 'posts', action: 'read', columns: ['id', 'title'] },
           ],
         });
       const hiddenFkPolicyId = (hiddenFkPolicyRes.body as SingleResponse<{ id: string }>)
@@ -897,7 +897,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'hiddenfk@baas.test',
+          email: 'hiddenfk@freebase.test',
           password: 'HiddenFkPassword123!',
           kind: 'human',
         });
@@ -913,7 +913,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const hiddenFkToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'hiddenfk@baas.test',
+            email: 'hiddenfk@freebase.test',
             password: 'HiddenFkPassword123!',
           })
         ).body as SingleResponse<LoginPayload>
@@ -921,15 +921,17 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
       const hiddenFkReadRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,action,subject' })
+        .query({ select: 'id,action,subject' })
         .set('Authorization', `Bearer ${hiddenFkToken}`);
       expect(hiddenFkReadRes.status).toBe(400);
-      expect((hiddenFkReadRes.body as ApiErrorResponse).error.code).toBe('UNKNOWN_FIELD');
+      expect((hiddenFkReadRes.body as ApiErrorResponse).error.code).toBe(
+        'UNKNOWN_COLUMN',
+      );
 
       const hiddenFkFilterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action',
+          select: 'id,action',
           filter: JSON.stringify({
             subject: { title: { _containsInsensitive: 'launch' } },
           }),
@@ -937,7 +939,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .set('Authorization', `Bearer ${hiddenFkToken}`);
       expect(hiddenFkFilterRes.status).toBe(400);
       expect((hiddenFkFilterRes.body as ApiErrorResponse).error.code).toBe(
-        'UNKNOWN_FIELD',
+        'UNKNOWN_COLUMN',
       );
 
       // 8. Multi-rule CASE WHEN column masking on `subject_table` / `subject_id`:
@@ -957,19 +959,19 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
             {
               table: 'activity_logs',
               action: 'read',
-              fields: ['id', 'action'],
+              columns: ['id', 'action'],
               rowFilter: { action: { _equals: 'pub_post_log' } },
             },
             {
               table: 'activity_logs',
               action: 'read',
-              fields: ['id', 'action', 'subject_table', 'subject_id'],
+              columns: ['id', 'action', 'subject_table', 'subject_id'],
               rowFilter: { action: { _equals: 'own_pub_log' } },
             },
             {
               table: 'posts',
               action: 'read',
-              fields: ['id', 'title'],
+              columns: ['id', 'title'],
               rowFilter: { status: { _equals: 'published' } },
             },
           ],
@@ -982,7 +984,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'maskedpoly@baas.test',
+          email: 'maskedpoly@freebase.test',
           password: 'MaskedPolyPassword123!',
           kind: 'human',
         });
@@ -997,7 +999,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const maskedToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'maskedpoly@baas.test',
+            email: 'maskedpoly@freebase.test',
             password: 'MaskedPolyPassword123!',
           })
         ).body as SingleResponse<LoginPayload>
@@ -1005,7 +1007,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
       const maskedReadRes = await request(server.app)
         .get('/activity_logs')
-        .query({ fields: 'id,action,subject_table,subject_id,subject', sort: 'id' })
+        .query({ select: 'id,action,subject_table,subject_id,subject', sort: 'id' })
         .set('Authorization', `Bearer ${maskedToken}`);
       expect(maskedReadRes.status).toBe(200);
       const maskedByAction = new Map(
@@ -1034,7 +1036,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const maskedFilterRes = await request(server.app)
         .get('/activity_logs')
         .query({
-          fields: 'id,action',
+          select: 'id,action',
           filter: JSON.stringify({
             subject: { title: { _containsInsensitive: 'Public Launch Post' } },
           }),
@@ -1063,7 +1065,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         INSERT INTO stateless_poly.bookmarks (ref_table, ref_id) VALUES ('items', '1'), ('items', 'bad-id');
       `);
 
-      const statelessServer = await createBaasServer({
+      const statelessServer = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           databaseSchema: 'stateless_poly',
@@ -1084,7 +1086,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       try {
         const statelessRead = await request(statelessServer.app)
           .get('/bookmarks')
-          .query({ fields: 'id,ref', sort: 'id' });
+          .query({ select: 'id,ref', sort: 'id' });
         expect(statelessRead.status).toBe(200);
         expect((statelessRead.body as ListResponse).data).toEqual([
           { id: '1', ref: { _table: 'items', id: '1', title: 'Stateless Doc' } },
@@ -1102,7 +1104,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           name: 'temp_notes',
           primaryKey: 'bigint',
-          fields: [{ name: 'body', type: 'text', nullable: false }],
+          columns: [{ name: 'body', type: 'text', nullable: false }],
         })
         .expect(201);
 
@@ -1112,7 +1114,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           name: 'temp_pins',
           primaryKey: 'bigint',
-          fields: [{ name: 'label', type: 'text', nullable: false }],
+          columns: [{ name: 'label', type: 'text', nullable: false }],
         })
         .expect(201);
 
@@ -1149,7 +1151,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
       const pinsAfterRename = await request(server.app)
         .get('/temp_pins')
-        .query({ fields: 'id,label,target' })
+        .query({ select: 'id,label,target' })
         .set('Authorization', `Bearer ${adminToken}`);
       expect(pinsAfterRename.status).toBe(200);
       expect((pinsAfterRename.body as ListResponse).data[0]).toMatchObject({
@@ -1157,35 +1159,35 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         target: { _table: 'renamed_notes', id: noteId, body: 'Pinned note' },
       });
 
-      // Rename `typeColumn` (`target_table` -> `ref_kind`) and `keyColumn` (`target_id` -> `ref_key`) via PATCH /fields/:field
+      // Rename `typeColumn` (`target_table` -> `ref_kind`) and `keyColumn` (`target_id` -> `ref_key`) via PATCH /columns/:column
       // Verify `system_relations` and `_poly_check` constraint stay synced and block non-text type changes & colliding column names!
       const badTypeChange = await request(server.app)
-        .patch('/system/schema/tables/temp_pins/fields/target_id')
+        .patch('/system/schema/tables/temp_pins/columns/target_id')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ type: 'integer' });
       expect(badTypeChange.status).toBe(400);
 
       const collidingColRename = await request(server.app)
-        .patch('/system/schema/tables/temp_pins/fields/label')
+        .patch('/system/schema/tables/temp_pins/columns/label')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ newName: 'target' });
       expect(collidingColRename.status).toBe(409);
 
       await request(server.app)
-        .patch('/system/schema/tables/temp_pins/fields/target_table')
+        .patch('/system/schema/tables/temp_pins/columns/target_table')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ newName: 'ref_kind' })
         .expect(200);
 
       await request(server.app)
-        .patch('/system/schema/tables/temp_pins/fields/target_id')
+        .patch('/system/schema/tables/temp_pins/columns/target_id')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ newName: 'ref_key' })
         .expect(200);
 
       const pinsAfterColRename = await request(server.app)
         .get('/temp_pins')
-        .query({ fields: 'id,label,ref_kind,ref_key,target' })
+        .query({ select: 'id,label,ref_kind,ref_key,target' })
         .set('Authorization', `Bearer ${adminToken}`);
       expect(pinsAfterColRename.status).toBe(200);
       expect((pinsAfterColRename.body as ListResponse).data[0]).toMatchObject({
@@ -1264,7 +1266,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           status: 'published',
           author: {
             name: 'Ada Lovelace',
-            email: 'ada@baas.test',
+            email: 'ada@freebase.test',
           },
           comments: [{ body: 'First comment!' }, { body: 'Second comment!' }],
           tags: [{ name: 'brand-new-tag' }, { id: existingTagId }],
@@ -1275,7 +1277,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(created.title).toBe('All-in-One Nested Post');
       expect(created.author).toMatchObject({
         name: 'Ada Lovelace',
-        email: 'ada@baas.test',
+        email: 'ada@freebase.test',
       });
       expect(created.author_id).toBe(String(created.author?.id));
       expect(created.comments).toHaveLength(2);
@@ -1289,7 +1291,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       // Verify persisted relational graph via GET /posts/:id
       const getRes = await request(server.app)
         .get(`/posts/${created.id}`)
-        .query({ fields: 'id,title,author.name,comments.body,tags.name' })
+        .query({ select: 'id,title,author.name,comments.body,tags.name' })
         .set('Authorization', `Bearer ${adminToken}`);
       expect(getRes.status).toBe(200);
       expect((getRes.body as SingleResponse).data).toEqual({
@@ -1314,7 +1316,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       ]);
     });
 
-    it('supports inline M2O update/unlink, O2M create/update/_delete, and M2M create/update/_disconnect/_delete in PATCH /posts/:id', async () => {
+    it('supports inline M2O update/unlink, O2M create/update/_delete, and M2M create/update/_unlink/_delete in PATCH /posts/:id', async () => {
       // Seed post with author, 2 comments, and 3 tags
       const seedRes = await request(server.app)
         .post('/posts')
@@ -1322,11 +1324,11 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Initial Draft',
           status: 'draft',
-          author: { name: 'Grace Hopper', email: 'grace@baas.test' },
+          author: { name: 'Grace Hopper', email: 'grace@freebase.test' },
           comments: [{ body: 'Keep & edit me' }, { body: 'Delete me' }],
           tags: [
             { name: 'keep-and-rename' },
-            { name: 'disconnect-only' },
+            { name: 'unlink-only' },
             { name: 'delete-tag' },
           ],
         });
@@ -1336,7 +1338,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const commentEditId = String(defined(seeded.comments?.[0]).id);
       const commentDeleteId = String(defined(seeded.comments?.[1]).id);
       const tagRenameId = Number(defined(seeded.tags?.[0]).id);
-      const tagDisconnectId = Number(defined(seeded.tags?.[1]).id);
+      const tagUnlinkId = Number(defined(seeded.tags?.[1]).id);
       const tagDeleteId = Number(defined(seeded.tags?.[2]).id);
 
       writeEventBatches.length = 0;
@@ -1355,7 +1357,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           ],
           tags: [
             { id: tagRenameId, name: 'renamed-tag' },
-            { id: tagDisconnectId, _disconnect: true },
+            { id: tagUnlinkId, _unlink: true },
             { id: tagDeleteId, _delete: true },
             { name: 'fresh-patch-tag' },
           ],
@@ -1372,7 +1374,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       // Verify persisted state on GET /posts/:id
       const verifyPost = await request(server.app)
         .get(`/posts/${seeded.id}`)
-        .query({ fields: 'id,status,author.name,comments.body,tags.name' })
+        .query({ select: 'id,status,author.name,comments.body,tags.name' })
         .set('Authorization', `Bearer ${adminToken}`);
       expect(verifyPost.status).toBe(200);
       const postData = (verifyPost.body as SingleResponse<PostNestedResponse>).data;
@@ -1386,14 +1388,14 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         'renamed-tag',
       ]);
 
-      // Disconnected tag STILL exists in `tags`, whereas `_delete: true` tag was deleted from `tags`!
+      // Unlinked tag STILL exists in `tags`, whereas `_delete: true` tag was deleted from `tags`!
       const allTagsRes = await request(server.app)
         .get('/tags')
         .set('Authorization', `Bearer ${adminToken}`);
       const allTagNames = (allTagsRes.body as ListResponse<{ name: string }>).data.map(
         (t) => t.name,
       );
-      expect(allTagNames).toContain('disconnect-only');
+      expect(allTagNames).toContain('unlink-only');
       expect(allTagNames).not.toContain('delete-tag');
 
       // Also test PATCH with explicit action objects & zero scalar fields on parent + `author: null` unlink
@@ -1405,11 +1407,71 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
             create: [{ body: 'Explicit create comment' }],
           },
           tags: {
-            connect: [tagDisconnectId],
+            link: [tagUnlinkId],
           },
         });
       expect(explicitPatchRes.status).toBe(200);
 
+      // Re-fetch /posts/:id to verify tagUnlinkId was linked and the comment was created
+      const verifyExplicitPost = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,comments.body,tags.id,tags.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(verifyExplicitPost.status).toBe(200);
+      const explicitPostData = (
+        verifyExplicitPost.body as SingleResponse<PostNestedResponse>
+      ).data;
+      expect(explicitPostData.comments?.map((c) => c.body)).toContain(
+        'Explicit create comment',
+      );
+      expect(explicitPostData.tags?.map((t) => Number(t.id))).toContain(tagUnlinkId);
+      expect(explicitPostData.tags?.map((t) => t.name).sort()).toEqual([
+        'fresh-patch-tag',
+        'renamed-tag',
+        'unlink-only',
+      ]);
+
+      // Explicit M2M `{ unlink: [tagUnlinkId] }` removes junction row while keeping the tag row intact
+      const explicitM2mUnlinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          tags: {
+            unlink: [tagUnlinkId],
+          },
+        });
+      expect(explicitM2mUnlinkRes.status).toBe(200);
+
+      const postAfterM2mUnlink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,tags.id,tags.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2mUnlink.status).toBe(200);
+      const tagsAfterM2mUnlink =
+        (postAfterM2mUnlink.body as SingleResponse<PostNestedResponse>).data.tags ?? [];
+      expect(tagsAfterM2mUnlink.map((t) => Number(t.id))).not.toContain(tagUnlinkId);
+
+      const junctionCheckRes = await request(server.app)
+        .get('/post_tags')
+        .query({
+          filter: JSON.stringify({
+            post_id: { _equals: seeded.id },
+            tag_id: { _equals: tagUnlinkId },
+          }),
+        })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(junctionCheckRes.status).toBe(200);
+      expect((junctionCheckRes.body as ListResponse).data).toEqual([]);
+
+      const tagStillExistsRes = await request(server.app)
+        .get(`/tags/${tagUnlinkId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(tagStillExistsRes.status).toBe(200);
+      expect((tagStillExistsRes.body as SingleResponse<{ name: string }>).data.name).toBe(
+        'unlink-only',
+      );
+
+      // Inline M2O `author: null` unlink
       const unlinkRes = await request(server.app)
         .patch(`/posts/${seeded.id}`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -1418,6 +1480,84 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(
         (unlinkRes.body as SingleResponse<PostNestedResponse>).data.author_id,
       ).toBeNull();
+
+      // Explicit M2O `{ link: authorId }` and `{ unlink: true }` on nullable `posts.author_id`
+      const m2oLinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ author: { link: authorId } });
+      expect(m2oLinkRes.status).toBe(200);
+      expect((m2oLinkRes.body as SingleResponse<PostNestedResponse>).data.author_id).toBe(
+        authorId,
+      );
+
+      const postAfterM2oLink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,author_id,author.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2oLink.status).toBe(200);
+      expect((postAfterM2oLink.body as SingleResponse<PostNestedResponse>).data).toEqual({
+        id: seeded.id,
+        author_id: authorId,
+        author: { name: 'Rear Admiral Grace Hopper' },
+      });
+
+      const m2oUnlinkRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ author: { unlink: true } });
+      expect(m2oUnlinkRes.status).toBe(200);
+      expect(
+        (m2oUnlinkRes.body as SingleResponse<PostNestedResponse>).data.author_id,
+      ).toBeNull();
+
+      const postAfterM2oUnlink = await request(server.app)
+        .get(`/posts/${seeded.id}`)
+        .query({ select: 'id,author_id,author.name' })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(postAfterM2oUnlink.status).toBe(200);
+      expect(
+        (postAfterM2oUnlink.body as SingleResponse<PostNestedResponse>).data,
+      ).toEqual({
+        id: seeded.id,
+        author_id: null,
+        author: null,
+      });
+
+      // Legacy M2M `connect`, `disconnect`, and `_disconnect` payloads are rejected with 400
+      const legacyConnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { connect: [tagUnlinkId] } });
+      expect(legacyConnectRes.status).toBe(400);
+      expect((legacyConnectRes.body as ApiErrorResponse).error.code).toBe('BAD_REQUEST');
+
+      const legacyDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { disconnect: [tagUnlinkId] } });
+      expect(legacyDisconnectRes.status).toBe(400);
+      expect((legacyDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'BAD_REQUEST',
+      );
+
+      const legacyInlineDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: [{ id: tagUnlinkId, _disconnect: true }] });
+      expect(legacyInlineDisconnectRes.status).toBe(400);
+      expect((legacyInlineDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'UNKNOWN_COLUMN',
+      );
+
+      const legacyObjDisconnectRes = await request(server.app)
+        .patch(`/posts/${seeded.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ tags: { _disconnect: true } });
+      expect(legacyObjDisconnectRes.status).toBe(400);
+      expect((legacyObjDisconnectRes.body as ApiErrorResponse).error.code).toBe(
+        'BAD_REQUEST',
+      );
     });
 
     it('prevents cross-parent child hijacking on nested O2M update and delete with 404 NOT_FOUND and full rollback', async () => {
@@ -1493,7 +1633,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       await request(server.app)
         .post('/authors')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ name: 'Existing Author', email: 'taken@baas.test' })
+        .send({ name: 'Existing Author', email: 'taken@freebase.test' })
         .expect(201);
       writeEventBatches.length = 0;
 
@@ -1517,7 +1657,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           title: 'Should Not Persist',
-          author: { name: 'Impostor', email: 'taken@baas.test' },
+          author: { name: 'Impostor', email: 'taken@freebase.test' },
         });
       expect(dupAuthorRes.status).toBe(409);
       const dupErr = dupAuthorRes.body as ApiErrorResponse;
@@ -1530,7 +1670,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           title: 'Should Not Persist Either',
-          author: { email: 'noname@baas.test' },
+          author: { email: 'noname@freebase.test' },
         });
       expect(nullAuthorColRes.status).toBe(422);
       expect((nullAuthorColRes.body as ApiErrorResponse).error.details?.path).toBe(
@@ -1552,7 +1692,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           authors: [
             {
               name: 'Deep Author',
-              email: 'deep@baas.test',
+              email: 'deep@freebase.test',
               posts: [
                 { title: 'Valid Post 0', status: 'published' },
                 { title: 'Invalid Post 1', status: 'not_a_valid_status' },
@@ -1593,7 +1733,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'contributor@baas.test',
+          email: 'contributor@freebase.test',
           password: 'ContributorPassword123!',
           kind: 'human',
         });
@@ -1609,28 +1749,28 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
             {
               table: 'posts',
               action: 'create',
-              fields: ['title', 'status', 'author_id'],
+              columns: ['title', 'status', 'author_id'],
             },
             {
               table: 'posts',
               action: 'read',
-              fields: ['id', 'title', 'status', 'author_id'],
+              columns: ['id', 'title', 'status', 'author_id'],
             },
             {
               table: 'authors',
               action: 'create',
-              fields: ['name', 'email'],
+              columns: ['name', 'email'],
             },
             {
               table: 'comments',
               action: 'create',
-              fields: ['post_id', 'body'],
+              columns: ['post_id', 'body'],
               checkFilter: { body: { _startsWith: '[ok]' } },
             },
             {
               table: 'comments',
               action: 'read',
-              fields: ['id', 'body'],
+              columns: ['id', 'body'],
             },
           ],
         });
@@ -1643,7 +1783,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const loginRes = await request(server.app).post('/system/login').send({
-        email: 'contributor@baas.test',
+        email: 'contributor@freebase.test',
         password: 'ContributorPassword123!',
       });
       const contributorToken = (loginRes.body as SingleResponse<LoginPayload>).data
@@ -1657,7 +1797,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Will Roll Back',
           status: 'draft',
-          author: { name: 'Blind Author', email: 'blind@baas.test' },
+          author: { name: 'Blind Author', email: 'blind@freebase.test' },
           comments: [{ body: '[ok] First valid' }, { body: 'Violates checkFilter!' }],
         });
 
@@ -1695,7 +1835,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Permitted Nested Write',
           status: 'published',
-          author: { name: 'Blind Linked Author', email: 'linked@baas.test' },
+          author: { name: 'Blind Linked Author', email: 'linked@freebase.test' },
           comments: [{ body: '[ok] Approved comment' }],
         });
 
@@ -1759,7 +1899,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
               status: 'published',
               author: {
                 name: `Concurrent Author #${idx}`,
-                email: `concurrent-${idx}@baas.test`,
+                email: `concurrent-${idx}@freebase.test`,
               },
               comments: [
                 { body: `Comment A on #${idx}` },
@@ -1837,10 +1977,10 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         adminPublishedPostRes.body as SingleResponse<PostNestedResponse>
       ).data;
 
-      // Create scoped user `editor@baas.test`:
-      // - Rule 1 on `posts` update: fields ['title'] on `status = 'published'`
-      // - Rule 2 on `posts` update: fields ['title', 'author_id'] ONLY on `internal_note = $CURRENT_USER`
-      // - `posts` create: fields ['title', 'status', 'author_id', 'internal_note'] with relational checkFilter requiring `author.email` ending in `@approved.test`
+      // Create scoped user `editor@freebase.test`:
+      // - Rule 1 on `posts` update: columns ['title'] on `status = 'published'`
+      // - Rule 2 on `posts` update: columns ['title', 'author_id'] ONLY on `internal_note = $USER_ID`
+      // - `posts` create: columns ['title', 'status', 'author_id', 'internal_note'] with relational checkFilter requiring `author.email` ending in `@approved.test`
       // - `authors` read: multi-rule masking — Rule 1 (`id = approvedAuthorId`) grants ['id', 'name', 'email']; Rule 2 (`id = unapprovedAuthorId`) grants ['id', 'name'] (masking `email`!)
       // - `comments` update/create: checkFilter `body _startsWith '[ok]'`
       // - NO permissions on `post_tags` or `tags`!
@@ -1848,7 +1988,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'editor@baas.test',
+          email: 'editor@freebase.test',
           password: 'EditorPassword123!',
           kind: 'human',
         })
@@ -1878,46 +2018,46 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
             {
               table: 'posts',
               action: 'read',
-              fields: ['id', 'title', 'status', 'author_id'],
+              columns: ['id', 'title', 'status', 'author_id'],
             },
             {
               table: 'posts',
               action: 'create',
-              fields: ['title', 'status', 'author_id', 'internal_note'],
+              columns: ['title', 'status', 'author_id', 'internal_note'],
               checkFilter: { author: { email: { _endsWith: '@approved.test' } } },
             },
             {
               table: 'posts',
               action: 'update',
-              fields: ['title'],
+              columns: ['title'],
               rowFilter: { status: { _equals: 'published' } },
             },
             {
               table: 'posts',
               action: 'update',
-              fields: ['title', 'author_id'],
-              rowFilter: { internal_note: { _equals: '$CURRENT_USER' } },
+              columns: ['title', 'author_id'],
+              rowFilter: { internal_note: { _equals: '$USER_ID' } },
             },
             {
               table: 'authors',
               action: 'read',
-              fields: ['id', 'name'],
+              columns: ['id', 'name'],
             },
             {
               table: 'authors',
               action: 'read',
-              fields: ['id', 'name', 'email'],
+              columns: ['id', 'name', 'email'],
               rowFilter: { email: { _endsWith: '@approved.test' } },
             },
             {
               table: 'comments',
               action: 'read',
-              fields: ['id', 'post_id', 'body'],
+              columns: ['id', 'post_id', 'body'],
             },
             {
               table: 'comments',
               action: 'update',
-              fields: ['body', 'post_id'],
+              columns: ['body', 'post_id'],
               checkFilter: { body: { _startsWith: '[ok]' } },
             },
           ],
@@ -1935,7 +2075,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const editorToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'editor@baas.test',
+            email: 'editor@freebase.test',
             password: 'EditorPassword123!',
           })
         ).body as SingleResponse<LoginPayload>

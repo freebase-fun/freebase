@@ -1168,12 +1168,12 @@ async function main(): Promise<void> {
     const recoveryDurationMs = performance.now() - tFlakyStart;
     const receiver5 = receiver.getStats();
 
-    const attemptRes = await pgInstance.pool.query<{ attempt: number; count: string }>(
-      `SELECT attempt, COUNT(*)::text AS count FROM public.system_jobs GROUP BY attempt ORDER BY attempt`,
+    const attemptRes = await pgInstance.pool.query<{ attempts: number; count: string }>(
+      `SELECT attempts, COUNT(*)::text AS count FROM public.system_jobs GROUP BY attempts ORDER BY attempts`,
     );
     const attemptHistogram: Record<string, number> = {};
     for (const row of attemptRes.rows) {
-      attemptHistogram[String(row.attempt)] = Number.parseInt(row.count, 10);
+      attemptHistogram[String(row.attempts)] = Number.parseInt(row.count, 10);
     }
 
     process.stdout.write(

@@ -1,4 +1,4 @@
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import { describe, expect, it } from 'vitest';
 import { mergePolicyRules } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';
@@ -95,7 +95,7 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
 
   it('evaluates scalar operators, 64-bit bigints, arbitrary-precision decimals, UUIDs, timestamps, and NULL semantics accurately', () => {
     const decision = mergePolicyRules([
-      { table: 'articles', action: 'read', fields: '*' },
+      { table: 'articles', action: 'read', columns: '*' },
     ]);
 
     const row = {
@@ -113,7 +113,7 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
     const matchingFilter = parseFilterInput({
       _and: [
         { id: { _greaterThan: '9007199254740992' } },
-        { owner_id: { _equals: '$CURRENT_USER' } },
+        { owner_id: { _equals: '$USER_ID' } },
         { amount: { _equals: '199.950' } },
         { views: { _in: [10, 42, 99] } },
         { title: { _containsInsensitive: 'realtime' } },
@@ -158,13 +158,13 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
     ).toBeNull();
   });
 
-  it('prevents anonymous $CURRENT_USER filters from matching NULL owner_id rows', () => {
+  it('prevents anonymous $USER_ID filters from matching NULL owner_id rows', () => {
     const decision = mergePolicyRules([
       {
         table: 'articles',
         action: 'read',
-        fields: '*',
-        rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+        columns: '*',
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
     ]);
 
@@ -199,13 +199,13 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
       {
         table: 'articles',
         action: 'read',
-        fields: ['id', 'owner_id', 'title', 'is_public', 'internal_notes'],
-        rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+        columns: ['id', 'owner_id', 'title', 'is_public', 'internal_notes'],
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
       {
         table: 'articles',
         action: 'read',
-        fields: ['id', 'owner_id', 'title', 'is_public'],
+        columns: ['id', 'owner_id', 'title', 'is_public'],
         rowFilter: { is_public: { _equals: true } },
       },
     ]);
@@ -323,14 +323,14 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
       {
         table: 'articles',
         action: 'read',
-        fields: '*',
-        rowFilter: { owner_id: { _equals: '$CURRENT_USER' } },
+        columns: '*',
+        rowFilter: { owner_id: { _equals: '$USER_ID' } },
       },
     ]);
     expect(canEvaluateSubscriptionInMemory(table, scalarDecision, null)).toBe(true);
 
     const relFilter = parseFilterInput({
-      project: { owner_id: { _equals: '$CURRENT_USER' } },
+      project: { owner_id: { _equals: '$USER_ID' } },
     });
     expect(canEvaluateSubscriptionInMemory(table, scalarDecision, relFilter)).toBe(false);
 
@@ -338,8 +338,8 @@ describe('WebSockets in-memory filter & per-rule masking evaluator', () => {
       {
         table: 'articles',
         action: 'read',
-        fields: '*',
-        rowFilter: { project: { owner_id: { _equals: '$CURRENT_USER' } } },
+        columns: '*',
+        rowFilter: { project: { owner_id: { _equals: '$USER_ID' } } },
       },
     ]);
     expect(canEvaluateSubscriptionInMemory(table, relPolicyDecision, null)).toBe(false);

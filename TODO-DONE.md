@@ -2,19 +2,54 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
-### Admin UI MVP (Completed 2026-12-01)
+### Email Pro Integrations (Completed 2026-12-02)
 
-> goal: Ship a clean, grayscale Admin UI MVP in `packages/admin-ui` (`@baas/admin-ui`) on Vite + TanStack Router + TanStack Query + Zustand + React Flow + `@freetalk/design-system` (strict L1–L5, CSS Modules only, zero speculative UI).
+> goal: Plug into pro email services (Resend, Postmark, SendGrid, Mailgun, SES, or your own relay) in 2 minutes via `.env` — don't reinvent email.
 
-- [x] **Foundation (`packages/admin-ui`):** Vite + React 19 + TanStack Router/Query + Zustand + `@xyflow/react`, `@freetalk/design-system` grayscale theme + `eslint-plugin-boundaries` & `stylelint` token guardrails, typed BaaS API client (`401` refresh + cache clear), L1 `AdminAppShell`, and guarded `scripts/mvp-seed.json` + `pnpm seed:mvp` / `pnpm seed:wipe`
-- [x] **Auth (`/login`, `/signup`, `/reset-password`):** Password, magic link, Google/GitHub OAuth, token/code redemption, password reset, admin access gate, and Navigator sign-out
-- [x] **Data (`/data`):** `ModuleSidebar` (`Tables` / `System` tabs, inline `+ Create Table`, rename/drop), tabular grid (`@baas/filters`, sort, `total_count` paging, `unset` nulls, bulk delete), 3-dot cell menu with FK jump, dirty-only row drawer, and minimal-diff column DDL modal
-- [x] **Schema (`/schema`):** React Flow + Dagre ERD canvas (`ErdTableWidget` nodes, FK & polymorphic edges, `View data` jump) + `BrainZone` inspector for columns, FK `onDelete`, polymorphic `allowedTables`, and table drops
-- [x] **Files (`/files`):** Local `./storage` & S3 multipart upload, safe inline quick-view (`%PDF-` verified PDFs, images, audio/video, text/JSON with size caps), and `BrainZone` metadata & actions panel
-- [x] **Users (`/users`):** Browse/create human & AI accounts, self-lockout-safe `is_admin` / `suspended` switches, role & direct policy grants, and one-time `baas_...` API token mint/revoke
-- [x] **Roles & Permissions (`/permissions`):** Table-first `ModuleSidebar` + Roles × CRUD matrix with `@baas/filters`-validated `rowFilter` / `checkFilter` and column allowlists
-- [x] **Settings & Placeholders (`/settings`, `/webhooks`, `/docs`):** `system_settings` singleton, `/system/tables` WebSocket switches, `/system/health`, `POST /system/schema/refresh`, and Coming Soon views (with live `/system/docs` shortcut)
-      Definition of Done: Admins can sign in, browse/edit data, manage tables and links visually, upload/preview local dev files, manage human/AI users + roles/permissions + singleton settings in grayscale L1–L5 UI, and seed/wipe demo data cleanly.
+- [x] Plug-and-play pro providers
+  - [x] add Postmark, SendGrid, Mailgun, and AWS SES alongside Resend, SMTP, and webhook
+  - [x] save the provider's message ID so you can look up delivery and bounces in their dashboard
+- [x] Sign custom email webhooks
+  - [x] add an optional secret so forwarding to your own relay or worker is safe in production
+- [x] Standard pro email options
+  - [x] reply-to, custom sender, CC/BCC, multiple recipients, and duplicate-send protection
+  - [x] pass through your provider's hosted templates + variables (no built-in template engine)
+  - [x] attach files straight from `system_files`
+- [x] Branded auth emails
+  - [x] point password reset and magic-link emails at your provider's template, or swap in custom text/HTML without breaking the link
+        Definition of Done: Plugging in any major email service takes a few env vars, supports hosted templates and standard email options, brands auth emails cleanly, and leaves bounces and template design to the email service.
+
+### API & Naming Cleanup (Completed 2026-12-02)
+
+> goal: Clean up awkward names so the API reads like plain English and matches Postgres 1-to-1.
+
+- [x] Rename "fields" -> `columns` (nouns) and `select` (reads)
+  - [x] `?fields=...` -> `?select=...` (REST `GET` & MCP `query_records` / `get_record`)
+  - [x] policy rule `fields` -> `columns`
+  - [x] `POST /system/schema/tables` body `fields` -> `columns`
+  - [x] `/system/schema/tables/:table/fields[/:field]` -> `/system/schema/tables/:table/columns[/:column]`
+  - [x] MCP `add_field` / `update_field` / `delete_field` (`field`) -> `add_column` / `update_column` / `delete_column` (`column`)
+  - [x] WebSocket `subscribe.fields` -> `subscribe.columns`
+  - [x] `UNKNOWN_FIELD` -> `UNKNOWN_COLUMN`; `MAX_FIELDS_PER_REQUEST` -> `MAX_COLUMNS_PER_REQUEST`
+- [x] Swap jargon for plain English
+  - [x] `system_files.filename_download` -> `original_filename`
+  - [x] `system_jobs.attempt` -> `attempts` (match `system_emails.attempts`)
+  - [x] `system_triggers.token_ttl_sec` -> `token_ttl_seconds` (match `expires_in_seconds` & `*_TTL_SECONDS`)
+  - [x] leftover `m2a` internal/test names -> `polymorphic`
+- [x] Unify system routes to `snake_case` + plural resource slugs
+  - [x] `POST /system/api-tokens` -> `POST /system/api_tokens`
+  - [x] `POST /system/email/send` -> `POST /system/emails/send`
+  - [x] `POST /system/password-reset/request|confirm` -> `POST /system/password_reset/request|confirm`
+  - [x] `POST /system/magic-link/request` -> `POST /system/magic_link/request`
+- [x] Simplify nested queries (`deep` -> `include`)
+  - [x] `?deep={"comments":{"_sort":"...","_limit":3,"_filter":{...}}}` -> `?include={"comments":{"sort":"...","limit":3,"filter":{...}}}` (REST & MCP; keep dot-paths and `subject:posts.title` inside `select`)
+- [x] Simplify pagination flags
+  - [x] `?meta=total_count,cursor` -> always return `meta.next_cursor` on list queries; opt in to `?count=true` only
+- [x] Align filter placeholders and nested write verbs with our docs
+  - [x] `$CURRENT_USER` -> `$USER_ID` (covers both `human` and `ai` `system_users`; keep `$NOW` and camelCase `_equals` operators)
+  - [x] nested write `connect` / `disconnect` -> `link` / `unlink` (and shorthand `_disconnect` -> `_unlink`)
+- [x] Update `README.md` and `docs/` to match the renamed routes, columns, and params (no copy rewrites)
+      Definition of Done: Names and query params feel clean and consistent across the API, MCP, OpenAPI, docs, and tests.
 
 ### Full Schema Management API (Completed 2026-12-01)
 

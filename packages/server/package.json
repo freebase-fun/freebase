@@ -1,5 +1,5 @@
 {
-  "name": "@baas/server",
+  "name": "@freebase-fun/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "start": "node dist/cli.js"
   },
   "dependencies": {
-    "@baas/filters": "workspace:*",
+    "@freebase-fun/filters": "workspace:*",
     "cors": "^2.8.5",
     "express": "^5.0.1",
     "kysely": "^0.27.6",
@@ -30,8 +30,8 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@baas/mcp": "workspace:*",
-    "@baas/test-harness": "workspace:*",
+    "freebase-mcp": "workspace:*",
+    "@freebase-fun/test-harness": "workspace:*",
     "@scalar/api-reference": "^1.85.0",
     "@types/nodemailer": "^6.4.17",
     "@types/ws": "^8.18.2"

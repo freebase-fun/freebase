@@ -11,7 +11,7 @@ Before exposing the server to real traffic, verify these four settings:
 1. **`NODE_ENV=production`:** Turns on strict startup checks. The server refuses to boot if `JWT_SECRET` or `CURSOR_SECRET` is missing, shorter than 32 characters, or left at a dev/example placeholder, or if `ADMIN_PASSWORD` is left as `change-me-admin-password`.
 2. **Unique 32+ character `JWT_SECRET` and `CURSOR_SECRET`:** Generate two separate random secrets (for example `openssl rand -base64 36`). `JWT_SECRET` signs access tokens; `CURSOR_SECRET` signs `after` pagination bookmarks.
 3. **`BOOTSTRAP_OPEN_ACCESS=false`:** Keep disabled in production (the default) so access is governed strictly by `system_*` roles and policies.
-4. **Explicit `CORS_ORIGINS` and `EMAIL_TRANSPORT`:** Lock `CORS_ORIGINS` to your real frontend origins instead of `*`, and switch `EMAIL_TRANSPORT` from `log` to `resend`, `smtp`, or `webhook` so password-reset, magic-link, and app emails actually deliver.
+4. **Explicit `CORS_ORIGINS` and `EMAIL_TRANSPORT`:** Lock `CORS_ORIGINS` to your real frontend origins instead of `*`, and switch `EMAIL_TRANSPORT` from `log` to one of the built-in delivery transports (`resend`, `postmark`, `sendgrid`, `mailgun`, `ses`, `smtp`, or `webhook`) so password-reset, magic-link, and app emails actually deliver.
 
 ---
 
@@ -22,7 +22,7 @@ The root [`Dockerfile`](../Dockerfile) builds all workspace packages in a builde
 Build the image:
 
 ```bash
-docker build -t backend-in-a-box .
+docker build -t ghcr.io/freebase-fun/freebase .
 ```
 
 Generate strong secrets and run the container:
@@ -31,7 +31,7 @@ Generate strong secrets and run the container:
 JWT_SECRET=$(openssl rand -base64 36)
 CURSOR_SECRET=$(openssl rand -base64 36)
 
-docker run -d --name baas \
+docker run -d --name freebase \
   -p 3000:3000 \
   -e NODE_ENV=production \
   -e DATABASE_URL="postgres://app_user:strong_db_pass@db.example.com:5432/app_db" \
@@ -42,7 +42,7 @@ docker run -d --name baas \
   -e CORS_ORIGINS="https://app.example.com,https://admin.example.com" \
   -e ADMIN_EMAIL="admin@example.com" \
   -e ADMIN_PASSWORD="replace-with-strong-initial-password" \
-  backend-in-a-box
+  ghcr.io/freebase-fun/freebase
 ```
 
 Verify container and database health (wire your load balancer or orchestrator readiness probe here too):
@@ -95,18 +95,18 @@ Set `CORS_ORIGINS` to control which browser apps can call the API directly:
 ## File Storage in Production
 
 - **Cloud / multi-container deploys (`STORAGE_DRIVER=s3`):** Point `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (and optional `S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` for R2, MinIO, Tigris, or Backblaze B2) at object storage so every replica shares the same files and container restarts never lose uploads.
-- **Single-server deploys (`STORAGE_DRIVER=local`):** Mount a persistent volume at `/app/storage` (for example `-v baas-storage:/app/storage`) so local uploads survive container upgrades. The image pre-creates `/app/storage` owned by the non-root `node` user.
+- **Single-server deploys (`STORAGE_DRIVER=local`):** Mount a persistent volume at `/app/storage` (for example `-v freebase-storage:/app/storage`) so local uploads survive container upgrades. The image pre-creates `/app/storage` owned by the non-root `node` user.
 - **Upload size cap:** Tune `STORAGE_MAX_FILE_BYTES` (`52428800` / `50 MB` default; `0` for unlimited). Full setup details live in [`file-storage.md`](file-storage.md).
 
 ---
 
 ## Outbound Email
 
-All app, AI agent, and built-in auth emails (`POST /system/email/send`, MCP `send_email`, `POST /system/password-reset/request` using `PASSWORD_RESET_URL_BASE`, and `POST /system/magic-link/request` using `MAGIC_LINK_URL_BASE`) queue in `system_emails` and send from `EMAIL_FROM` via `EMAIL_TRANSPORT`:
+All app, AI agent, and built-in auth emails (`POST /system/emails/send`, MCP `send_email`, `POST /system/password_reset/request` using `PASSWORD_RESET_URL_BASE`, and `POST /system/magic_link/request` using `MAGIC_LINK_URL_BASE`) queue in `system_emails` and send from `EMAIL_FROM` via `EMAIL_TRANSPORT`:
 
-- **`EMAIL_TRANSPORT=resend`:** Cloud HTTPS delivery via Resend using `EMAIL_API_KEY` — works on every cloud host with zero SMTP port restrictions.
+- **Cloud HTTPS providers (`resend`, `postmark`, `sendgrid`, `mailgun`, `ses`):** Built-in zero-SDK HTTPS delivery that works on every cloud host with no SMTP port restrictions (`EMAIL_API_KEY` for `resend`, `postmark`, `sendgrid`; `EMAIL_API_KEY` + `MAILGUN_DOMAIN` for `mailgun`; `SES_REGION`/`AWS_REGION`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` for `ses`).
 - **`EMAIL_TRANSPORT=smtp`:** Standard SMTP delivery using `SMTP_HOST`, `SMTP_PORT` (default `587`), `SMTP_SECURE` (`true` for implicit TLS on `465`, `false` for STARTTLS), `SMTP_USER`, and `SMTP_PASS`.
-- **`EMAIL_TRANSPORT=webhook`:** Sends a `POST` with `Content-Type: application/json` and a 10-second timeout to `EMAIL_WEBHOOK_URL` containing `{ "from", "to", "subject", "text", "html" }` — handy for Postmark, SendGrid, or internal mail workers.
+- **`EMAIL_TRANSPORT=webhook`:** Forwards email JSON payloads via `POST` (with a 10-second timeout) to `EMAIL_WEBHOOK_URL` for a custom relay, Cloudflare Worker, Lambda, or internal mail worker. Set optional `EMAIL_WEBHOOK_SECRET` to sign every request with HMAC-SHA256 headers (`X-Freebase-Signature` and `X-Freebase-Signature-256`).
 - **`EMAIL_TRANSPORT=log`:** Local dev default. Logs `{ event: "email.logged", from, to, subject }` metadata without printing secret reset or magic-link tokens to stdout.
 
 Full email queue and provider details live in [`email.md`](email.md), and password-reset / magic-link settings live in [`auth.md`](auth.md).

@@ -740,7 +740,7 @@ export function UsersWorkspaceWidget({
                 </div>
               </div>
               <span className={styles.hint}>
-                Bearer <code>baas_...</code> token for REST, WebSockets, and{' '}
+                Bearer <code>freebase_...</code> token for REST, WebSockets, and{' '}
                 <code>/system/mcp</code>.
               </span>
 

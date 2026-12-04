@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY LICENSE ./
 COPY packages/admin-ui/package.json ./packages/admin-ui/package.json
+COPY packages/admin-ui/package.json ./packages/admin-ui/package.json
 COPY packages/filters/package.json ./packages/filters/package.json
 COPY packages/mcp/package.json ./packages/mcp/package.json
 COPY packages/server/package.json ./packages/server/package.json
@@ -20,10 +21,10 @@ COPY packages/filters ./packages/filters
 COPY packages/mcp ./packages/mcp
 COPY packages/server ./packages/server
 
-RUN pnpm --filter @baas/filters build \
-  && pnpm --filter @baas/mcp build \
-  && pnpm --filter @baas/server build \
-  && pnpm --filter @baas/server --prod deploy --legacy /prod/server
+RUN pnpm --filter @freebase-fun/filters build \
+  && pnpm --filter freebase-mcp build \
+  && pnpm --filter @freebase-fun/server build \
+  && pnpm --filter @freebase-fun/server --prod deploy --legacy /prod/server
 
 FROM node:20-alpine AS runner
 

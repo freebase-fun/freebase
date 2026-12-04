@@ -10,8 +10,7 @@ export interface SingleResponse<T> {
 
 export interface ListMeta {
   total_count?: number | string;
-  has_next_page?: boolean;
-  end_cursor?: string | null;
+  next_cursor?: string | null;
 }
 
 export interface ListResponse<T> {
@@ -178,7 +177,7 @@ export interface CreateTableRequest {
   name: string;
   primaryKey?: ManagedPrimaryKeyKind;
   timestamps?: boolean;
-  fields?: CreateFieldInput[];
+  columns?: CreateFieldInput[];
 }
 
 export interface UpdateFieldRequest {
@@ -246,7 +245,7 @@ export type PolicyAction = 'read' | 'create' | 'update' | 'delete' | '*';
 export interface PolicyRuleDefinition {
   table: string;
   action: PolicyAction;
-  fields: '*' | string[];
+  columns: '*' | string[];
   rowFilter?: Record<string, unknown> | null;
   checkFilter?: Record<string, unknown> | null;
 }
@@ -296,7 +295,7 @@ export interface SystemFileRecord extends Record<string, unknown> {
   id: string;
   storage: 'local' | 's3';
   storage_key: string;
-  filename_download: string;
+  original_filename: string;
   title: string | null;
   mime_type: string;
   size_bytes: string;

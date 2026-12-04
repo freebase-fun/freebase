@@ -7,8 +7,8 @@ export interface ListRecordsParams {
   limit?: number;
   offset?: number;
   after?: string;
-  meta?: 'total_count' | 'cursor' | 'total_count,cursor';
-  fields?: string;
+  count?: boolean;
+  select?: string;
 }
 
 export async function listRecords<
@@ -19,8 +19,8 @@ export async function listRecords<
     limit: params.limit,
     offset: params.offset,
     after: params.after,
-    meta: params.meta,
-    fields: params.fields,
+    count: params.count,
+    select: params.select,
   };
 
   if (params.filter && Object.keys(params.filter).length > 0) {

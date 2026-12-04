@@ -139,7 +139,7 @@ export function SchemaCreateTableModal({
         name: trimmedName,
         primaryKey,
         timestamps,
-        ...(preparedFields.length > 0 ? { fields: preparedFields } : {}),
+        ...(preparedFields.length > 0 ? { columns: preparedFields } : {}),
       });
       await onCreated(created);
       onOpenChange(false);

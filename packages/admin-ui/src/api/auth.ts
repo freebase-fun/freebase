@@ -40,7 +40,7 @@ export async function requestMagicLink(
     body.redirect_to = redirectTo;
   }
   const res = await apiRequest<SingleResponse<{ success: true }>>(
-    '/system/magic-link/request',
+    '/system/magic_link/request',
     {
       method: 'POST',
       body,
@@ -52,7 +52,7 @@ export async function requestMagicLink(
 
 export async function requestPasswordReset(email: string): Promise<{ success: true }> {
   const res = await apiRequest<SingleResponse<{ success: true }>>(
-    '/system/password-reset/request',
+    '/system/password_reset/request',
     {
       method: 'POST',
       body: { email },
@@ -67,7 +67,7 @@ export async function confirmPasswordReset(
   newPassword: string,
 ): Promise<{ success: true }> {
   const res = await apiRequest<SingleResponse<{ success: true }>>(
-    '/system/password-reset/confirm',
+    '/system/password_reset/confirm',
     {
       method: 'POST',
       body: { token, new_password: newPassword },

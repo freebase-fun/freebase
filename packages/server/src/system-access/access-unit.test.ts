@@ -424,10 +424,10 @@ describe('passwordless & OAuth config and redirect allowlists', () => {
       appendQueryParamToUrl('https://app.example.com/login?next=%2Fhome', 'token', 'abc'),
     ).toBe('https://app.example.com/login?next=%2Fhome&token=abc');
 
-    const baasPublicSpec = SERVER_CONFIG_SPECS.find(
-      (s) => s.configKey === 'baasPublicUrl',
+    const freebasePublicSpec = SERVER_CONFIG_SPECS.find(
+      (s) => s.configKey === 'freebasePublicUrl',
     );
-    expect(baasPublicSpec?.description).toContain('/system/oauth/:provider/callback');
+    expect(freebasePublicSpec?.description).toContain('/system/oauth/:provider/callback');
     const emailFromSpec = SERVER_CONFIG_SPECS.find((s) => s.configKey === 'emailFrom');
     expect(emailFromSpec?.description).toContain(
       'password reset, magic-link sign-in, and transactional emails',
@@ -537,8 +537,8 @@ describe('shared bearer-token-verifier & websocket-auth delegation', () => {
       apiTokenId: null,
     });
 
-    // Short/malformed baas_ API tokens fail directly without invoking externalTokenVerifier
-    await expect(verifier.verifyBearerToken('baas_short')).rejects.toMatchObject({
+    // Short/malformed freebase_ API tokens fail directly without invoking externalTokenVerifier
+    await expect(verifier.verifyBearerToken('freebase_short')).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
     expect(externalVerifySpy).toHaveBeenCalledTimes(1);
@@ -1245,5 +1245,20 @@ describe('createMcpServer programmatic AI actor boundary', () => {
       code: 'FORBIDDEN',
       status: 403,
     });
+  });
+});
+
+describe('loadServerConfig MAX_COLUMNS_PER_REQUEST', () => {
+  const baseEnv = { DATABASE_URL: 'postgres://localhost:5432/test' };
+
+  it('defaults maxColumnsPerRequest to 100 and parses MAX_COLUMNS_PER_REQUEST from env', () => {
+    const defaults = loadServerConfig(baseEnv);
+    expect(defaults.maxColumnsPerRequest).toBe(100);
+
+    const custom = loadServerConfig({
+      ...baseEnv,
+      MAX_COLUMNS_PER_REQUEST: '250',
+    });
+    expect(custom.maxColumnsPerRequest).toBe(250);
   });
 });

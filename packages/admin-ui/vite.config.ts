@@ -7,7 +7,7 @@ const dsSrc = path.resolve(__dirname, './vendor/freetalk-design-system/src');
 
 function stripUnusedCustomFontsPlugin(): Plugin {
   return {
-    name: 'baas-admin-strip-unused-ds-fonts',
+    name: 'freebase-admin-strip-unused-ds-fonts',
     enforce: 'pre',
     transform(code, id) {
       if (!id.includes('tokens.css')) {
@@ -23,15 +23,15 @@ function stripUnusedCustomFontsPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, repoRoot, '');
-  const resolvedBaasUrl =
-    rootEnv.VITE_BAAS_URL ||
-    rootEnv.BAAS_PUBLIC_URL ||
+  const resolvedFreebaseUrl =
+    rootEnv.VITE_FREEBASE_URL ||
+    rootEnv.FREEBASE_PUBLIC_URL ||
     `http://localhost:${rootEnv.PORT || '3000'}`;
 
   return {
     plugins: [stripUnusedCustomFontsPlugin(), react()],
     define: {
-      'import.meta.env.VITE_BAAS_URL': JSON.stringify(resolvedBaasUrl),
+      'import.meta.env.VITE_FREEBASE_URL': JSON.stringify(resolvedFreebaseUrl),
     },
     resolve: {
       dedupe: ['react', 'react-dom'],

@@ -1,6 +1,6 @@
 {
   "admin": {
-    "email": "admin@baas.local",
+    "email": "admin@freebase.local",
     "password": "admin-dev-password"
   },
   "users": [
@@ -38,7 +38,7 @@
         {
           "table": "workspaces",
           "action": "read",
-          "fields": "*",
+          "columns": "*",
           "rowFilter": { "status": { "_equals": "active" } }
         }
       ]
@@ -48,14 +48,14 @@
       "description": "Full read/write on workspaces, tasks, tags, and activity notes",
       "attachToRole": "editor",
       "rules": [
-        { "table": "workspaces", "action": "read", "fields": "*" },
-        { "table": "workspaces", "action": "create", "fields": "*" },
-        { "table": "workspaces", "action": "update", "fields": "*" },
-        { "table": "tasks", "action": "*", "fields": "*" },
-        { "table": "tags", "action": "read", "fields": "*" },
-        { "table": "task_tags", "action": "*", "fields": "*" },
-        { "table": "activity_notes", "action": "*", "fields": "*" },
-        { "table": "system_files", "action": "read", "fields": "*" }
+        { "table": "workspaces", "action": "read", "columns": "*" },
+        { "table": "workspaces", "action": "create", "columns": "*" },
+        { "table": "workspaces", "action": "update", "columns": "*" },
+        { "table": "tasks", "action": "*", "columns": "*" },
+        { "table": "tags", "action": "read", "columns": "*" },
+        { "table": "task_tags", "action": "*", "columns": "*" },
+        { "table": "activity_notes", "action": "*", "columns": "*" },
+        { "table": "system_files", "action": "read", "columns": "*" }
       ]
     }
   ],
@@ -64,7 +64,7 @@
       "name": "workspaces",
       "primaryKey": "uuid",
       "timestamps": true,
-      "fields": [
+      "columns": [
         { "name": "name", "type": "text", "nullable": false },
         { "name": "slug", "type": "text", "nullable": false, "unique": true },
         {
@@ -80,7 +80,7 @@
       "name": "tasks",
       "primaryKey": "bigint",
       "timestamps": true,
-      "fields": [
+      "columns": [
         { "name": "title", "type": "text", "nullable": false },
         {
           "name": "status",
@@ -97,13 +97,13 @@
       "name": "tags",
       "primaryKey": "bigint",
       "timestamps": false,
-      "fields": [{ "name": "label", "type": "text", "nullable": false, "unique": true }]
+      "columns": [{ "name": "label", "type": "text", "nullable": false, "unique": true }]
     },
     {
       "name": "activity_notes",
       "primaryKey": "uuid",
       "timestamps": true,
-      "fields": [{ "name": "body", "type": "text", "nullable": false }]
+      "columns": [{ "name": "body", "type": "text", "nullable": false }]
     }
   ],
   "relationships": [
@@ -177,7 +177,7 @@
         "status": "todo",
         "priority": 1,
         "workspaceSlug": "admin-gui-mvp",
-        "assigneeEmail": "admin@baas.local",
+        "assigneeEmail": "admin@freebase.local",
         "tagLabels": ["frontend", "postgres"],
         "notes": null
       },
@@ -194,7 +194,7 @@
     "activityNotes": [
       {
         "body": "Kicked off grayscale ERD canvas & permissions matrix polish.",
-        "authorEmail": "admin@baas.local",
+        "authorEmail": "admin@freebase.local",
         "subjectKind": "workspace",
         "workspaceSlug": "admin-gui-mvp",
         "attachmentFilename": "mvp-readme.txt"
@@ -214,7 +214,7 @@
       "mimeType": "text/plain",
       "title": "MVP Workspace Notes",
       "encoding": "utf8",
-      "content": "Welcome to BaaS Admin MVP.\nStored on local disk in ./storage for zero-S3 local development.\n"
+      "content": "Welcome to Freebase Admin MVP.\nStored on local disk in ./storage for zero-S3 local development.\n"
     },
     {
       "filename": "pixel-dot.png",

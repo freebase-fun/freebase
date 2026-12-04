@@ -284,13 +284,13 @@ describe('generateOpenApiDocument', () => {
   it('produces an OpenAPI 3.1.0 specification with custom info and platform endpoints', () => {
     const registry = createFixtureRegistry();
     const doc = generateOpenApiDocument(registry, {
-      title: 'Test BaaS API',
+      title: 'Test Freebase API',
       version: '1.2.3',
     });
 
     expect(doc.openapi).toBe('3.1.0');
     expect(doc.info).toMatchObject({
-      title: 'Test BaaS API',
+      title: 'Test Freebase API',
       version: '1.2.3',
     });
 
@@ -303,9 +303,9 @@ describe('generateOpenApiDocument', () => {
     expect(paths['/system/login']?.post).toBeDefined();
     expect(paths['/system/refresh']?.post).toBeDefined();
     expect(paths['/system/logout']?.post).toBeDefined();
-    expect(paths['/system/password-reset/request']?.post).toBeDefined();
-    expect(paths['/system/password-reset/confirm']?.post).toBeDefined();
-    expect(paths['/system/magic-link/request']?.post).toBeDefined();
+    expect(paths['/system/password_reset/request']?.post).toBeDefined();
+    expect(paths['/system/password_reset/confirm']?.post).toBeDefined();
+    expect(paths['/system/magic_link/request']?.post).toBeDefined();
     expect(paths['/system/oauth/{provider}']?.get).toBeDefined();
     expect(paths['/system/oauth/{provider}/callback']?.get).toBeDefined();
 
@@ -315,7 +315,7 @@ describe('generateOpenApiDocument', () => {
       }
     ).securitySchemes;
     expect(securitySchemes.bearerAuth.description).toContain('AUTH_EXTERNAL_ISSUERS');
-    expect(securitySchemes.bearerAuth.description).toContain('baas_...');
+    expect(securitySchemes.bearerAuth.description).toContain('freebase_...');
   });
 
   it('generates full CRUD routes and query parameters for user tables (/posts)', () => {
@@ -331,14 +331,14 @@ describe('generateOpenApiDocument', () => {
       collectionPath?.get as { parameters: Array<{ name: string }> }
     ).parameters.map((p) => p.name);
     expect(getParams).toEqual([
-      'fields',
+      'select',
       'filter',
       'sort',
       'limit',
       'offset',
       'after',
-      'deep',
-      'meta',
+      'include',
+      'count',
       'aggregate',
       'groupBy',
     ]);
@@ -581,12 +581,12 @@ describe('generateOpenApiDocument', () => {
     expect(adminPaths['/system/schema/tables/{table}']?.get).toBeDefined();
     expect(adminPaths['/system/schema/tables/{table}']?.patch).toBeDefined();
     expect(adminPaths['/system/schema/tables/{table}']?.delete).toBeDefined();
-    expect(adminPaths['/system/schema/tables/{table}/fields']?.post).toBeDefined();
+    expect(adminPaths['/system/schema/tables/{table}/columns']?.post).toBeDefined();
     expect(
-      adminPaths['/system/schema/tables/{table}/fields/{field}']?.patch,
+      adminPaths['/system/schema/tables/{table}/columns/{column}']?.patch,
     ).toBeDefined();
     expect(
-      adminPaths['/system/schema/tables/{table}/fields/{field}']?.delete,
+      adminPaths['/system/schema/tables/{table}/columns/{column}']?.delete,
     ).toBeDefined();
     expect(adminPaths['/system/schema/relationships']?.post).toBeDefined();
     expect(
@@ -630,9 +630,9 @@ describe('generateOpenApiDocument', () => {
     expect(restrictedPaths['/system/schema/tables']).toBeUndefined();
     expect(restrictedPaths['/system/schema/tables/{table}']).toBeUndefined();
     expect(restrictedPaths['/system/schema/tables/{table}']?.get).toBeUndefined();
-    expect(restrictedPaths['/system/schema/tables/{table}/fields']).toBeUndefined();
+    expect(restrictedPaths['/system/schema/tables/{table}/columns']).toBeUndefined();
     expect(
-      restrictedPaths['/system/schema/tables/{table}/fields/{field}'],
+      restrictedPaths['/system/schema/tables/{table}/columns/{column}'],
     ).toBeUndefined();
     expect(restrictedPaths['/system/schema/relationships']).toBeUndefined();
     expect(
@@ -900,6 +900,18 @@ describe('generateOpenApiDocument', () => {
     expect(postsWriteProps.comments).toBeDefined();
     expect(postsWriteProps.tags).toBeDefined();
     expect(postsWriteProps.subject).toBeUndefined();
+
+    // Nested M2M write schema exposes `link` and `unlink` (not legacy `connect` / `disconnect`)
+    const tagsM2mSchema = postsWriteProps.tags as {
+      oneOf?: Array<{ properties?: Record<string, unknown> }>;
+    };
+    const m2mObjectBranch = tagsM2mSchema.oneOf?.find(
+      (branch) => branch.properties !== undefined,
+    );
+    expect(m2mObjectBranch?.properties?.link).toBeDefined();
+    expect(m2mObjectBranch?.properties?.unlink).toBeDefined();
+    expect(m2mObjectBranch?.properties?.connect).toBeUndefined();
+    expect(m2mObjectBranch?.properties?.disconnect).toBeUndefined();
   });
 
   it('handles mutual circular relations (authors <-> posts) and self-referential tables without recursion errors and conceals unpermitted nested write relations', async () => {
@@ -1000,7 +1012,7 @@ describe('generateOpenApiDocument', () => {
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'posts' && (action === 'read' || action === 'create')) {
-            return [{ table: 'posts', action, fields: ['id', 'title', 'author_id'] }];
+            return [{ table: 'posts', action, columns: ['id', 'title', 'author_id'] }];
           }
           return [];
         },
@@ -1053,8 +1065,8 @@ describe('generateScopedOpenApiDocument', () => {
     expect(paths['/system/login']?.post).toBeDefined();
     expect(paths['/system/refresh']?.post).toBeDefined();
     expect(paths['/system/logout']?.post).toBeDefined();
-    expect(paths['/system/password-reset/request']?.post).toBeDefined();
-    expect(paths['/system/password-reset/confirm']?.post).toBeDefined();
+    expect(paths['/system/password_reset/request']?.post).toBeDefined();
+    expect(paths['/system/password_reset/confirm']?.post).toBeDefined();
 
     // Hidden user/system tables and restricted platform actions
     expect(paths['/posts']).toBeUndefined();
@@ -1095,7 +1107,7 @@ describe('generateScopedOpenApiDocument', () => {
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'posts' && action === 'read') {
-            return [{ table: 'posts', action: 'read', fields: ['id', 'title'] }];
+            return [{ table: 'posts', action: 'read', columns: ['id', 'title'] }];
           }
           return [];
         },
@@ -1149,14 +1161,14 @@ describe('generateScopedOpenApiDocument', () => {
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'post_tags' && (action === 'read' || action === 'delete')) {
-            return [{ table: 'post_tags', action, fields: '*' }];
+            return [{ table: 'post_tags', action, columns: '*' }];
           }
           if (table === 'system_users' && action === 'create') {
             return [
               {
                 table: 'system_users',
                 action: 'create',
-                fields: ['email', 'password'],
+                columns: ['email', 'password'],
               },
             ];
           }
@@ -1227,12 +1239,12 @@ describe('generateScopedOpenApiDocument', () => {
     expect(adminPaths['/system/schema/tables/{table}']?.get).toBeDefined();
     expect(adminPaths['/system/schema/tables/{table}']?.patch).toBeDefined();
     expect(adminPaths['/system/schema/tables/{table}']?.delete).toBeDefined();
-    expect(adminPaths['/system/schema/tables/{table}/fields']?.post).toBeDefined();
+    expect(adminPaths['/system/schema/tables/{table}/columns']?.post).toBeDefined();
     expect(
-      adminPaths['/system/schema/tables/{table}/fields/{field}']?.patch,
+      adminPaths['/system/schema/tables/{table}/columns/{column}']?.patch,
     ).toBeDefined();
     expect(
-      adminPaths['/system/schema/tables/{table}/fields/{field}']?.delete,
+      adminPaths['/system/schema/tables/{table}/columns/{column}']?.delete,
     ).toBeDefined();
     expect(adminPaths['/system/schema/relationships']?.post).toBeDefined();
     expect(
@@ -1255,8 +1267,8 @@ describe('generateScopedOpenApiDocument', () => {
     expect(memberPaths['/system/schema/tables']).toBeUndefined();
     expect(memberPaths['/system/schema/tables/{table}']).toBeUndefined();
     expect(memberPaths['/system/schema/tables/{table}']?.get).toBeUndefined();
-    expect(memberPaths['/system/schema/tables/{table}/fields']).toBeUndefined();
-    expect(memberPaths['/system/schema/tables/{table}/fields/{field}']).toBeUndefined();
+    expect(memberPaths['/system/schema/tables/{table}/columns']).toBeUndefined();
+    expect(memberPaths['/system/schema/tables/{table}/columns/{column}']).toBeUndefined();
     expect(memberPaths['/system/schema/relationships']).toBeUndefined();
     expect(
       memberPaths['/system/schema/relationships/{table}/{constraintName}'],
@@ -1287,7 +1299,7 @@ describe('generateScopedOpenApiDocument', () => {
         }),
         createColumn({ name: 'storage' }),
         createColumn({ name: 'storage_key' }),
-        createColumn({ name: 'filename_download' }),
+        createColumn({ name: 'original_filename' }),
         createColumn({ name: 'title', isNullable: true }),
         createColumn({ name: 'mime_type' }),
         createColumn({
@@ -1322,7 +1334,7 @@ describe('generateScopedOpenApiDocument', () => {
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'system_files' && action === 'create') {
-            return [{ table: 'system_files', action: 'create', fields: ['title'] }];
+            return [{ table: 'system_files', action: 'create', columns: ['title'] }];
           }
           return [];
         },
@@ -1349,7 +1361,7 @@ describe('generateScopedOpenApiDocument', () => {
               {
                 table: 'system_files',
                 action,
-                fields: ['id', 'title', 'filename_download', 'storage_key'],
+                columns: ['id', 'title', 'original_filename', 'storage_key'],
               },
             ];
           }
@@ -1380,7 +1392,7 @@ describe('generateScopedOpenApiDocument', () => {
     expect(readerSchemas.SystemFilesWriteInput?.properties.title).toBeDefined();
   });
 
-  it('documents POST /system/api-tokens and POST /system/mcp while omitting direct POST /system/api_tokens, write-only token_hash, and immutable columns', async () => {
+  it('documents merged GET/POST/DELETE on /system/api_tokens and POST /system/mcp while omitting write-only token_hash and immutable columns', async () => {
     const baseRegistry = createFixtureRegistry();
     const systemApiTokensTable = createTable(
       {
@@ -1452,9 +1464,10 @@ describe('generateScopedOpenApiDocument', () => {
       }
     ).schemas;
 
-    expect(unscopedPaths['/system/api-tokens']?.post).toBeDefined();
+    expect(unscopedPaths['/system/api-tokens']).toBeUndefined();
     expect(unscopedPaths['/system/api_tokens']?.get).toBeDefined();
-    expect(unscopedPaths['/system/api_tokens']?.post).toBeUndefined();
+    expect(unscopedPaths['/system/api_tokens']?.post).toBeDefined();
+    expect(unscopedPaths['/system/api_tokens']?.delete).toBeDefined();
     expect(unscopedPaths['/system/api_tokens/{id}']?.patch).toBeDefined();
     expect(unscopedPaths['/system/api_tokens/{id}']?.delete).toBeDefined();
     expect(unscopedPaths['/system/mcp']?.post).toBeDefined();
@@ -1500,14 +1513,124 @@ describe('generateScopedOpenApiDocument', () => {
     const humanPaths = humanScopedDoc.paths as Record<string, Record<string, unknown>>;
     expect(humanPaths['/system/mcp']).toBeUndefined();
 
-    // enableSystemTables: false omits both /system/api-tokens and /system/mcp
+    // enableSystemTables: false omits both /system/api_tokens and /system/mcp
     const disabledDoc = generateOpenApiDocument(registry, { enableSystemTables: false });
     const disabledPaths = disabledDoc.paths as Record<string, unknown>;
-    expect(disabledPaths['/system/api-tokens']).toBeUndefined();
+    expect(disabledPaths['/system/api_tokens']).toBeUndefined();
     expect(disabledPaths['/system/mcp']).toBeUndefined();
+
+    // Scoped /system/api_tokens path generation for create-only, read-only, and read+create policies
+    const scopedActor: RequestActor = {
+      userId: '00000000-0000-0000-0000-000000000071',
+      isAdmin: false,
+      roleIds: [],
+    };
+
+    const createOnlyTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (table === 'system_api_tokens' && action === 'create') {
+            return [{ table: 'system_api_tokens', action: 'create', columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const createOnlyTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      createOnlyTokensGate,
+      scopedActor,
+    );
+    const createOnlyPaths = createOnlyTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(createOnlyPaths['/system/api_tokens']?.post).toBeDefined();
+    expect(createOnlyPaths['/system/api_tokens']?.get).toBeUndefined();
+    expect(createOnlyPaths['/system/api_tokens']?.delete).toBeUndefined();
+    const mintPostOp = createOnlyPaths['/system/api_tokens']?.post as {
+      responses: {
+        '201': {
+          content: {
+            'application/json': {
+              schema: {
+                properties: {
+                  data: {
+                    required: string[];
+                    properties: Record<string, unknown>;
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+    };
+    const mintResponseData =
+      mintPostOp.responses['201'].content['application/json'].schema.properties.data;
+    expect(mintResponseData.required).toEqual(['token', 'api_token']);
+    expect(mintResponseData.properties.token).toMatchObject({ type: 'string' });
+    expect(mintResponseData.properties.api_token).toEqual({
+      $ref: '#/components/schemas/SystemApiTokensRow',
+    });
+
+    const readOnlyTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (table === 'system_api_tokens' && action === 'read') {
+            return [{ table: 'system_api_tokens', action: 'read', columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const readOnlyTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      readOnlyTokensGate,
+      scopedActor,
+    );
+    const readOnlyPaths = readOnlyTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(readOnlyPaths['/system/api_tokens']?.get).toBeDefined();
+    expect(readOnlyPaths['/system/api_tokens']?.post).toBeUndefined();
+    expect(readOnlyPaths['/system/api_tokens']?.delete).toBeUndefined();
+
+    const readAndCreateTokensGate = createAccessGate({
+      bootstrapOpenAccess: false,
+      policyProvider: {
+        getRulesForActor: (_actor, table, action) => {
+          if (
+            table === 'system_api_tokens' &&
+            (action === 'read' || action === 'create')
+          ) {
+            return [{ table: 'system_api_tokens', action, columns: '*' }];
+          }
+          return [];
+        },
+        canPerformSystemAction: (_actor, action) => action === 'openapi',
+      },
+    });
+    const readAndCreateTokensDoc = await generateScopedOpenApiDocument(
+      registry,
+      readAndCreateTokensGate,
+      scopedActor,
+    );
+    const readAndCreatePaths = readAndCreateTokensDoc.paths as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(readAndCreatePaths['/system/api_tokens']?.get).toBeDefined();
+    expect(readAndCreatePaths['/system/api_tokens']?.post).toBeDefined();
+    expect(readAndCreatePaths['/system/api_tokens']?.delete).toBeUndefined();
   });
 
-  it('documents POST /system/email/send and envelope CRUD on /system/emails while omitting direct create/update and concealing email bodies', async () => {
+  it('documents POST /system/emails/send and envelope CRUD on /system/emails while omitting direct create/update and concealing email bodies', async () => {
     const baseRegistry = createFixtureRegistry();
     const systemEmailsTable = createTable(
       {
@@ -1540,6 +1663,13 @@ describe('generateScopedOpenApiDocument', () => {
         createColumn({ name: 'subject' }),
         createColumn({ name: 'text_body', isNullable: true }),
         createColumn({ name: 'html_body', isNullable: true }),
+        createColumn({
+          name: 'template_data',
+          dataType: 'jsonb',
+          udtName: 'jsonb',
+          jsonType: 'object',
+          isNullable: true,
+        }),
         createColumn({
           name: 'sent_by_user_id',
           dataType: 'uuid',
@@ -1626,13 +1756,81 @@ describe('generateScopedOpenApiDocument', () => {
       }
     ).schemas;
 
-    const sendPost = unscopedPaths['/system/email/send']?.post as
+    const sendPost = unscopedPaths['/system/emails/send']?.post as
       Record<string, unknown> | undefined;
     expect(sendPost).toBeDefined();
     expect(sendPost?.tags).toEqual(['Outbound Email']);
     expect(sendPost?.security).toEqual([{ bearerAuth: [] }]);
+
+    const sendRequestSchema = (
+      sendPost?.requestBody as
+        | {
+            content?: {
+              'application/json'?: {
+                schema?: {
+                  required?: string[];
+                  properties?: Record<string, unknown>;
+                  additionalProperties?: boolean;
+                };
+              };
+            };
+          }
+        | undefined
+    )?.content?.['application/json']?.schema;
+    expect(sendRequestSchema?.required).toEqual(['to']);
+    expect(sendRequestSchema?.additionalProperties).toBe(false);
+    expect(Object.keys(sendRequestSchema?.properties ?? {})).toEqual([
+      'to',
+      'from',
+      'replyTo',
+      'cc',
+      'bcc',
+      'subject',
+      'text',
+      'html',
+      'templateId',
+      'templateData',
+      'attachments',
+      'idempotencyKey',
+    ]);
+
     const sendResponses = sendPost?.responses as Record<string, unknown> | undefined;
     expect(sendResponses?.['202']).toBeDefined();
+    const send202DataSchema = (
+      sendResponses?.['202'] as
+        | {
+            content?: {
+              'application/json'?: {
+                schema?: {
+                  properties?: {
+                    data?: {
+                      required?: string[];
+                      properties?: Record<string, { enum?: string[] }>;
+                      additionalProperties?: boolean;
+                    };
+                  };
+                };
+              };
+            };
+          }
+        | undefined
+    )?.content?.['application/json']?.schema?.properties?.data;
+    expect(send202DataSchema?.required).toEqual([
+      'id',
+      'status',
+      'to_address',
+      'subject',
+      'created_at',
+    ]);
+    expect(send202DataSchema?.properties?.status?.enum).toEqual([
+      'pending',
+      'sending',
+      'sent',
+      'failed',
+    ]);
+    expect(send202DataSchema?.properties?.to_addresses).toBeDefined();
+    expect(send202DataSchema?.properties?.template_id).toBeDefined();
+    expect(send202DataSchema?.properties?.idempotency_key).toBeDefined();
     expect(sendResponses?.['400']).toBeDefined();
     expect(sendResponses?.['403']).toBeDefined();
     expect(sendResponses?.['404']).toBeDefined();
@@ -1648,7 +1846,7 @@ describe('generateScopedOpenApiDocument', () => {
     expect(unscopedPaths['/system/emails/{id}']?.patch).toBeUndefined();
     expect(unscopedSchemas.SystemEmailsWriteInput).toBeUndefined();
 
-    // 2. SystemEmailsRow conceals text_body and html_body
+    // 2. SystemEmailsRow conceals text_body, html_body, and template_data
     expect(unscopedSchemas.SystemEmailsRow).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.id).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.status).toBeDefined();
@@ -1656,6 +1854,7 @@ describe('generateScopedOpenApiDocument', () => {
     expect(unscopedSchemas.SystemEmailsRow?.properties.subject).toBeDefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.text_body).toBeUndefined();
     expect(unscopedSchemas.SystemEmailsRow?.properties.html_body).toBeUndefined();
+    expect(unscopedSchemas.SystemEmailsRow?.properties.template_data).toBeUndefined();
 
     // Nested O2M relation to system_emails never advertises nested create or update
     const usersEmailsRelSchema = unscopedSchemas.SystemUsersWriteInput?.properties
@@ -1681,19 +1880,19 @@ describe('generateScopedOpenApiDocument', () => {
       roleIds: [],
     });
     const adminPaths = adminDoc.paths as Record<string, Record<string, unknown>>;
-    expect(adminPaths['/system/email/send']?.post).toBeDefined();
+    expect(adminPaths['/system/emails/send']?.post).toBeDefined();
     expect(adminPaths['/system/emails']?.get).toBeDefined();
     expect(adminPaths['/system/emails']?.delete).toBeDefined();
     expect(adminPaths['/system/emails']?.post).toBeUndefined();
     expect(adminPaths['/system/emails/{id}']?.patch).toBeUndefined();
 
-    // 3. Caller with ONLY create on system_emails sees POST /system/email/send and NO /system/emails*
+    // 3. Caller with ONLY create on system_emails sees POST /system/emails/send and NO /system/emails*
     const senderOnlyGate = createAccessGate({
       bootstrapOpenAccess: false,
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'system_emails' && action === 'create') {
-            return [{ table: 'system_emails', action: 'create', fields: '*' }];
+            return [{ table: 'system_emails', action: 'create', columns: '*' }];
           }
           return [];
         },
@@ -1709,7 +1908,7 @@ describe('generateScopedOpenApiDocument', () => {
     const senderSchemas = (
       senderOnlyDoc.components as { schemas: Record<string, unknown> }
     ).schemas;
-    expect(senderPaths['/system/email/send']?.post).toBeDefined();
+    expect(senderPaths['/system/emails/send']?.post).toBeDefined();
     expect(senderPaths['/system/emails']).toBeUndefined();
     expect(senderPaths['/system/emails/{id}']).toBeUndefined();
     expect(senderSchemas.SystemEmailsRow).toBeUndefined();
@@ -1721,7 +1920,7 @@ describe('generateScopedOpenApiDocument', () => {
       policyProvider: {
         getRulesForActor: (_actor, table, action) => {
           if (table === 'system_emails' && action === 'read') {
-            return [{ table: 'system_emails', action: 'read', fields: '*' }];
+            return [{ table: 'system_emails', action: 'read', columns: '*' }];
           }
           return [];
         },
@@ -1741,18 +1940,18 @@ describe('generateScopedOpenApiDocument', () => {
     ).schemas;
     expect(readerPaths['/system/emails']?.get).toBeDefined();
     expect(readerPaths['/system/emails/{id}']?.get).toBeDefined();
-    expect(readerPaths['/system/email/send']).toBeUndefined();
+    expect(readerPaths['/system/emails/send']).toBeUndefined();
     expect(readerPaths['/system/emails']?.delete).toBeUndefined();
     expect(readerPaths['/system/emails/{id}']?.delete).toBeUndefined();
     expect(readerSchemas.SystemEmailsRow?.properties.text_body).toBeUndefined();
     expect(readerSchemas.SystemEmailsRow?.properties.html_body).toBeUndefined();
 
-    // 5. enableSystemTables: false omits both /system/email/send and /system/emails*
+    // 5. enableSystemTables: false omits both /system/emails/send and /system/emails*
     const disabledSystemDoc = generateOpenApiDocument(registry, {
       enableSystemTables: false,
     });
     const disabledSystemPaths = disabledSystemDoc.paths as Record<string, unknown>;
-    expect(disabledSystemPaths['/system/email/send']).toBeUndefined();
+    expect(disabledSystemPaths['/system/emails/send']).toBeUndefined();
     expect(disabledSystemPaths['/system/emails']).toBeUndefined();
     expect(disabledSystemPaths['/system/emails/{id}']).toBeUndefined();
   });
@@ -1763,15 +1962,15 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
     const html = buildScalarDocsHtml();
 
     expect(html.startsWith('<!doctype html>')).toBe(true);
-    expect(html).toContain('id="baas-api-reference"');
-    expect(html).toContain('id="baas-docs-auth-form"');
-    expect(html).toContain('id="baas-docs-token"');
-    expect(html).toContain('id="baas-docs-clear"');
+    expect(html).toContain('id="freebase-api-reference"');
+    expect(html).toContain('id="freebase-docs-auth-form"');
+    expect(html).toContain('id="freebase-docs-token"');
+    expect(html).toContain('id="freebase-docs-clear"');
     expect(html).toContain('data-url="/system/openapi.json"');
     expect(html).toContain('<script src="/system/docs/scalar.js"></script>');
     expect(html).toContain('headers.Authorization = "Bearer " + token');
     expect(html).toContain(
-      'placeholder="Paste Bearer token (JWT or baas_...) to load your tables & routes"',
+      'placeholder="Paste Bearer token (JWT or freebase_...) to load your tables & routes"',
     );
     expect(html).toContain('window.Scalar.createApiReference');
     expect(html).toContain('window.sessionStorage');
@@ -1859,7 +2058,7 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
   it('serves GET /system/docs and GET /system/docs/scalar.js when authorized and conceals both with 404 when openapi action is denied', async () => {
     const registry = createFixtureRegistry();
     const config = loadServerConfig({
-      DATABASE_URL: 'postgres://localhost:5432/baas_test',
+      DATABASE_URL: 'postgres://localhost:5432/freebase_test',
     });
 
     const stubDbClient = {
@@ -1901,8 +2100,8 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
     const docsRes = await request(allowedApp).get('/system/docs');
     expect(docsRes.status).toBe(200);
     expect(docsRes.headers['content-type']).toContain('text/html');
-    expect(docsRes.text).toContain('id="baas-api-reference"');
-    expect(docsRes.text).toContain('id="baas-docs-token"');
+    expect(docsRes.text).toContain('id="freebase-api-reference"');
+    expect(docsRes.text).toContain('id="freebase-docs-token"');
     expect(docsRes.text).toContain('src="/system/docs/scalar.js"');
 
     const bundleRes = await request(allowedApp).get('/system/docs/scalar.js');

@@ -100,7 +100,7 @@ export function FilesWorkspaceWidget({
             {activeFile
               ? activeFile.title && activeFile.title.trim().length > 0
                 ? activeFile.title
-                : activeFile.filename_download
+                : activeFile.original_filename
               : 'Files'}
           </Text>
           <div className={styles.summaryRow}>

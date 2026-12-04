@@ -1,7 +1,14 @@
 import type { ServerConfig } from '../config/server-config.js';
 import { AppError } from '../errors/app-error.js';
-import { EmailDeliveryError, type EmailProviderRegistry } from './email-types.js';
-import { createDefaultEmailProviderRegistry } from './providers.js';
+import {
+  EmailDeliveryError,
+  type EmailProviderRegistry,
+  type OutboundEmailAttachment,
+} from './email-types.js';
+import {
+  createDefaultEmailProviderRegistry,
+  type RecordedLogEmailMessage,
+} from './providers.js';
 
 const MAX_IN_MEMORY_MESSAGES = 100;
 
@@ -11,7 +18,10 @@ export function createMailer(
 ): Mailer {
   const sentMessages: EmailMessage[] = [];
 
-  function recordMessage(msg: EmailMessage): void {
+  function recordMessage(msg: RecordedLogEmailMessage): void {
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
     if (sentMessages.length >= MAX_IN_MEMORY_MESSAGES) {
       sentMessages.shift();
     }
@@ -36,11 +46,20 @@ export function createMailer(
 
       try {
         await provider.send({
-          from: config.emailFrom,
-          to: msg.to,
-          subject: msg.subject,
-          text: msg.text,
+          from: msg.from ?? config.emailFrom,
+          to: msg.toAddresses && msg.toAddresses.length > 0 ? msg.toAddresses : msg.to,
+          ...(msg.replyTo !== undefined ? { replyTo: msg.replyTo } : {}),
+          ...(msg.cc !== undefined ? { cc: msg.cc } : {}),
+          ...(msg.bcc !== undefined ? { bcc: msg.bcc } : {}),
+          ...(msg.subject.length > 0 ? { subject: msg.subject } : {}),
+          ...(msg.text.length > 0 ? { text: msg.text } : {}),
           ...(msg.html !== undefined ? { html: msg.html } : {}),
+          ...(msg.templateId !== undefined ? { templateId: msg.templateId } : {}),
+          ...(msg.templateData !== undefined ? { templateData: msg.templateData } : {}),
+          ...(msg.attachments !== undefined ? { attachments: msg.attachments } : {}),
+          ...(msg.idempotencyKey !== undefined
+            ? { idempotencyKey: msg.idempotencyKey }
+            : {}),
         });
       } catch (err: unknown) {
         if (err instanceof AppError) {
@@ -57,9 +76,18 @@ export function createMailer(
 
 export interface EmailMessage {
   to: string;
+  toAddresses?: string[];
+  from?: string;
+  replyTo?: string;
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   text: string;
   html?: string;
+  templateId?: string;
+  templateData?: Record<string, unknown>;
+  attachments?: OutboundEmailAttachment[];
+  idempotencyKey?: string;
 }
 
 export interface Mailer {
@@ -77,10 +105,20 @@ export type MailerConfig = Pick<
   | 'emailTransport'
   | 'emailFrom'
   | 'emailApiKey'
+  | 'postmarkMessageStream'
+  | 'mailgunDomain'
+  | 'sesRegion'
+  | 'sesAccessKeyId'
+  | 'sesSecretAccessKey'
+  | 'sesEndpoint'
+  | 'sesConfigurationSet'
   | 'smtpHost'
   | 'smtpPort'
   | 'smtpSecure'
   | 'smtpUser'
   | 'smtpPass'
   | 'emailWebhookUrl'
->;
+  | 'emailWebhookSecret'
+> & {
+  mailgunRegion?: 'us' | 'eu';
+};

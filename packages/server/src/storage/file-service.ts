@@ -42,7 +42,7 @@ interface StoredFileMetadataRow {
   id: string;
   storage: string;
   storage_key: string;
-  filename_download: string;
+  original_filename: string;
   mime_type: string;
   size_bytes: string | number | bigint;
   checksum_sha256: string;
@@ -234,7 +234,7 @@ export function createFileService(deps: FileServiceDependencies): FileService {
             id,
             storage,
             storage_key,
-            filename_download,
+            original_filename,
             mime_type,
             size_bytes,
             checksum_sha256
@@ -253,7 +253,7 @@ export function createFileService(deps: FileServiceDependencies): FileService {
       const etagValue = `"${fileRow.checksum_sha256}"`;
       const forceDownload = isTruthyDownloadQuery(req.query.download);
       const contentDisposition = buildContentDispositionHeader(
-        fileRow.filename_download,
+        fileRow.original_filename,
         fileRow.mime_type,
         forceDownload,
       );

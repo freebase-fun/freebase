@@ -15,7 +15,7 @@ import {
   requestMagicLink,
   requestPasswordReset,
 } from '../../api/auth';
-import { BaasApiError } from '../../api/client';
+import { FreebaseApiError } from '../../api/client';
 import type { LoginResponse } from '../../api/types';
 import styles from './LoginSignupWidget.module.css';
 
@@ -127,7 +127,7 @@ export function LoginSignupWidget({
         await requestMagicLink(trimmedEmail, callbackUrl);
       } catch (err) {
         if (
-          err instanceof BaasApiError &&
+          err instanceof FreebaseApiError &&
           err.status === 400 &&
           err.message.includes('AUTH_REDIRECT_URLS')
         ) {
@@ -297,7 +297,7 @@ export function LoginSignupWidget({
                   ? 'Reset password'
                   : 'Sign in to Admin'}
             </Text>
-            <Chip label="BaaS" tone="neutral" small outlined />
+            <Chip label="Freebase" tone="neutral" small outlined />
           </div>
           <Text preset="body-sm" color="muted">
             {isSignup
@@ -360,7 +360,7 @@ export function LoginSignupWidget({
             id={emailId}
             type="email"
             value={email}
-            placeholder="admin@baas.local"
+            placeholder="admin@freebase.local"
             disabled={busy}
             onChange={(e) => setEmail(e.target.value)}
           />

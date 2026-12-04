@@ -240,7 +240,7 @@ export async function mintApiToken(input: {
   expires_in_seconds?: number;
 }): Promise<MintApiTokenResponse> {
   const res = await apiRequest<SingleResponse<MintApiTokenResponse>>(
-    '/system/api-tokens',
+    '/system/api_tokens',
     {
       method: 'POST',
       body: input,

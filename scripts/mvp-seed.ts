@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBaasServer } from '../packages/server/src/app.js';
+import { createFreebaseServer } from '../packages/server/src/app.js';
 import { signAccessToken } from '../packages/server/src/system-access/jwt.js';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -190,7 +190,7 @@ export async function runMvpSeedCommand(
     LOG_REQUESTS: 'false',
   };
 
-  const server = await createBaasServer({
+  const server = await createFreebaseServer({
     env: mergedEnv,
     authResolver: {
       resolveActor: () => ({
@@ -260,11 +260,11 @@ export async function runMvpSeedCommand(
       }
 
       const filesList = await apiJson<{
-        data: Array<{ id: string; filename_download: string }>;
+        data: Array<{ id: string; original_filename: string }>;
       }>(baseUrl, '/system/files?limit=100');
       const seedFilenames = new Set(spec.files.map((f) => f.filename));
       for (const fileRow of filesList.data) {
-        if (seedFilenames.has(fileRow.filename_download)) {
+        if (seedFilenames.has(fileRow.original_filename)) {
           await apiJson(baseUrl, `/system/files/${fileRow.id}`, {
             method: 'DELETE',
           });
@@ -398,7 +398,7 @@ export async function runMvpSeedCommand(
           (t) => t.user_id === userId && t.name === userSpec.mintTokenName,
         );
         if (!hasToken) {
-          await apiJson(baseUrl, '/system/api-tokens', {
+          await apiJson(baseUrl, '/system/api_tokens', {
             method: 'POST',
             body: { user_id: userId, name: userSpec.mintTokenName },
           });
@@ -516,10 +516,10 @@ export async function runMvpSeedCommand(
 
     // 5. Seed local dev files in ./storage first so relational attachments can link to them
     const existingFiles = await apiJson<{
-      data: Array<{ id: string; filename_download: string }>;
+      data: Array<{ id: string; original_filename: string }>;
     }>(baseUrl, '/system/files?limit=100');
     const fileIdByFilename = new Map(
-      existingFiles.data.map((f) => [f.filename_download, f.id]),
+      existingFiles.data.map((f) => [f.original_filename, f.id]),
     );
 
     for (const fileSpec of spec.files) {

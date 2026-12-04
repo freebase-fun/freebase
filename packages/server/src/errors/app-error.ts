@@ -1,6 +1,6 @@
 export const ERROR_CATALOG = {
   BAD_REQUEST: { status: 400, defaultMessage: 'Invalid request' },
-  UNKNOWN_FIELD: { status: 400, defaultMessage: 'Unknown field or relation' },
+  UNKNOWN_COLUMN: { status: 400, defaultMessage: 'Unknown column or relation' },
   INVALID_FILTER: { status: 400, defaultMessage: 'Invalid filter expression' },
   INVALID_CURSOR: {
     status: 400,
@@ -43,14 +43,14 @@ export interface ErrorCatalogEntry {
 const ERROR_WHEN_SEEN: Readonly<Record<ErrorCode, string>> = {
   BAD_REQUEST:
     'Malformed JSON body, invalid query parameter syntax, invalid identifier, empty update payload, missing required collection delete filter, or invalid batch `$ref`.',
-  UNKNOWN_FIELD:
-    'Query `fields`, `sort`, `groupBy`, `aggregate`, `filter`, or write payload references a column/relation that does not exist or is concealed by field-level permissions.',
+  UNKNOWN_COLUMN:
+    'Query `select`, `sort`, `groupBy`, `aggregate`, `filter`, or write payload references a column/relation that does not exist or is concealed by column-level permissions.',
   INVALID_FILTER:
-    'Query `filter` or `deep._filter` fails JSON filter AST parsing or uses an unsupported operator/operand type.',
+    'Query `filter` or `include.<relation>.filter` fails JSON filter AST parsing or uses an unsupported operator/operand type.',
   INVALID_CURSOR:
     'Keyset pagination `after` cursor is malformed, signed with a different `CURSOR_SECRET`, or does not match the current `table`/`sort` specification.',
   LIMIT_EXCEEDED:
-    'Requested `limit`, `deep._limit`, `fields` count, or relation nesting depth exceeds configured server limits (`MAX_PAGE_LIMIT`, `MAX_FIELDS_PER_REQUEST`, `MAX_NESTING_DEPTH`).',
+    'Requested `limit`, `include.<relation>.limit`, `select` count, or relation nesting depth exceeds configured server limits (`MAX_PAGE_LIMIT`, `MAX_COLUMNS_PER_REQUEST`, `MAX_NESTING_DEPTH`).',
   UNAUTHORIZED:
     'Missing/invalid/expired Bearer JWT or API token when authenticating, invalid login credentials, or expired/revoked refresh token.',
   FORBIDDEN:

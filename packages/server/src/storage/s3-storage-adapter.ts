@@ -85,15 +85,17 @@ export function buildS3ObjectUrl(
 }
 
 export function signAwsSigV4Headers(params: {
-  method: 'PUT' | 'GET' | 'DELETE';
+  method: 'PUT' | 'GET' | 'DELETE' | 'POST';
   url: URL;
   region: string;
+  service?: string;
   accessKeyId: string;
   secretAccessKey: string;
   payloadHash: string;
   extraHeaders?: Record<string, string>;
   now?: Date;
 }): Record<string, string> {
+  const service = params.service ?? 's3';
   const timestamp = params.now ?? new Date();
   const amzDate = formatAmzDate(timestamp);
   const dateStamp = amzDate.slice(0, 8);
@@ -134,7 +136,7 @@ export function signAwsSigV4Headers(params: {
     params.payloadHash,
   ].join('\n');
 
-  const credentialScope = `${dateStamp}/${params.region}/s3/aws4_request`;
+  const credentialScope = `${dateStamp}/${params.region}/${service}/aws4_request`;
   const stringToSign = [
     'AWS4-HMAC-SHA256',
     amzDate,
@@ -146,7 +148,7 @@ export function signAwsSigV4Headers(params: {
     params.secretAccessKey,
     dateStamp,
     params.region,
-    's3',
+    service,
   );
   const signature = hmacSha256Hex(signingKey, stringToSign);
 
@@ -356,7 +358,7 @@ async function stagePutPayload(
       }
 
       if (spoolHandle === null) {
-        spoolPath = path.join(os.tmpdir(), `baas-s3-spool-${randomUUID()}`);
+        spoolPath = path.join(os.tmpdir(), `freebase-s3-spool-${randomUUID()}`);
         spoolHandle = await open(spoolPath, 'wx', 0o600);
         for (const buffered of memoryChunks) {
           await writeAllToHandle(spoolHandle, buffered);

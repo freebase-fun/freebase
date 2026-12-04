@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createBaasServer } from './app.js';
+import { createFreebaseServer } from './app.js';
 
 function loadDotEnvIfPresent(): void {
   const candidates = [
@@ -64,7 +64,7 @@ function loadDotEnvIfPresent(): void {
 loadDotEnvIfPresent();
 
 async function main(): Promise<void> {
-  const server = await createBaasServer({
+  const server = await createFreebaseServer({
     onWarning: (msg) => {
       process.stderr.write(`[schema-warning] ${msg}\n`);
     },

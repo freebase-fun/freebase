@@ -1,4 +1,4 @@
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Checkbox } from '@ds/components/primitives/Checkbox';
@@ -176,7 +176,7 @@ export function DataExplorerWidget({
         sort,
         limit: PAGE_LIMIT,
         offset,
-        meta: 'total_count',
+        count: true,
       });
     },
   });
