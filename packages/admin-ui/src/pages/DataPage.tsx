@@ -48,10 +48,7 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
     [schemaQuery.data?.tables],
   );
 
-  const fallbackTable = useMemo(
-    () => allTables.find((t) => !t.isSystem),
-    [allTables],
-  );
+  const fallbackTable = useMemo(() => allTables.find((t) => !t.isSystem), [allTables]);
 
   const activeTable = useMemo(() => {
     if (allTables.length === 0) {

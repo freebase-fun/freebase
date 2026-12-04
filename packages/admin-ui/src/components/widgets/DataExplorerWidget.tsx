@@ -609,120 +609,123 @@ export function DataExplorerWidget({
               {rows.length > 0 ? (
                 <tbody className={styles.tbody}>
                   {rows.map((row, rowIndex) => {
-                  const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
-                  const rowKey = rowPkId || `row-${offset + rowIndex}`;
-                  const isRowSelected = Boolean(rowPkId && selectedIds.has(rowPkId));
+                    const rowPkId = singlePkCol
+                      ? formatScalarValue(row[singlePkCol])
+                      : '';
+                    const rowKey = rowPkId || `row-${offset + rowIndex}`;
+                    const isRowSelected = Boolean(rowPkId && selectedIds.has(rowPkId));
 
-                  return (
-                    <tr
-                      key={rowKey}
-                      className={isRowSelected ? styles.trSelected : styles.tr}
-                    >
-                      {canDeleteRow ? (
-                        <td className={styles.checkboxTd}>
-                          {rowPkId ? (
-                            <Checkbox
-                              checked={isRowSelected}
-                              onChange={(checked) =>
-                                handleToggleRowSelect(rowPkId, checked)
-                              }
-                            />
-                          ) : null}
-                        </td>
-                      ) : null}
+                    return (
+                      <tr
+                        key={rowKey}
+                        className={isRowSelected ? styles.trSelected : styles.tr}
+                      >
+                        {canDeleteRow ? (
+                          <td className={styles.checkboxTd}>
+                            {rowPkId ? (
+                              <Checkbox
+                                checked={isRowSelected}
+                                onChange={(checked) =>
+                                  handleToggleRowSelect(rowPkId, checked)
+                                }
+                              />
+                            ) : null}
+                          </td>
+                        ) : null}
 
-                      {visibleColumns.map((col) => {
-                        const cellVal = row[col.name];
-                        const fk = table.foreignKeys.find(
-                          (f) => f.columns.length === 1 && f.columns[0] === col.name,
-                        );
-                        const cellWritable =
-                          canUpdateRow &&
-                          isColumnWritableInForm(table, col, 'edit') &&
-                          (Boolean(rowPkId) || table.name === 'system_settings');
+                        {visibleColumns.map((col) => {
+                          const cellVal = row[col.name];
+                          const fk = table.foreignKeys.find(
+                            (f) => f.columns.length === 1 && f.columns[0] === col.name,
+                          );
+                          const cellWritable =
+                            canUpdateRow &&
+                            isColumnWritableInForm(table, col, 'edit') &&
+                            (Boolean(rowPkId) || table.name === 'system_settings');
 
-                        return (
-                          <td key={col.name} className={styles.td}>
-                            <div className={styles.cellContent}>
-                              <div className={styles.cellValueArea}>
-                                <DataCellValue
-                                  value={cellVal}
-                                  column={col}
-                                  foreignKey={fk}
-                                />
-                              </div>
+                          return (
+                            <td key={col.name} className={styles.td}>
+                              <div className={styles.cellContent}>
+                                <div className={styles.cellValueArea}>
+                                  <DataCellValue
+                                    value={cellVal}
+                                    column={col}
+                                    foreignKey={fk}
+                                  />
+                                </div>
 
-                              <div className={styles.cellMenuSlot}>
-                                <DataCellMenu
-                                  column={col}
-                                  value={cellVal}
-                                  row={row}
-                                  foreignKey={fk}
-                                  canEditCell={cellWritable}
-                                  canEditRow={
-                                    canUpdateRow &&
-                                    (Boolean(rowPkId) || table.name === 'system_settings')
-                                  }
-                                  canDeleteRow={canDeleteRow && Boolean(rowPkId)}
-                                  onSaveCellValue={async (nextVal) => {
-                                    if (table.name === 'system_settings') {
-                                      await updateSettings({
+                                <div className={styles.cellMenuSlot}>
+                                  <DataCellMenu
+                                    column={col}
+                                    value={cellVal}
+                                    row={row}
+                                    foreignKey={fk}
+                                    canEditCell={cellWritable}
+                                    canEditRow={
+                                      canUpdateRow &&
+                                      (Boolean(rowPkId) ||
+                                        table.name === 'system_settings')
+                                    }
+                                    canDeleteRow={canDeleteRow && Boolean(rowPkId)}
+                                    onSaveCellValue={async (nextVal) => {
+                                      if (table.name === 'system_settings') {
+                                        await updateSettings({
+                                          [col.name]: nextVal,
+                                        });
+                                        await Promise.all([
+                                          queryClient.invalidateQueries({
+                                            queryKey: ['table-rows', table.routePath],
+                                          }),
+                                          queryClient.invalidateQueries({
+                                            queryKey: queryKeys.settings,
+                                          }),
+                                        ]);
+                                        return;
+                                      }
+                                      await updateRecord(table.routePath, rowPkId, {
                                         [col.name]: nextVal,
                                       });
-                                      await Promise.all([
-                                        queryClient.invalidateQueries({
-                                          queryKey: ['table-rows', table.routePath],
-                                        }),
-                                        queryClient.invalidateQueries({
-                                          queryKey: queryKeys.settings,
-                                        }),
-                                      ]);
-                                      return;
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['table-rows', table.routePath],
+                                      });
+                                    }}
+                                    onFilterByCell={handleFilterByCell}
+                                    onNavigateForeignKey={
+                                      fk
+                                        ? (refTable, refCol, fkVal) => {
+                                            onNavigateTable(
+                                              refTable,
+                                              JSON.stringify({
+                                                [refCol]: { _equals: fkVal },
+                                              }),
+                                            );
+                                          }
+                                        : undefined
                                     }
-                                    await updateRecord(table.routePath, rowPkId, {
-                                      [col.name]: nextVal,
-                                    });
-                                    await queryClient.invalidateQueries({
-                                      queryKey: ['table-rows', table.routePath],
-                                    });
-                                  }}
-                                  onFilterByCell={handleFilterByCell}
-                                  onNavigateForeignKey={
-                                    fk
-                                      ? (refTable, refCol, fkVal) => {
-                                          onNavigateTable(
-                                            refTable,
-                                            JSON.stringify({
-                                              [refCol]: { _equals: fkVal },
-                                            }),
-                                          );
+                                    onEditRow={() => onOpenEditRow(row)}
+                                    onDeleteRow={async () => {
+                                      await deleteRecord(table.routePath, rowPkId);
+                                      setSelectedIds((prev) => {
+                                        if (!prev.has(rowPkId)) {
+                                          return prev;
                                         }
-                                      : undefined
-                                  }
-                                  onEditRow={() => onOpenEditRow(row)}
-                                  onDeleteRow={async () => {
-                                    await deleteRecord(table.routePath, rowPkId);
-                                    setSelectedIds((prev) => {
-                                      if (!prev.has(rowPkId)) {
-                                        return prev;
-                                      }
-                                      const next = new Set(prev);
-                                      next.delete(rowPkId);
-                                      return next;
-                                    });
-                                    await queryClient.invalidateQueries({
-                                      queryKey: ['table-rows', table.routePath],
-                                    });
-                                  }}
-                                />
+                                        const next = new Set(prev);
+                                        next.delete(rowPkId);
+                                        return next;
+                                      });
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['table-rows', table.routePath],
+                                      });
+                                    }}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               ) : null}
             </table>
