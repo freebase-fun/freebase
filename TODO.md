@@ -49,7 +49,6 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
 - [ ] Turn `docs/` + landing page into a simple GitHub Pages site
 - [ ] Add clear Experimental Beta banner (single instance, expect breaking changes)
 - [ ] Point `freebase.fun` to GitHub Pages
-- [ ] (Optional) Publish `freebase-mcp` stdio bridge to npm for Claude Desktop / non-HTTP clients
       Definition of Done: `freebase.fun` is live with clean docs and Docker quickstart.
 
 # V1: Production Release
@@ -76,7 +75,7 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
   - [ ] **Snapshot:** export ID-free JSON of tables, links, indexes, enums, custom columns/links on core `system_` tables, roles, policies, realtime switches, and triggers (no users, bots, tokens, row data, or views)
   - [ ] **Plan:** diff snapshot against live Prod without writing — list adds, updates, drops, and missing `$ENV` vars
   - [ ] **Apply:** ship diff all-or-nothing behind a deploy lock, requiring confirm before dropping tables, columns, or roles
-- [ ] Add thin CLI (`pull`, `plan`, `apply`) + GitHub Actions recipe (plan on PR, apply on merge)
+- [ ] Add unified `freebase` CLI (`pull`, `plan`, `apply`, plus `mcp` stdio bridge) + GitHub Actions recipe (plan on PR, apply on merge)
       Definition of Done: Teams can pull Dev's blueprint into Git, preview diffs on PRs, and ship schema + config atomically on merge with zero replica drift.
 
 ### V1 Registry Push & Site Launch
