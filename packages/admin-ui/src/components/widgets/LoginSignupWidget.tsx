@@ -94,8 +94,11 @@ export function LoginSignupWidget({
       });
   }, [magicToken, oauthCode, mode, onAuthenticated]);
 
+  const basePath = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const callbackUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${basePath}/login`
+      : undefined;
 
   const handlePasswordSignIn = async () => {
     if (!email.trim() || !password) {

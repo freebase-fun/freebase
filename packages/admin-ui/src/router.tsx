@@ -440,8 +440,11 @@ const routeTree = rootRoute.addChildren([
   docsRoute,
 ]);
 
+const basepath = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';
+
 export const router = createRouter({
   routeTree,
+  basepath,
   defaultPreload: 'intent',
 });
 

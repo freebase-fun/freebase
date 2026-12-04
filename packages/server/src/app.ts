@@ -28,6 +28,7 @@ import {
 } from './openapi/index.js';
 import type { ServerPlugin } from './plugins/server-plugin.js';
 import { createReleaseRouter } from './routes/release-routes.js';
+import { createStudioRouter } from './routes/studio-routes.js';
 import { createSystemRouter } from './routes/system-routes.js';
 import {
   createDynamicTableHandlers,
@@ -331,6 +332,14 @@ export async function createFreebaseServer(
   );
 
   app.use(
+    '/system/studio',
+    createStudioRouter({
+      studioDistDir: options.studioDistDir,
+      env: options.env,
+    }),
+  );
+
+  app.use(
     '/system',
     createSystemRouter({
       dbClient,
@@ -484,6 +493,7 @@ export interface CreateFreebaseServerOptions {
   triggerFetchImpl?: typeof fetch;
   plugins?: ServerPlugin[];
   polymorphicRelations?: PolymorphicRelationConfig[];
+  studioDistDir?: string;
   onLog?: (entry: RequestLogEntry) => void;
   onWarning?: (message: string) => void;
 }

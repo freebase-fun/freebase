@@ -21,14 +21,17 @@ function stripUnusedCustomFontsPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const rootEnv = loadEnv(mode, repoRoot, '');
   const resolvedFreebaseUrl =
-    rootEnv.VITE_FREEBASE_URL ||
-    rootEnv.FREEBASE_PUBLIC_URL ||
-    `http://localhost:${rootEnv.PORT || '3000'}`;
+    command === 'build'
+      ? rootEnv.VITE_FREEBASE_URL || ''
+      : rootEnv.VITE_FREEBASE_URL ||
+        rootEnv.FREEBASE_PUBLIC_URL ||
+        `http://localhost:${rootEnv.PORT || '3000'}`;
 
   return {
+    base: '/system/studio/',
     plugins: [stripUnusedCustomFontsPlugin(), react()],
     define: {
       'import.meta.env.VITE_FREEBASE_URL': JSON.stringify(resolvedFreebaseUrl),

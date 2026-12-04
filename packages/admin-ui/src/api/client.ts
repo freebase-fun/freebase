@@ -6,7 +6,7 @@ const rawEnvUrl: unknown = import.meta.env.VITE_FREEBASE_URL;
 export const FREEBASE_BASE_URL =
   typeof rawEnvUrl === 'string' && rawEnvUrl.trim().length > 0
     ? rawEnvUrl.trim().replace(/\/+$/, '')
-    : 'http://localhost:3000';
+    : '';
 
 export class FreebaseApiError extends Error {
   public readonly status: number;
@@ -102,9 +102,10 @@ export function buildApiUrl(
   const fullTarget = `${FREEBASE_BASE_URL}${normalizedPath}`;
   const fallbackOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-  const url = FREEBASE_BASE_URL.startsWith('/')
-    ? new URL(fullTarget, fallbackOrigin)
-    : new URL(fullTarget);
+  const url =
+    FREEBASE_BASE_URL === '' || FREEBASE_BASE_URL.startsWith('/')
+      ? new URL(fullTarget, fallbackOrigin)
+      : new URL(fullTarget);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) {

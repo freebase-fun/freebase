@@ -16,7 +16,7 @@ AI Instructions:
 
 > goal: Before open sourcing, test the published Beta like a brand-new user. Fix critical snags, backlog the rest.
 
-- [ ] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
+- [x] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
 - [ ] Move vendored design system into the repo and rename off Freetalk
 - [ ] Boot the published beta image on a clean setup and click every Admin UI screen
 - [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
