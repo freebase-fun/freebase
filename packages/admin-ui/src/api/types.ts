@@ -44,6 +44,7 @@ export interface AuthConfigResponse {
   signup_mode: 'invite_only' | 'open';
   signup_enabled: boolean;
   oauth_providers: OAuthProviderName[];
+  email_configured: boolean;
 }
 
 export type ManagedFieldType =

@@ -1,11 +1,13 @@
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
+import { Card } from '@ds/components/primitives/Card';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
 import { Spinner } from '@ds/components/primitives/Spinner';
+import { Text } from '@ds/components/primitives/Text';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,10 +16,10 @@ import { createTable, deleteTable, fetchSchema, renameTable } from '../api/schem
 import { DataRowFormDrawer } from '../components/inputs/DataRowFormDrawer';
 import { InlineCreateTableFooter } from '../components/inputs/InlineCreateTableFooter';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
-import { ComingSoonWidget } from '../components/widgets/ComingSoonWidget';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useUiStore } from '../state/ui-store';
+import styles from './DataPage.module.css';
 
 export interface DataPageProps {
   table?: string;
@@ -46,10 +48,7 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
     [schemaQuery.data?.tables],
   );
 
-  const fallbackTable = useMemo(
-    () => allTables.find((t) => !t.isSystem) ?? allTables.at(0),
-    [allTables],
-  );
+  const fallbackTable = useMemo(() => allTables.find((t) => !t.isSystem), [allTables]);
 
   const activeTable = useMemo(() => {
     if (allTables.length === 0) {
@@ -96,6 +95,36 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
   const [renameError, setRenameError] = useState<string | null>(null);
 
   const [pendingDeleteTable, setPendingDeleteTable] = useState<string | null>(null);
+
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [createDraft, setCreateDraft] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const openCreateDialog = () => {
+    setCreateDraft('');
+    setCreateError(null);
+    setCreateBusy(false);
+    setCreateDialogOpen(true);
+  };
+
+  const handleConfirmCreateDialog = async () => {
+    const trimmed = createDraft.trim();
+    if (!trimmed || createBusy) {
+      return;
+    }
+    setCreateBusy(true);
+    setCreateError(null);
+    try {
+      await handleCreateTable(trimmed);
+      setCreateDialogOpen(false);
+      setCreateDraft('');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Failed to create table.');
+    } finally {
+      setCreateBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!table) {
@@ -159,8 +188,6 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
     const nextUserTable = remaining.find((t) => !t.isSystem);
     if (nextUserTable) {
       onSelectTable(nextUserTable.name);
-    } else if (remaining.length > 0) {
-      onSelectTable(remaining[0].name);
     } else {
       onSelectTable(undefined);
     }
@@ -332,12 +359,78 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
           onRequestDeleteTable={handleRequestDeleteTable}
         />
       ) : (
-        <ComingSoonWidget
-          title="No Tables Yet"
-          description='Click "Create Table" in the sidebar to create your first Postgres table.'
-          icon="table"
-        />
+        <div className={styles.emptyWrap}>
+          <Card>
+            <div className={styles.emptyBody}>
+              <span className={styles.emptyIcon} aria-hidden>
+                <Icon name="table" size={22} color="var(--fg-muted)" />
+              </span>
+              <Text preset="heading-lg">No tables yet</Text>
+              <Text preset="body-sm" color="muted">
+                Create your first Postgres table to start storing rows.
+              </Text>
+              <Button kind="primary" small onClick={openCreateDialog}>
+                Create your first table
+              </Button>
+            </div>
+          </Card>
+        </div>
       )}
+
+      {createDialogOpen ? (
+        <Dialog
+          open
+          portal
+          preventClose={createBusy}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !createBusy) {
+              setCreateDialogOpen(false);
+            }
+          }}
+          title="Create your first table"
+          maxWidth="420px"
+          actions={
+            <>
+              <Button
+                kind="info"
+                outlined
+                small
+                disabled={createBusy}
+                onClick={() => setCreateDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                kind="primary"
+                small
+                disabled={createBusy || createDraft.trim().length === 0}
+                onClick={() => void handleConfirmCreateDialog()}
+              >
+                {createBusy ? 'Creating…' : 'Create table'}
+              </Button>
+            </>
+          }
+        >
+          <Input
+            value={createDraft}
+            placeholder="Table name"
+            aria-label="Table name"
+            disabled={createBusy}
+            onChange={(e) => setCreateDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleConfirmCreateDialog();
+              }
+            }}
+          />
+          {createError ? (
+            <AlertBanner variant="warning" hideIcon>
+              {createError}
+            </AlertBanner>
+          ) : null}
+        </Dialog>
+      ) : null}
 
       {renameTarget !== null ? (
         <Dialog

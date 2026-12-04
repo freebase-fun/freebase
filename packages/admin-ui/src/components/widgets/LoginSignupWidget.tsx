@@ -1,6 +1,5 @@
 import { Button } from '@ds/components/primitives/Button';
 import { Card } from '@ds/components/primitives/Card';
-import { Chip } from '@ds/components/primitives/Chip';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
@@ -69,6 +68,13 @@ export function LoginSignupWidget({
 
   const oauthProviders = authConfigQuery.data?.oauth_providers ?? [];
   const signupEnabled = authConfigQuery.data?.signup_enabled ?? false;
+  const emailConfigured = authConfigQuery.data?.email_configured ?? false;
+
+  useEffect(() => {
+    if (!emailConfigured && loginMethod !== 'password') {
+      setLoginMethod('password');
+    }
+  }, [emailConfigured, loginMethod]);
 
   useEffect(() => {
     setError(oauthError ? `OAuth sign-in failed (${oauthError})` : null);
@@ -291,6 +297,13 @@ export function LoginSignupWidget({
 
   return (
     <Card>
+      <div className={styles.banner}>
+        <div className={styles.bannerBrand}>
+          <span className={styles.bannerWord}>FreeBase</span>
+          <span className={styles.bannerDot}>.fun</span>
+        </div>
+        <span className={styles.bannerPill}>STUDIO</span>
+      </div>
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -304,25 +317,20 @@ export function LoginSignupWidget({
           }
         }}
       >
-        <div className={styles.header}>
-          <div className={styles.titleRow}>
-            <Text preset="heading-lg">
+        {isSignup || isForgot ? (
+          <div className={styles.header}>
+            <div className={styles.titleRow}>
+              <Text preset="heading-lg">
+                {isSignup ? 'Create an account' : 'Reset password'}
+              </Text>
+            </div>
+            <Text preset="body-sm" color="muted">
               {isSignup
-                ? 'Create an account'
-                : isForgot
-                  ? 'Reset password'
-                  : 'Sign in to Admin'}
+                ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
+                : 'We will queue a single-use reset link for your account.'}
             </Text>
-            <Chip label="Freebase" tone="neutral" small outlined />
           </div>
-          <Text preset="body-sm" color="muted">
-            {isSignup
-              ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
-              : isForgot
-                ? 'We will queue a single-use reset link for your account.'
-                : 'Manage tables, schema, files, users, and permissions.'}
-          </Text>
-        </div>
+        ) : null}
 
         {error ? (
           <Notice type="danger" title="Sign-in error">
@@ -335,7 +343,7 @@ export function LoginSignupWidget({
           </Notice>
         ) : null}
 
-        {!isSignup && !isForgot && (
+        {!isSignup && !isForgot && emailConfigured && (
           <div className={styles.segmented} role="tablist" aria-label="Sign-in method">
             <button
               type="button"
@@ -376,7 +384,6 @@ export function LoginSignupWidget({
             id={emailId}
             type="email"
             value={email}
-            placeholder="admin@freebase.local"
             disabled={busy}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -388,19 +395,20 @@ export function LoginSignupWidget({
               <label htmlFor={passwordId}>
                 <Text preset="label-base">Password</Text>
               </label>
-              <button
-                type="button"
-                className={styles.inlineLink}
-                onClick={() => setLoginMethod('forgot')}
-              >
-                Forgot password?
-              </button>
+              {emailConfigured && (
+                <button
+                  type="button"
+                  className={styles.inlineLink}
+                  onClick={() => setLoginMethod('forgot')}
+                >
+                  Forgot password?
+                </button>
+              )}
             </div>
             <Input
               id={passwordId}
               type="password"
               value={password}
-              placeholder="••••••••"
               disabled={busy}
               onChange={(e) => setPassword(e.target.value)}
             />

@@ -389,7 +389,7 @@ export function DataExplorerWidget({
           ) : null}
           {table.isSystem ? <Chip label="System" tone="neutral" outlined small /> : null}
           <span className={styles.docCount}>
-            {totalCount} {totalCount === 1 ? 'document' : 'documents'}
+            {totalCount} {totalCount === 1 ? 'row' : 'rows'}
           </span>
         </div>
 
@@ -518,243 +518,244 @@ export function DataExplorerWidget({
             <p className={styles.emptyTitle}>No columns to display</p>
           </div>
         ) : (
-          <table className={styles.table}>
-            <thead className={styles.thead}>
-              <tr>
-                {canDeleteRow ? (
-                  <th className={styles.checkboxTh}>
-                    <Checkbox
-                      checked={allOnPageSelected}
-                      indeterminate={someOnPageSelected && !allOnPageSelected}
-                      disabled={pageRowIds.length === 0}
-                      onChange={handleToggleSelectAll}
-                    />
-                  </th>
-                ) : null}
-                {visibleColumns.map((col) => {
-                  const fk = table.foreignKeys.find(
-                    (f) => f.columns.length === 1 && f.columns[0] === col.name,
-                  );
-                  const isSortedAsc = sort === col.name;
-                  const isSortedDesc = sort === `-${col.name}`;
-                  const canEditThisCol =
-                    canManageColumns && !col.isPrimaryKey && !col.isSystem;
+          <>
+            <table className={styles.table}>
+              <thead className={styles.thead}>
+                <tr>
+                  {canDeleteRow ? (
+                    <th className={styles.checkboxTh}>
+                      <Checkbox
+                        checked={allOnPageSelected}
+                        indeterminate={someOnPageSelected && !allOnPageSelected}
+                        disabled={pageRowIds.length === 0}
+                        onChange={handleToggleSelectAll}
+                      />
+                    </th>
+                  ) : null}
+                  {visibleColumns.map((col) => {
+                    const fk = table.foreignKeys.find(
+                      (f) => f.columns.length === 1 && f.columns[0] === col.name,
+                    );
+                    const isSortedAsc = sort === col.name;
+                    const isSortedDesc = sort === `-${col.name}`;
+                    const canEditThisCol =
+                      canManageColumns && !col.isPrimaryKey && !col.isSystem;
 
-                  return (
-                    <th key={col.name} className={styles.th}>
-                      <div className={styles.thInner}>
-                        <button
-                          type="button"
-                          className={styles.thSortBtn}
-                          onClick={() => handleHeaderSortClick(col.name)}
-                          title={`Sort by ${col.name}`}
-                        >
-                          <span className={styles.colName}>{col.name}</span>
-                          {col.isPrimaryKey ? (
-                            <span className={styles.colRoleBadge}>PK</span>
-                          ) : fk ? (
-                            <span className={styles.colRoleBadge}>FK</span>
-                          ) : null}
-                          <span className={styles.colTypeTag}>
-                            {compactTypeLabel(col)}
-                          </span>
-                          {isSortedAsc ? (
-                            <span className={styles.sortIndicator}>↑</span>
-                          ) : isSortedDesc ? (
-                            <span className={styles.sortIndicator}>↓</span>
-                          ) : null}
-                        </button>
+                    return (
+                      <th key={col.name} className={styles.th}>
+                        <div className={styles.thInner}>
+                          <button
+                            type="button"
+                            className={styles.thSortBtn}
+                            onClick={() => handleHeaderSortClick(col.name)}
+                            title={`Sort by ${col.name}`}
+                          >
+                            <span className={styles.colName}>{col.name}</span>
+                            {col.isPrimaryKey ? (
+                              <span className={styles.colRoleBadge}>PK</span>
+                            ) : fk ? (
+                              <span className={styles.colRoleBadge}>FK</span>
+                            ) : null}
+                            <span className={styles.colTypeTag}>
+                              {compactTypeLabel(col)}
+                            </span>
+                            {isSortedAsc ? (
+                              <span className={styles.sortIndicator}>↑</span>
+                            ) : isSortedDesc ? (
+                              <span className={styles.sortIndicator}>↓</span>
+                            ) : null}
+                          </button>
 
-                        {canEditThisCol ? (
-                          <div className={styles.colMenuWrap}>
-                            <DropdownMenu
-                              trigger={
-                                <span
-                                  className={styles.colMenuTrigger}
-                                  title={`Manage column ${col.name}`}
-                                >
-                                  <Icon name="more-horizontal" size={13} />
-                                </span>
-                              }
-                            >
-                              <DropdownItem
-                                onClick={() =>
-                                  setColumnModalState({
-                                    mode: 'edit',
-                                    column: col,
-                                  })
+                          {canEditThisCol ? (
+                            <div className={styles.colMenuWrap}>
+                              <DropdownMenu
+                                trigger={
+                                  <span
+                                    className={styles.colMenuTrigger}
+                                    title={`Manage column ${col.name}`}
+                                  >
+                                    <Icon name="more-horizontal" size={13} />
+                                  </span>
                                 }
                               >
-                                <Icon name="edit-2" size={14} />
-                                <span>Edit column</span>
-                              </DropdownItem>
-                              <DropdownItem
-                                danger
-                                onClick={() => handleDeleteColumnRequest(col.name)}
-                              >
-                                <Icon name="trash-2" size={14} />
-                                <span>Delete column</span>
-                              </DropdownItem>
-                            </DropdownMenu>
-                          </div>
-                        ) : null}
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-
-            <tbody className={styles.tbody}>
-              {rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={visibleColumns.length + (canDeleteRow ? 1 : 0)}
-                    className={styles.emptyTd}
-                  >
-                    <div className={styles.emptyState}>
-                      <p className={styles.emptyTitle}>
-                        {filter ? 'No matching documents' : 'No documents yet'}
-                      </p>
-                      <p className={styles.emptyDesc}>
-                        {filter
-                          ? 'No rows matched the active filter criteria.'
-                          : canCreateRow
-                            ? 'Click "+ Row" to insert the first record.'
-                            : 'This table currently has zero rows.'}
-                      </p>
-                      {filter ? (
-                        <Button
-                          kind="info"
-                          outlined
-                          small
-                          onClick={() => onChangeFilter(undefined)}
-                        >
-                          Clear filter
-                        </Button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row, rowIndex) => {
-                  const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
-                  const rowKey = rowPkId || `row-${offset + rowIndex}`;
-                  const isRowSelected = Boolean(rowPkId && selectedIds.has(rowPkId));
-
-                  return (
-                    <tr
-                      key={rowKey}
-                      className={isRowSelected ? styles.trSelected : styles.tr}
-                    >
-                      {canDeleteRow ? (
-                        <td className={styles.checkboxTd}>
-                          {rowPkId ? (
-                            <Checkbox
-                              checked={isRowSelected}
-                              onChange={(checked) =>
-                                handleToggleRowSelect(rowPkId, checked)
-                              }
-                            />
-                          ) : null}
-                        </td>
-                      ) : null}
-
-                      {visibleColumns.map((col) => {
-                        const cellVal = row[col.name];
-                        const fk = table.foreignKeys.find(
-                          (f) => f.columns.length === 1 && f.columns[0] === col.name,
-                        );
-                        const cellWritable =
-                          canUpdateRow &&
-                          isColumnWritableInForm(table, col, 'edit') &&
-                          (Boolean(rowPkId) || table.name === 'system_settings');
-
-                        return (
-                          <td key={col.name} className={styles.td}>
-                            <div className={styles.cellContent}>
-                              <div className={styles.cellValueArea}>
-                                <DataCellValue
-                                  value={cellVal}
-                                  column={col}
-                                  foreignKey={fk}
-                                />
-                              </div>
-
-                              <div className={styles.cellMenuSlot}>
-                                <DataCellMenu
-                                  column={col}
-                                  value={cellVal}
-                                  row={row}
-                                  foreignKey={fk}
-                                  canEditCell={cellWritable}
-                                  canEditRow={
-                                    canUpdateRow &&
-                                    (Boolean(rowPkId) || table.name === 'system_settings')
+                                <DropdownItem
+                                  onClick={() =>
+                                    setColumnModalState({
+                                      mode: 'edit',
+                                      column: col,
+                                    })
                                   }
-                                  canDeleteRow={canDeleteRow && Boolean(rowPkId)}
-                                  onSaveCellValue={async (nextVal) => {
-                                    if (table.name === 'system_settings') {
-                                      await updateSettings({
+                                >
+                                  <Icon name="edit-2" size={14} />
+                                  <span>Edit column</span>
+                                </DropdownItem>
+                                <DropdownItem
+                                  danger
+                                  onClick={() => handleDeleteColumnRequest(col.name)}
+                                >
+                                  <Icon name="trash-2" size={14} />
+                                  <span>Delete column</span>
+                                </DropdownItem>
+                              </DropdownMenu>
+                            </div>
+                          ) : null}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+
+              {rows.length > 0 ? (
+                <tbody className={styles.tbody}>
+                  {rows.map((row, rowIndex) => {
+                    const rowPkId = singlePkCol
+                      ? formatScalarValue(row[singlePkCol])
+                      : '';
+                    const rowKey = rowPkId || `row-${offset + rowIndex}`;
+                    const isRowSelected = Boolean(rowPkId && selectedIds.has(rowPkId));
+
+                    return (
+                      <tr
+                        key={rowKey}
+                        className={isRowSelected ? styles.trSelected : styles.tr}
+                      >
+                        {canDeleteRow ? (
+                          <td className={styles.checkboxTd}>
+                            {rowPkId ? (
+                              <Checkbox
+                                checked={isRowSelected}
+                                onChange={(checked) =>
+                                  handleToggleRowSelect(rowPkId, checked)
+                                }
+                              />
+                            ) : null}
+                          </td>
+                        ) : null}
+
+                        {visibleColumns.map((col) => {
+                          const cellVal = row[col.name];
+                          const fk = table.foreignKeys.find(
+                            (f) => f.columns.length === 1 && f.columns[0] === col.name,
+                          );
+                          const cellWritable =
+                            canUpdateRow &&
+                            isColumnWritableInForm(table, col, 'edit') &&
+                            (Boolean(rowPkId) || table.name === 'system_settings');
+
+                          return (
+                            <td key={col.name} className={styles.td}>
+                              <div className={styles.cellContent}>
+                                <div className={styles.cellValueArea}>
+                                  <DataCellValue
+                                    value={cellVal}
+                                    column={col}
+                                    foreignKey={fk}
+                                  />
+                                </div>
+
+                                <div className={styles.cellMenuSlot}>
+                                  <DataCellMenu
+                                    column={col}
+                                    value={cellVal}
+                                    row={row}
+                                    foreignKey={fk}
+                                    canEditCell={cellWritable}
+                                    canEditRow={
+                                      canUpdateRow &&
+                                      (Boolean(rowPkId) ||
+                                        table.name === 'system_settings')
+                                    }
+                                    canDeleteRow={canDeleteRow && Boolean(rowPkId)}
+                                    onSaveCellValue={async (nextVal) => {
+                                      if (table.name === 'system_settings') {
+                                        await updateSettings({
+                                          [col.name]: nextVal,
+                                        });
+                                        await Promise.all([
+                                          queryClient.invalidateQueries({
+                                            queryKey: ['table-rows', table.routePath],
+                                          }),
+                                          queryClient.invalidateQueries({
+                                            queryKey: queryKeys.settings,
+                                          }),
+                                        ]);
+                                        return;
+                                      }
+                                      await updateRecord(table.routePath, rowPkId, {
                                         [col.name]: nextVal,
                                       });
-                                      await Promise.all([
-                                        queryClient.invalidateQueries({
-                                          queryKey: ['table-rows', table.routePath],
-                                        }),
-                                        queryClient.invalidateQueries({
-                                          queryKey: queryKeys.settings,
-                                        }),
-                                      ]);
-                                      return;
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['table-rows', table.routePath],
+                                      });
+                                    }}
+                                    onFilterByCell={handleFilterByCell}
+                                    onNavigateForeignKey={
+                                      fk
+                                        ? (refTable, refCol, fkVal) => {
+                                            onNavigateTable(
+                                              refTable,
+                                              JSON.stringify({
+                                                [refCol]: { _equals: fkVal },
+                                              }),
+                                            );
+                                          }
+                                        : undefined
                                     }
-                                    await updateRecord(table.routePath, rowPkId, {
-                                      [col.name]: nextVal,
-                                    });
-                                    await queryClient.invalidateQueries({
-                                      queryKey: ['table-rows', table.routePath],
-                                    });
-                                  }}
-                                  onFilterByCell={handleFilterByCell}
-                                  onNavigateForeignKey={
-                                    fk
-                                      ? (refTable, refCol, fkVal) => {
-                                          onNavigateTable(
-                                            refTable,
-                                            JSON.stringify({
-                                              [refCol]: { _equals: fkVal },
-                                            }),
-                                          );
+                                    onEditRow={() => onOpenEditRow(row)}
+                                    onDeleteRow={async () => {
+                                      await deleteRecord(table.routePath, rowPkId);
+                                      setSelectedIds((prev) => {
+                                        if (!prev.has(rowPkId)) {
+                                          return prev;
                                         }
-                                      : undefined
-                                  }
-                                  onEditRow={() => onOpenEditRow(row)}
-                                  onDeleteRow={async () => {
-                                    await deleteRecord(table.routePath, rowPkId);
-                                    setSelectedIds((prev) => {
-                                      if (!prev.has(rowPkId)) {
-                                        return prev;
-                                      }
-                                      const next = new Set(prev);
-                                      next.delete(rowPkId);
-                                      return next;
-                                    });
-                                    await queryClient.invalidateQueries({
-                                      queryKey: ['table-rows', table.routePath],
-                                    });
-                                  }}
-                                />
+                                        const next = new Set(prev);
+                                        next.delete(rowPkId);
+                                        return next;
+                                      });
+                                      await queryClient.invalidateQueries({
+                                        queryKey: ['table-rows', table.routePath],
+                                      });
+                                    }}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ) : null}
+            </table>
+            {rows.length === 0 ? (
+              <div className={styles.emptyStateWrap}>
+                <div className={styles.emptyState}>
+                  <p className={styles.emptyTitle}>
+                    {filter ? 'No matching rows' : 'No rows yet'}
+                  </p>
+                  <p className={styles.emptyDesc}>
+                    {filter
+                      ? 'No rows matched the active filter criteria.'
+                      : canCreateRow
+                        ? 'Click "+ Row" to insert the first row.'
+                        : 'This table currently has zero rows.'}
+                  </p>
+                  {filter ? (
+                    <Button
+                      kind="info"
+                      outlined
+                      small
+                      onClick={() => onChangeFilter(undefined)}
+                    >
+                      Clear filter
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 

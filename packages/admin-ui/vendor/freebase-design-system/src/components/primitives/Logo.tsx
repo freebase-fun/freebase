@@ -17,7 +17,7 @@ export function Logo({ size = "md", variant = "full" }: LogoProps) {
   if (variant === "monogram") {
     return (
       <span className={cls}>
-        <span className={styles.monogram}>FT</span>
+        <span className={styles.monogram}>FB</span>
       </span>
     );
   }
