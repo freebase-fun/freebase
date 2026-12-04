@@ -20,24 +20,8 @@
 
 .logoSlot {
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-bottom: var(--space-sm);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.brandStack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.logoSubtitle {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.08em;
-  color: var(--fg-subdued);
+  align-items: baseline;
+  gap: var(--space-xs);
 }
 
 .segmented {

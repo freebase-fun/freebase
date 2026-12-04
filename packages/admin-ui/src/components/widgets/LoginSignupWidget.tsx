@@ -327,11 +327,10 @@ export function LoginSignupWidget({
             </>
           ) : (
             <div className={styles.logoSlot}>
-              <Logo size="md" variant="monogram" />
-              <div className={styles.brandStack}>
-                <Logo size="sm" variant="full" />
-                <span className={styles.logoSubtitle}>DEV STUDIO</span>
-              </div>
+              <Logo size="sm" variant="full" />
+              <Text preset="body-sm" color="muted">
+                Dev Studio
+              </Text>
             </div>
           )}
         </div>

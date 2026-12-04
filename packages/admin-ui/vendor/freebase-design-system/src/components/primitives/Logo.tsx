@@ -24,7 +24,7 @@ export function Logo({ size = "md", variant = "full" }: LogoProps) {
 
   return (
     <span className={cls}>
-      <span className={styles.wordmark}>FreeBase</span>
+      <span className={styles.wordmark}>Freebase</span>
       {variant === "full" && <span className={styles.dotFun}>.fun</span>}
     </span>
   );
