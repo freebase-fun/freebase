@@ -1,5 +1,5 @@
 {
-  "name": "backend-in-a-box",
+  "name": "freebase",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -19,8 +19,8 @@
     "format:check": "prettier --check \"packages/**/*.ts\" \"testing/**/*.ts\" \"scripts/**/*.ts\" \"docs/**/*.md\" \"README.md\" \"TODO.md\" \"CHANGELOG.md\"",
     "docs:generate": "tsx scripts/generate-reference-docs.ts",
     "docs:check": "tsx scripts/generate-reference-docs.ts --check",
-    "dev": "pnpm --filter @baas/server dev",
-    "start": "pnpm --filter @baas/server start",
+    "dev": "pnpm --filter @freebase-fun/server dev",
+    "start": "pnpm --filter @freebase-fun/server start",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },

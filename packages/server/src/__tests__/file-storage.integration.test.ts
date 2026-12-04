@@ -12,17 +12,17 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
   buildContentDispositionHeader,
   buildS3ObjectUrl,
-  createBaasServer,
+  createFreebaseServer,
   createLocalStorageAdapter,
   createS3StorageAdapter,
   loadServerConfig,
   redactConnectionCredentials,
   signAwsSigV4Headers,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type CreateRelationshipResult,
   type SystemFileRow,
   type WriteLifecycleEvent,
@@ -182,7 +182,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
   describe('1. Config Validation, Path Traversal Guard & S3 URL Encoding', () => {
     it('validates storage config defaults, unlimited 0 max bytes, negative rejection, and required S3 credentials', () => {
       const defaults = loadServerConfig({
-        DATABASE_URL: 'postgres://localhost:5432/baas',
+        DATABASE_URL: 'postgres://localhost:5432/freebase',
       });
       expect(defaults.storageDriver).toBe('local');
       expect(defaults.storageLocalDir).toBe('./storage');
@@ -191,35 +191,35 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(defaults.s3ForcePathStyle).toBe(false);
 
       const unlimited = loadServerConfig({
-        DATABASE_URL: 'postgres://localhost:5432/baas',
+        DATABASE_URL: 'postgres://localhost:5432/freebase',
         STORAGE_MAX_FILE_BYTES: '0',
       });
       expect(unlimited.storageMaxFileBytes).toBe(0);
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           STORAGE_MAX_FILE_BYTES: '-1',
         }),
       ).toThrow(/STORAGE_MAX_FILE_BYTES/);
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           STORAGE_DRIVER: 'gcs',
         }),
       ).toThrow(/STORAGE_DRIVER/);
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           STORAGE_DRIVER: 's3',
         }),
       ).toThrow(/S3_BUCKET/);
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           STORAGE_DRIVER: 's3',
           S3_BUCKET: 'uploads',
         }),
@@ -227,7 +227,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           STORAGE_DRIVER: 's3',
           S3_BUCKET: 'uploads',
           S3_ACCESS_KEY_ID: 'AKIA_TEST',
@@ -236,16 +236,16 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
       expect(() =>
         loadServerConfig({
-          DATABASE_URL: 'postgres://localhost:5432/baas',
+          DATABASE_URL: 'postgres://localhost:5432/freebase',
           S3_ENDPOINT: 'https://user:secret@s3.example.com',
         }),
       ).toThrow(/must not embed credentials/);
 
       expect(
         redactConnectionCredentials(
-          'Invalid URL: postgres://baas:super_secret_pw_123@bad host:5432/db',
+          'Invalid URL: postgres://freebase:super_secret_pw_123@bad host:5432/db',
         ),
-      ).toBe('Invalid URL: postgres://baas:[REDACTED]@bad host:5432/db');
+      ).toBe('Invalid URL: postgres://freebase:[REDACTED]@bad host:5432/db');
       expect(
         redactConnectionCredentials(
           'postgresql://admin:another_secret@db.internal:5432/prod',
@@ -254,7 +254,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
     });
 
     it('blocks local storage path traversal attempts and encodes S3 virtual-hosted + path-style URLs per RFC 3986', async () => {
-      const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'baas-local-guard-'));
+      const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'freebase-local-guard-'));
       try {
         const adapter = createLocalStorageAdapter({ localDir: tmpRoot });
 
@@ -402,7 +402,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
   describe('2. Local Disk End-to-End Integration with Real Postgres', () => {
     let pg: TestPostgresInstance;
-    let server: BaasServerInstance;
+    let server: FreebaseServerInstance;
     let localStorageDir: string;
     const writeEvents: WriteLifecycleEvent[] = [];
 
@@ -414,9 +414,9 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
     beforeAll(async () => {
       pg = await startTestPostgres();
-      localStorageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-storage-e2e-'));
+      localStorageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-storage-e2e-'));
 
-      server = await createBaasServer({
+      server = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           enableSystemTables: true,
@@ -479,7 +479,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
     afterAll(async () => {
       try {
-        await (server as BaasServerInstance | undefined)?.stop();
+        await (server as FreebaseServerInstance | undefined)?.stop();
       } finally {
         await rm(localStorageDir, { recursive: true, force: true }).catch(
           () => undefined,
@@ -1775,15 +1775,15 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
   });
 
   describe('3. S3 Adapter (STORAGE_DRIVER=s3) End-to-End against In-Process SigV4 HTTP Server', () => {
-    const S3_BUCKET = 'baas-integration-bucket';
+    const S3_BUCKET = 'freebase-integration-bucket';
     const S3_REGION = 'us-east-1';
-    const S3_ACCESS_KEY = 'AKIA_BAAS_LOCAL_TEST';
-    const S3_SECRET_KEY = 'baas-super-secret-s3-signing-key-2026';
+    const S3_ACCESS_KEY = 'AKIA_FREEBASE_LOCAL_TEST';
+    const S3_SECRET_KEY = 'freebase-super-secret-s3-signing-key-2026';
 
     let pg: TestPostgresInstance;
     let s3HttpServer: Server;
     let s3Endpoint = '';
-    let server: BaasServerInstance;
+    let server: FreebaseServerInstance;
     let adminToken = '';
     let memberToken = '';
 
@@ -1912,7 +1912,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
         });
       });
 
-      server = await createBaasServer({
+      server = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           enableSystemTables: true,
@@ -1972,7 +1972,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
 
     afterAll(async () => {
       try {
-        await (server as BaasServerInstance | undefined)?.stop();
+        await (server as FreebaseServerInstance | undefined)?.stop();
       } finally {
         await new Promise<void>((resolve) => {
           s3HttpServer.close(() => {
@@ -2047,7 +2047,7 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(deleteRes.status).toBe(200);
       expect(s3Objects.has(uploaded.storage_key)).toBe(false);
 
-      // 6. >1 MB upload exercises S3 disk-spool staging (`baas-s3-spool-*`), special key chars, and cleans up os.tmpdir()
+      // 6. >1 MB upload exercises S3 disk-spool staging (`freebase-s3-spool-*`), special key chars, and cleans up os.tmpdir()
       const spooledPayload = Buffer.alloc(1_200_000, 0x5a);
       const spoolUploadRes = await request(server.app)
         .post('/system/files/upload')
@@ -2062,7 +2062,9 @@ describe('File Storage — Config, Adapters, Local Disk & S3 Integration', () =>
       expect(spooledFile.checksum_sha256).toBe(sha256Hex(spooledPayload));
 
       const tmpEntries = await readdir(os.tmpdir());
-      expect(tmpEntries.filter((name) => name.startsWith('baas-s3-spool-'))).toEqual([]);
+      expect(tmpEntries.filter((name) => name.startsWith('freebase-s3-spool-'))).toEqual(
+        [],
+      );
 
       const spooledDownload = await request(server.app)
         .get(`/system/files/${spooledFile.id}/content`)

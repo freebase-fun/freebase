@@ -7,16 +7,16 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  DEFAULT_BAAS_URL,
+  DEFAULT_FREEBASE_URL,
   MAX_STDIO_BATCH_SIZE,
-  normalizeBaasUrl,
+  normalizeFreebaseUrl,
   redactSecret,
   resolveMcpCliConfig,
   startMcpStdioServer,
 } from './index.js';
 
-const VALID_TOKEN = 'baas_test_valid_token_9f8e7d6c5b4a';
-const FORBIDDEN_TOKEN = 'baas_test_revoked_token_00000000';
+const VALID_TOKEN = 'freebase_test_valid_token_9f8e7d6c5b4a';
+const FORBIDDEN_TOKEN = 'freebase_test_revoked_token_00000000';
 
 interface RecordedRequest {
   method: string | undefined;
@@ -27,7 +27,7 @@ interface RecordedRequest {
   body: unknown;
 }
 
-describe('@baas/mcp stdio server', () => {
+describe('freebase-mcp stdio server', () => {
   let httpServer: http.Server | undefined;
   let baseUrl = '';
   let recordedRequests: RecordedRequest[] = [];
@@ -155,7 +155,7 @@ describe('@baas/mcp stdio server', () => {
                 result: {
                   protocolVersion: '2024-11-05',
                   capabilities: { tools: {} },
-                  serverInfo: { name: 'baas-mcp', version: '0.1.0' },
+                  serverInfo: { name: 'freebase-mcp', version: '0.1.0' },
                 },
               },
               null,
@@ -253,25 +253,29 @@ describe('@baas/mcp stdio server', () => {
     }
   });
 
-  it('normalizes BAAS_URL and validates required BAAS_API_TOKEN config', () => {
-    expect(normalizeBaasUrl()).toBe(DEFAULT_BAAS_URL);
-    expect(normalizeBaasUrl('http://localhost:3000///')).toBe('http://localhost:3000');
-    expect(() => normalizeBaasUrl('ftp://localhost:3000')).toThrow(/Invalid BAAS_URL/);
+  it('normalizes FREEBASE_URL and validates required FREEBASE_TOKEN config', () => {
+    expect(normalizeFreebaseUrl()).toBe(DEFAULT_FREEBASE_URL);
+    expect(normalizeFreebaseUrl('http://localhost:3000///')).toBe(
+      'http://localhost:3000',
+    );
+    expect(() => normalizeFreebaseUrl('ftp://localhost:3000')).toThrow(
+      /Invalid FREEBASE_URL/,
+    );
 
     const missing = resolveMcpCliConfig({});
     expect(missing.ok).toBe(false);
     if (!missing.ok) {
-      expect(missing.errorMessage).toContain('BAAS_API_TOKEN');
+      expect(missing.errorMessage).toContain('FREEBASE_TOKEN');
     }
 
     const valid = resolveMcpCliConfig({
-      BAAS_URL: 'https://api.example.com/',
-      BAAS_API_TOKEN: `  ${VALID_TOKEN}  `,
+      FREEBASE_URL: 'https://api.example.com/',
+      FREEBASE_TOKEN: `  ${VALID_TOKEN}  `,
     });
     expect(valid).toEqual({
       ok: true,
       config: {
-        baasUrl: 'https://api.example.com',
+        freebaseUrl: 'https://api.example.com',
         apiToken: VALID_TOKEN,
       },
     });
@@ -286,7 +290,7 @@ describe('@baas/mcp stdio server', () => {
     const stderrCollector = collectStream(errorOutput);
 
     const server = startMcpStdioServer({
-      baasUrl: `${baseUrl}///`,
+      freebaseUrl: `${baseUrl}///`,
       apiToken: VALID_TOKEN,
       input,
       output,
@@ -358,7 +362,7 @@ describe('@baas/mcp stdio server', () => {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'baas-mcp', version: '0.1.0' },
+        serverInfo: { name: 'freebase-mcp', version: '0.1.0' },
       },
     });
 
@@ -429,7 +433,7 @@ describe('@baas/mcp stdio server', () => {
     const stderrCollector = collectStream(errorOutput);
 
     const server = startMcpStdioServer({
-      baasUrl: baseUrl,
+      freebaseUrl: baseUrl,
       apiToken: FORBIDDEN_TOKEN,
       input,
       output,
@@ -477,7 +481,7 @@ describe('@baas/mcp stdio server', () => {
     const netStdoutCollector = collectStream(netOut);
 
     const unreachableServer = startMcpStdioServer({
-      baasUrl: 'http://127.0.0.1:1',
+      freebaseUrl: 'http://127.0.0.1:1',
       apiToken: VALID_TOKEN,
       input: netIn,
       output: netOut,
@@ -505,7 +509,7 @@ describe('@baas/mcp stdio server', () => {
     expect(isRecord(netReply['error']) && netReply['error']['code']).toBe(-32000);
   });
 
-  it('runs cli.ts cleanly as a child process, includes #!/usr/bin/env node shebang, builds executable dist/cli.js, and exits 1 when BAAS_API_TOKEN is missing', async () => {
+  it('runs cli.ts cleanly as a child process, includes #!/usr/bin/env node shebang, builds executable dist/cli.js, and exits 1 when FREEBASE_TOKEN is missing', async () => {
     const srcDir = path.dirname(fileURLToPath(import.meta.url));
     const pkgDir = path.resolve(srcDir, '..');
     const cliPath = path.resolve(srcDir, 'cli.ts');
@@ -515,7 +519,7 @@ describe('@baas/mcp stdio server', () => {
     const pkgJson = JSON.parse(
       readFileSync(path.resolve(pkgDir, 'package.json'), 'utf8'),
     ) as { bin?: Record<string, string>; scripts?: Record<string, string> };
-    expect(pkgJson.bin?.['baas-mcp']).toBe('./dist/cli.js');
+    expect(pkgJson.bin?.['freebase-mcp']).toBe('./dist/cli.js');
     expect(pkgJson.scripts?.['build']).toContain('chmodSync');
 
     const distCliPath = path.resolve(pkgDir, 'dist', 'cli.js');
@@ -540,8 +544,8 @@ describe('@baas/mcp stdio server', () => {
     const directExecResult = await runDirectExecutable(
       distCliPath,
       {
-        BAAS_URL: baseUrl,
-        BAAS_API_TOKEN: VALID_TOKEN,
+        FREEBASE_URL: baseUrl,
+        FREEBASE_TOKEN: VALID_TOKEN,
       },
       `${JSON.stringify({ jsonrpc: '2.0', id: 'bin-exec-1', method: 'initialize' })}\n`,
     );
@@ -553,21 +557,21 @@ describe('@baas/mcp stdio server', () => {
     >;
     expect(directReply['id']).toBe('bin-exec-1');
 
-    // 1. Missing BAAS_API_TOKEN -> exit code 1, stderr message, zero stdout bytes
+    // 1. Missing FREEBASE_TOKEN -> exit code 1, stderr message, zero stdout bytes
     const missingTokenResult = await runCliProcess(cliPath, {
-      BAAS_URL: baseUrl,
-      BAAS_API_TOKEN: '',
+      FREEBASE_URL: baseUrl,
+      FREEBASE_TOKEN: '',
     });
     expect(missingTokenResult.exitCode).toBe(1);
     expect(missingTokenResult.stdout).toBe('');
-    expect(missingTokenResult.stderr).toContain('BAAS_API_TOKEN');
+    expect(missingTokenResult.stderr).toContain('FREEBASE_TOKEN');
 
-    // 2. Valid BAAS_API_TOKEN -> full stdio handshake over child process pipes
+    // 2. Valid FREEBASE_TOKEN -> full stdio handshake over child process pipes
     const validRunResult = await runCliProcess(
       cliPath,
       {
-        BAAS_URL: baseUrl,
-        BAAS_API_TOKEN: VALID_TOKEN,
+        FREEBASE_URL: baseUrl,
+        FREEBASE_TOKEN: VALID_TOKEN,
       },
       [
         JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'initialize' }),
@@ -587,7 +591,7 @@ describe('@baas/mcp stdio server', () => {
     expect(second['id']).toBe(11);
   });
 
-  it('handles id: null, malformed {} objects, batch limits, stdout backpressure on EOF, and never leaks BAAS_API_TOKEN in stderr or stdout', async () => {
+  it('handles id: null, malformed {} objects, batch limits, stdout backpressure on EOF, and never leaks FREEBASE_TOKEN in stderr or stdout', async () => {
     expect(redactSecret(`Header Bearer ${VALID_TOKEN} failed`, VALID_TOKEN)).toBe(
       'Header Bearer [REDACTED] failed',
     );
@@ -606,7 +610,7 @@ describe('@baas/mcp stdio server', () => {
     }));
 
     const server = startMcpStdioServer({
-      baasUrl: baseUrl,
+      freebaseUrl: baseUrl,
       apiToken: VALID_TOKEN,
       input,
       output,
@@ -669,7 +673,7 @@ describe('@baas/mcp stdio server', () => {
     // Only {} and { id: null, method: 'initialize' } hit upstream
     expect(recordedRequests).toHaveLength(2);
 
-    // 5. Verify BAAS_API_TOKEN is strictly scrubbed from stderr & stdout even if echoed in fetch error or 500 body
+    // 5. Verify FREEBASE_TOKEN is strictly scrubbed from stderr & stdout even if echoed in fetch error or 500 body
     let callIdx = 0;
     const leakingFetch: typeof fetch = () => {
       callIdx += 1;
@@ -694,7 +698,7 @@ describe('@baas/mcp stdio server', () => {
     const leakStderrPromise = collectStream(leakErr);
 
     const leakServer = startMcpStdioServer({
-      baasUrl: baseUrl,
+      freebaseUrl: baseUrl,
       apiToken: VALID_TOKEN,
       input: leakIn,
       output: leakOut,

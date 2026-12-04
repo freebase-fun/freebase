@@ -5,12 +5,12 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   JWKS_ROTATION_COOLDOWN_MS,
   WEBSOCKET_CLOSE_UNAUTHORIZED,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type OidcAsymmetricAlg,
   type WebSocketServerMessage,
 } from '../index.js';
@@ -24,8 +24,8 @@ const INTERNAL_CURSOR_SECRET = 'oidc-sso-internal-cursor-secret-0123456789ab';
 
 describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration', () => {
   let pg: TestPostgresInstance;
-  let openServer: BaasServerInstance;
-  let inviteServer: BaasServerInstance;
+  let openServer: FreebaseServerInstance;
+  let inviteServer: FreebaseServerInstance;
   let openWsUrl = '';
   let storageDir = '';
   let adminToken = '';
@@ -143,7 +143,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
 
   beforeAll(async () => {
     pg = await startTestPostgres();
-    storageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-oidc-sso-'));
+    storageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-oidc-sso-'));
 
     await pg.pool.query(`
       CREATE TABLE projects (
@@ -154,7 +154,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
       CREATE INDEX idx_projects_owner_id ON projects (owner_id);
     `);
 
-    openServer = await createBaasServer({
+    openServer = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         jwtSecret: INTERNAL_JWT_SECRET,
@@ -254,7 +254,7 @@ describe('External OIDC & Enterprise SSO (Clerk, Okta, Auth0, Entra) Integration
     expect(aliceRoleRes.status).toBe(201);
 
     // Second server instance in `invite_only` mode with AUTH_EXTERNAL_AUDIENCE for Enterprise SSO
-    inviteServer = await createBaasServer({
+    inviteServer = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         jwtSecret: INTERNAL_JWT_SECRET,

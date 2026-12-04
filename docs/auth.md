@@ -38,8 +38,8 @@ curl -s -X POST http://localhost:3000/system/users \
   }'
 ```
 
-- **Instant session kill:** Changing a user's `password` or setting `"status": "suspended"` via `PATCH /system/users/:id` deletes all of their `system_sessions` rows in the same transaction, logging browser refresh sessions out right away (`system_api_tokens` stay valid across password changes so scripts and CI pipelines don't break). Suspended users immediately fail both JWT and `baas_...` API-token checks on the very next call (`401 UNAUTHORIZED`).
-- **`human` vs `ai` users:** `"kind": "human"` accounts sign in as people with case-insensitive unique emails. `"kind": "ai"` accounts represent bots, scripts, and MCP agents — they cannot use human sign-in flows, authenticate via revocable `baas_...` API tokens, and run strictly under whatever roles and policies you grant them.
+- **Instant session kill:** Changing a user's `password` or setting `"status": "suspended"` via `PATCH /system/users/:id` deletes all of their `system_sessions` rows in the same transaction, logging browser refresh sessions out right away (`system_api_tokens` stay valid across password changes so scripts and CI pipelines don't break). Suspended users immediately fail both JWT and `freebase_...` API-token checks on the very next call (`401 UNAUTHORIZED`).
+- **`human` vs `ai` users:** `"kind": "human"` accounts sign in as people with case-insensitive unique emails. `"kind": "ai"` accounts represent bots, scripts, and MCP agents — they cannot use human sign-in flows, authenticate via revocable `freebase_...` API tokens, and run strictly under whatever roles and policies you grant them.
 
 ### Email & Password Sign-In, Refresh & Logout
 
@@ -97,11 +97,11 @@ curl -s -X POST http://localhost:3000/system/password_reset/confirm \
   -d '{"token": "reset-token-from-email", "new_password": "new-strong-password-456"}'
 ```
 
-### Revocable API Tokens (`baas_...`)
+### Revocable API Tokens (`freebase_...`)
 
 Short 15-minute JWTs fit browser sessions that rotate refresh tokens, while AI agents (Cursor, Claude Desktop), CLI tools, and CI jobs need a revocable Bearer token that doesn't expire mid-task.
 
-Mint a `baas_...` API token with `POST /system/api_tokens`. Admins can mint tokens for any `"ai"` or `"human"` `user_id`; signed-in human users can also mint personal tokens for their own scripts by omitting `user_id` (or passing their own ID):
+Mint a `freebase_...` API token with `POST /system/api_tokens`. Admins can mint tokens for any `"ai"` or `"human"` `user_id`; signed-in human users can also mint personal tokens for their own scripts by omitting `user_id` (or passing their own ID):
 
 ```bash
 curl -s -X POST http://localhost:3000/system/api_tokens \
@@ -114,8 +114,8 @@ curl -s -X POST http://localhost:3000/system/api_tokens \
   }'
 ```
 
-- **Shown once, hashed at rest:** The plaintext `baas_...` token is returned **only** in the `201` creation response. Postgres stores only `token_prefix` and a write-only SHA-256 `token_hash` in `system_api_tokens`, bumping `last_used_at` as requests arrive.
-- **Same Bearer header everywhere:** Pass `Authorization: Bearer baas_...` to any REST route, `GET /system/openapi.json` (and `/system/docs`), `ws://<host>/system/websockets`, `POST /system/mcp`, or `@baas/mcp`.
+- **Shown once, hashed at rest:** The plaintext `freebase_...` token is returned **only** in the `201` creation response. Postgres stores only `token_prefix` and a write-only SHA-256 `token_hash` in `system_api_tokens`, bumping `last_used_at` as requests arrive.
+- **Same Bearer header everywhere:** Pass `Authorization: Bearer freebase_...` to any REST route, `GET /system/openapi.json` (and `/system/docs`), `ws://<host>/system/websockets`, `POST /system/mcp`, or `freebase-mcp`.
 - **Instant revocation:** List metadata rows at `GET /system/api_tokens` and revoke any token immediately with `DELETE /system/api_tokens/:id`. Suspending a user blocks all of their API tokens on the very next request.
 
 ---
@@ -221,7 +221,7 @@ Every passwordless and social login runs one transactional check so duplicate ac
 - `AUTH_REDIRECT_URLS`: comma-separated allowed frontend callback URLs (required for OAuth; allowlists `redirect_to` overrides on magic links)
 - `MAGIC_LINK_URL_BASE`: default magic-link landing URL (`http://localhost:3000/login` default)
 - `MAGIC_LINK_TTL_SECONDS`: magic-link lifetime in seconds (`900` / 15 min default)
-- `BAAS_PUBLIC_URL`: base server URL used to build `${BAAS_PUBLIC_URL}/system/oauth/:provider/callback`
+- `FREEBASE_PUBLIC_URL`: base server URL used to build `${FREEBASE_PUBLIC_URL}/system/oauth/:provider/callback`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: enables `google` when both are set
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`: enables `github` when both are set
 
@@ -235,7 +235,7 @@ Already using **Clerk**, **Auth0**, **WorkOS**, **Okta**, **Microsoft Entra ID**
 
 HTTP requests (`Authorization: Bearer <token>`) and WebSocket connections (`ws://<host>/system/websockets`) run through **one shared Bearer token verifier** in strict order:
 
-1. **`baas_...` API tokens:** Verified by SHA-256 hash in `system_api_tokens` (for AI agents, CLI tools, and scripts).
+1. **`freebase_...` API tokens:** Verified by SHA-256 hash in `system_api_tokens` (for AI agents, CLI tools, and scripts).
 2. **Built-in `HS256` JWTs:** Verified in memory with `JWT_SECRET`.
 3. **External OIDC / JWKS tokens (`AUTH_EXTERNAL_ISSUERS`):**
    - Accepts asymmetric signing algorithms only (`RS256`/`384`/`512`, `PS256`/`384`/`512`, `ES256`/`384`/`512`, `EdDSA` — symmetric `HS*` and `none` are always rejected so algorithm-confusion attacks are impossible).

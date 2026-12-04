@@ -3,13 +3,13 @@ description: "Steering file: ambient architectural context every agent loads. Tr
 alwaysApply: true
 ---
 
-# Backend-in-a-Box steering context
+# Freebase steering context
 
 Durable ground truth loaded into every agent's context. Full detail lives in `docs/architecture.md`. When an architectural decision changes, update this file (or add an ADR under `docs/architecture/adr/`) — do NOT let truth drift across docs.
 
 ## What it is
 
-Fully open-source backend in a box: point it at an existing Postgres, get an instant backend. AI-first (everything manageable through API/CLI), config stored as data, spreadsheet-style admin UI. Modular & extensible.
+Freebase is a fully open-source backend in a box: point it at an existing Postgres, get an instant backend. AI-first (everything manageable through API/CLI), config stored as data, spreadsheet-style admin UI. Modular & extensible.
 
 ## Stack
 
@@ -52,5 +52,4 @@ Fully open-source backend in a box: point it at an existing Postgres, get an ins
 
 ## Open decisions
 
-- Final public project name (currently `Backend-in-a-Box` / `@baas/*`; licensed Apache-2.0)
 - Frontend framework choice (React vs Svelte) for Admin UI and public docs site

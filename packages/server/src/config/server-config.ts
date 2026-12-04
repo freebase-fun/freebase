@@ -217,16 +217,16 @@ export function loadServerConfig(
   const s3ForcePathStyle =
     overrides.s3ForcePathStyle ?? parseBoolean(env.S3_FORCE_PATH_STYLE, false);
 
-  const rawBaasPublicUrl =
-    overrides.baasPublicUrl !== undefined
-      ? nonEmptyString(overrides.baasPublicUrl)
-      : nonEmptyString(env.BAAS_PUBLIC_URL);
-  let baasPublicUrl: string | undefined;
-  if (rawBaasPublicUrl !== undefined) {
-    baasPublicUrl = validateHttpUrl(rawBaasPublicUrl, 'BAAS_PUBLIC_URL').replace(
-      /\/+$/,
-      '',
-    );
+  const rawFreebasePublicUrl =
+    overrides.freebasePublicUrl !== undefined
+      ? nonEmptyString(overrides.freebasePublicUrl)
+      : nonEmptyString(env.FREEBASE_PUBLIC_URL);
+  let freebasePublicUrl: string | undefined;
+  if (rawFreebasePublicUrl !== undefined) {
+    freebasePublicUrl = validateHttpUrl(
+      rawFreebasePublicUrl,
+      'FREEBASE_PUBLIC_URL',
+    ).replace(/\/+$/, '');
   }
 
   const isProduction = env.NODE_ENV === 'production';
@@ -469,7 +469,7 @@ export function loadServerConfig(
     websocketsHeartbeatMs:
       overrides.websocketsHeartbeatMs ??
       parsePositiveInt(env.WEBSOCKETS_HEARTBEAT_MS, 30000),
-    baasPublicUrl,
+    freebasePublicUrl,
     triggersWorkerEnabled:
       overrides.triggersWorkerEnabled ?? parseBoolean(env.TRIGGERS_WORKER_ENABLED, true),
     triggersPollIntervalMs:
@@ -989,7 +989,7 @@ export interface ServerConfig {
   websocketsMaxConnections: number;
   websocketsMaxSubscriptionsPerConnection: number;
   websocketsHeartbeatMs: number;
-  baasPublicUrl?: string;
+  freebasePublicUrl?: string;
   triggersWorkerEnabled: boolean;
   triggersPollIntervalMs: number;
   triggersConcurrency: number;
@@ -1571,7 +1571,7 @@ const SERVER_CONFIG_SPEC_MAP: {
     defaultValue: 'Unset',
     productionRequirement: 'Optional (recommended in production)',
     description:
-      'Optional HMAC-SHA256 signing secret used to sign outbound requests (`X-Baas-Signature`) when `EMAIL_TRANSPORT=webhook`.',
+      'Optional HMAC-SHA256 signing secret used to sign outbound requests (`X-Freebase-Signature`) when `EMAIL_TRANSPORT=webhook`.',
   },
   storageDriver: {
     envVar: 'STORAGE_DRIVER',
@@ -1681,14 +1681,14 @@ const SERVER_CONFIG_SPEC_MAP: {
     description:
       'Interval in milliseconds between server WebSocket heartbeat pings; unresponsive peers are terminated.',
   },
-  baasPublicUrl: {
-    envVar: 'BAAS_PUBLIC_URL',
-    configKey: 'baasPublicUrl',
+  freebasePublicUrl: {
+    envVar: 'FREEBASE_PUBLIC_URL',
+    configKey: 'freebasePublicUrl',
     category: 'Triggers & Automations',
     defaultValue: 'http://localhost:<PORT>',
     productionRequirement: 'Optional',
     description:
-      'Base URL sent in outbound trigger `auth.baas_url` payloads, used to build `${BAAS_PUBLIC_URL}/system/oauth/:provider/callback` redirect URIs and `Secure` OAuth state cookies (`http://localhost:<PORT>` when unset).',
+      'Base URL sent in outbound trigger `auth.freebase_url` payloads, used to build `${FREEBASE_PUBLIC_URL}/system/oauth/:provider/callback` redirect URIs and `Secure` OAuth state cookies (`http://localhost:<PORT>` when unset).',
   },
   triggersWorkerEnabled: {
     envVar: 'TRIGGERS_WORKER_ENABLED',

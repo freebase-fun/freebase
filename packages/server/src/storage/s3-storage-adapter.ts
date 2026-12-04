@@ -358,7 +358,7 @@ async function stagePutPayload(
       }
 
       if (spoolHandle === null) {
-        spoolPath = path.join(os.tmpdir(), `baas-s3-spool-${randomUUID()}`);
+        spoolPath = path.join(os.tmpdir(), `freebase-s3-spool-${randomUUID()}`);
         spoolHandle = await open(spoolPath, 'wx', 0o600);
         for (const buffered of memoryChunks) {
           await writeAllToHandle(spoolHandle, buffered);

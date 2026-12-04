@@ -1,4 +1,4 @@
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadServerConfig } from '../config/server-config.js';
@@ -404,7 +404,7 @@ describe('DatabaseClient & Live Postgres Schema Introspection', () => {
     const badConfig = loadServerConfig(
       {},
       {
-        databaseUrl: 'postgres://invalid:invalid@127.0.0.1:1/baas_missing',
+        databaseUrl: 'postgres://invalid:invalid@127.0.0.1:1/freebase_missing',
         startupMaxRetries: 1,
         startupRetryDelayMs: 15,
       },

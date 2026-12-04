@@ -1286,20 +1286,20 @@ describe('createWebhookEmailProvider', () => {
     const [, init1] = fetchSpy.mock.calls[0] as [string, RequestInit];
     const rawBody1 = init1.body as string;
     const headers1 = init1.headers as Record<string, string>;
-    expect(headers1['X-Baas-Event-Id']).toBe('email-uuid-123');
-    expect(headers1['X-Baas-Event']).toBe('email.send');
-    expect(headers1['X-Baas-Signature']).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+    expect(headers1['X-Freebase-Event-Id']).toBe('email-uuid-123');
+    expect(headers1['X-Freebase-Event']).toBe('email.send');
+    expect(headers1['X-Freebase-Signature']).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
     expect(
       verifySignedWebhookSignature({
         rawBody: rawBody1,
-        signatureHeader: headers1['X-Baas-Signature'] ?? '',
+        signatureHeader: headers1['X-Freebase-Signature'] ?? '',
         signingSecret: webhookSecret,
       }),
     ).toBe(true);
     expect(
       verifySignedWebhookSignature({
         rawBody: `${rawBody1}tampered`,
-        signatureHeader: headers1['X-Baas-Signature'] ?? '',
+        signatureHeader: headers1['X-Freebase-Signature'] ?? '',
         signingSecret: webhookSecret,
       }),
     ).toBe(false);
@@ -1505,7 +1505,7 @@ describe('smtp provider and isPermanentEmailError classification', () => {
 
 describe('loadServerConfig email configuration', () => {
   const baseEnv = {
-    DATABASE_URL: 'postgres://baas:baas@localhost:5432/baas',
+    DATABASE_URL: 'postgres://freebase:freebase@localhost:5432/freebase',
   };
 
   it('accepts all eight EMAIL_TRANSPORT values and defaults to log', () => {
@@ -2853,7 +2853,7 @@ describe('createEmailService unit behavior', () => {
         return {
           rows: [
             {
-              __baas_ctid: '(0,1)',
+              __freebase_ctid: '(0,1)',
               id: '8f14e45f-ceea-467f-a8f8-17b5b43c90e1',
               status: 'pending',
               to_address: asRequiredStringParam(compiled.parameters[0]),
@@ -3295,7 +3295,7 @@ describe('createEmailService unit behavior', () => {
         return {
           rows: [
             {
-              __baas_ctid: '(0,1)',
+              __freebase_ctid: '(0,1)',
               id: '8f14e45f-ceea-467f-a8f8-17b5b43c90e1',
               status: 'pending',
               to_address: asRequiredStringParam(compiled.parameters[0]),
@@ -3455,7 +3455,7 @@ describe('createEmailService unit behavior', () => {
         return {
           rows: [
             {
-              __baas_ctid: `(0,${seq})`,
+              __freebase_ctid: `(0,${seq})`,
               id,
               status: 'pending',
               to_address: toAddress,

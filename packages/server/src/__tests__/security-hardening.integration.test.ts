@@ -1,12 +1,12 @@
 import { performance } from 'node:perf_hooks';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  createBaasServer,
+  createFreebaseServer,
   hashPassword,
   loadServerConfig,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type ServerPlugin,
   type WriteLifecycleEvent,
 } from '../index.js';
@@ -55,7 +55,7 @@ function readBody<T>(res: { body: T }): T {
 
 describe('Security & Cleanup Hardening End-to-End Integration', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
 
   let adminAccessToken = '';
   let adminUserId = '';
@@ -86,7 +86,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
   beforeAll(async () => {
     pg = await startTestPostgres();
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         databasePoolMax: 2,
@@ -181,7 +181,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -1647,7 +1647,7 @@ describe('Security & Cleanup Hardening End-to-End Integration', () => {
       const validProdJwtSecret = 'prod-jwt-secret-with-strong-entropy-0123456789';
       const baseProdEnv: NodeJS.ProcessEnv = {
         NODE_ENV: 'production',
-        DATABASE_URL: 'postgres://localhost:5432/baas',
+        DATABASE_URL: 'postgres://localhost:5432/freebase',
       };
 
       // Rejects .env.example placeholder JWT_SECRET (even though >= 32 chars)

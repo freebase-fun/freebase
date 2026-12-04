@@ -45,7 +45,7 @@ import {
 
 const SYSTEM_PREFIX = 'system_';
 const SCHEMA_DDL_LOCK_TIMEOUT = '3000ms';
-const SCHEMA_DDL_LOCK_NAMESPACE = 'baas_schema_ddl';
+const SCHEMA_DDL_LOCK_NAMESPACE = 'freebase_schema_ddl';
 
 export interface CreateFieldReferenceInput {
   table: string;

@@ -2,10 +2,10 @@
 
 Give Cursor, Claude Desktop, or your own agent live access to your backend without handing over a database password or admin keys.
 
-Every AI agent signs in as an `"ai"` user in `system_users` with its own revocable `baas_...` API token. It runs through the **exact same** roles, row filters, column masks, and after-save `checkFilter` rollbacks as any human user — plus extra safety brakes so a confused prompt can't wipe tables by mistake.
+Every AI agent signs in as an `"ai"` user in `system_users` with its own revocable `freebase_...` API token. It runs through the **exact same** roles, row filters, column masks, and after-save `checkFilter` rollbacks as any human user — plus extra safety brakes so a confused prompt can't wipe tables by mistake.
 
 ```text
-Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (@baas/mcp) → Token Check ("ai" user) → Access Gate → Query / Write / Schema → Postgres
+Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (freebase-mcp) → Token Check ("ai" user) → Access Gate → Query / Write / Schema → Postgres
 ```
 
 - **Same rules, one place:** No separate "AI config file" to keep in sync. Edit a policy row in Postgres and the agent's allowed tables, columns, and tools update on the very next call.
@@ -118,7 +118,7 @@ Because permissions combine additively, you can give a role baseline read access
 
 ---
 
-### Step 3: Mint a Revocable `baas_...` API Token (`POST /system/api_tokens`)
+### Step 3: Mint a Revocable `freebase_...` API Token (`POST /system/api_tokens`)
 
 Mint a long-lived Bearer token for your AI user (with an optional TTL via `expires_in_seconds` or an exact `expires_at` timestamp):
 
@@ -136,12 +136,12 @@ curl -s -X POST http://localhost:3000/system/api_tokens \
 ```json
 {
   "data": {
-    "token": "baas_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c",
+    "token": "freebase_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c",
     "api_token": {
       "id": "5c1d7e2a-8b4f-4e9a-9c3d-1a2b3c4d5e6f",
       "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
       "name": "cursor-triage-agent",
-      "token_prefix": "baas_9f8e7d6",
+      "token_prefix": "freebase_9f8e7d6",
       "expires_at": "2027-02-28T10:00:00.000Z",
       "last_used_at": null,
       "created_at": "2026-11-30T10:00:00.000Z"
@@ -152,7 +152,7 @@ curl -s -X POST http://localhost:3000/system/api_tokens \
 
 - **Copy `data.token` now:** Plaintext tokens are returned **once** at creation. Postgres stores only `token_prefix` and a SHA-256 `token_hash` (strictly write-only — never returned on reads or filterable).
 - **Audit & revoke at `/system/api_tokens`:** Using a token updates `last_used_at` (throttled to once per minute under heavy concurrency). List active tokens at `GET /system/api_tokens` and revoke one right away with `DELETE /system/api_tokens/:id` (or suspend the user at `PATCH /system/users/:id` with `{"status": "suspended"}`).
-- **Human scripts & CI too:** `"human"` users can also use `baas_...` tokens on normal REST endpoints (`/posts`, `/system/batch`, `/system/files/upload`) for CLI scripts and CI jobs (omitting `user_id` mints a token for the signed-in caller if their policy allows `create` on `system_api_tokens`). Only `/system/mcp` requires `"kind": "ai"`.
+- **Human scripts & CI too:** `"human"` users can also use `freebase_...` tokens on normal REST endpoints (`/posts`, `/system/batch`, `/system/files/upload`) for CLI scripts and CI jobs (omitting `user_id` mints a token for the signed-in caller if their policy allows `create` on `system_api_tokens`). Only `/system/mcp` requires `"kind": "ai"`.
 
 ---
 
@@ -162,7 +162,7 @@ You have two ways to connect depending on what your MCP host supports. Both hit 
 
 #### Option A: Direct Streamable HTTP (`POST /system/mcp`)
 
-For clients that speak MCP over HTTP (Cursor, custom TypeScript/Python agents, remote cloud runners), point directly at `/system/mcp` with `Authorization: Bearer baas_...`:
+For clients that speak MCP over HTTP (Cursor, custom TypeScript/Python agents, remote cloud runners), point directly at `/system/mcp` with `Authorization: Bearer freebase_...`:
 
 ```json
 {
@@ -170,16 +170,16 @@ For clients that speak MCP over HTTP (Cursor, custom TypeScript/Python agents, r
     "my-backend": {
       "url": "http://localhost:3000/system/mcp",
       "headers": {
-        "Authorization": "Bearer baas_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c"
+        "Authorization": "Bearer freebase_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c"
       }
     }
   }
 }
 ```
 
-#### Option B: Local Stdio Bridge (`@baas/mcp`)
+#### Option B: Local Stdio Bridge (`freebase-mcp`)
 
-For desktop apps that launch local stdio subprocesses (Claude Desktop, CLI agents, or Cursor stdio mode), run the zero-dependency `@baas/mcp` bridge with `BAAS_URL` and `BAAS_API_TOKEN`:
+For desktop apps that launch local stdio subprocesses (Claude Desktop, CLI agents, or Cursor stdio mode), run the zero-dependency `freebase-mcp` bridge with `FREEBASE_URL` and `FREEBASE_TOKEN`:
 
 ```json
 {
@@ -188,15 +188,15 @@ For desktop apps that launch local stdio subprocesses (Claude Desktop, CLI agent
       "command": "node",
       "args": ["/absolute/path/to/packages/mcp/dist/cli.js"],
       "env": {
-        "BAAS_URL": "http://localhost:3000",
-        "BAAS_API_TOKEN": "baas_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c"
+        "FREEBASE_URL": "http://localhost:3000",
+        "FREEBASE_TOKEN": "freebase_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c"
       }
     }
   }
 }
 ```
 
-_(Once published to npm, `"command": "npx", "args": ["-y", "@baas/mcp"]` works the exact same way.)_
+_(Once published to npm, `"command": "npx", "args": ["-y", "freebase-mcp"]` works the exact same way.)_
 
 ---
 
@@ -209,7 +209,7 @@ When an MCP client calls `tools/list`, the server checks the AI user's live poli
 | Tool                                                                                                                                                                                                   | Shown When                           | Safety Hint              | What It Does                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_tables`                                                                                                                                                                                          | Always (for `"ai"` users)            | `readOnlyHint: true`     | Lists **only** tables/views where this AI user has >= 1 allowed action, plus allowed actions, readable/writable columns (never write-only secrets like `password_hash` or `token_hash`), primary keys, and permitted relations. |
-| `query_records`                                                                                                                                                                                        | Can `read` >= 1 table                | `readOnlyHint: true`     | Lists, filters (`@baas/filters` camelCase JSON), sorts, pages (`limit`/`offset`/`after`/`count`), joins (`select`/`include`), or summarizes (`aggregate`/`groupBy`) permitted rows.                                             |
+| `query_records`                                                                                                                                                                                        | Can `read` >= 1 table                | `readOnlyHint: true`     | Lists, filters (`@freebase-fun/filters` camelCase JSON), sorts, pages (`limit`/`offset`/`after`/`count`), joins (`select`/`include`), or summarizes (`aggregate`/`groupBy`) permitted rows.                                     |
 | `get_record`                                                                                                                                                                                           | Can `read` >= 1 table                | `readOnlyHint: true`     | Fetches one permitted record by `id` (with optional `select` and `include`).                                                                                                                                                    |
 | `create_record`                                                                                                                                                                                        | Can `create` >= 1 writable table     | `destructiveHint: false` | Inserts a record (including transactional nested writes) and enforces `checkFilter`.                                                                                                                                            |
 | `update_record`                                                                                                                                                                                        | Can `update` >= 1 table              | `destructiveHint: false` | Updates a permitted record by `id` (including nested writes) and enforces `checkFilter`.                                                                                                                                        |

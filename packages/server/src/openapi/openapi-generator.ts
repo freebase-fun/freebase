@@ -429,7 +429,7 @@ export function generateOpenApiDocument(
   return {
     openapi: '3.1.0',
     info: {
-      title: options?.title ?? 'Backend-in-a-Box API',
+      title: options?.title ?? 'Freebase API',
       version: options?.version ?? '0.1.0',
       description:
         options?.description ??
@@ -442,7 +442,7 @@ export function generateOpenApiDocument(
           scheme: 'bearer',
           bearerFormat: 'JWT',
           description:
-            'Short-lived access JWT (from POST /system/login), external OIDC / SSO Bearer JWT (configured via AUTH_EXTERNAL_ISSUERS), or revocable baas_... API token (from POST /system/api_tokens)',
+            'Short-lived access JWT (from POST /system/login), external OIDC / SSO Bearer JWT (configured via AUTH_EXTERNAL_ISSUERS), or revocable freebase_... API token (from POST /system/api_tokens)',
         },
       },
       schemas,
@@ -2192,7 +2192,7 @@ function buildSystemApiTokensMintPathItem(
   return {
     post: {
       tags: ['Auth'],
-      summary: 'Mint a revocable baas_... API token for an AI or human user',
+      summary: 'Mint a revocable freebase_... API token for an AI or human user',
       requestBody: {
         required: true,
         content: {
@@ -2247,7 +2247,8 @@ function buildSystemApiTokensMintPathItem(
                     properties: {
                       token: {
                         type: 'string',
-                        description: 'Plaintext baas_... API token (returned only once)',
+                        description:
+                          'Plaintext freebase_... API token (returned only once)',
                       },
                       api_token: {
                         $ref: `#/components/schemas/${rowSchemaName}`,

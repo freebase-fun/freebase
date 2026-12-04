@@ -83,3 +83,19 @@ Before writing a line, ask: *would a technical co-founder actually say this out 
   - Triggers point to `.env` vars.
   - `$ENV.URL` so Dev and Prod keep separate URLs.
 Done When: Migrations are all-or-nothing and triggers work across envs.
+
+### 3. Decisions & Next Steps (recommend, don't dump facts)
+
+**Bad (fact dump — leaves the user guessing what to do):**
+- Main history is already in the new repo.
+- One unmerged branch (`gui-mvp`) is still local.
+- Deleting the old repo wipes old PR comments.
+- If you don't care about those, you're good to delete it.
+
+**Good (clear recommendation + action order):**
+Here's what I recommend:
+1. **Back up `gui-mvp` first** — It has your Admin UI prototype. Takes 2 seconds to push so you don't lose it.
+2. **Then delete the old repo** — Everything else is safely moved over.
+3. **Merge the rename PR** — Once CI turns green.
+
+Want me to push `gui-mvp` right now?

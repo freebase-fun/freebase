@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS system_emails (
 
 Queue an email for background delivery (defaults to sending from `EMAIL_FROM`).
 
-- **Auth:** Bearer JWT or `baas_...` API token with `create` permission on `system_emails` (plus `read` permission on `system_files` when using `attachments`).
+- **Auth:** Bearer JWT or `freebase_...` API token with `create` permission on `system_emails` (plus `read` permission on `system_files` when using `attachments`).
 
 ```yaml
 # Request Body (application/json)
@@ -220,11 +220,11 @@ Built-in providers:
 
 When `EMAIL_WEBHOOK_SECRET` is set, outbound webhook POSTs include the same HMAC-SHA256 signing headers used by `system_triggers`:
 
-- `X-Baas-Event-Id`: email UUID
-- `X-Baas-Event`: `email.send`
-- `X-Baas-Timestamp`: Unix epoch seconds
-- `X-Baas-Signature`: `t=<ts>,v1=<hex-hmac-of-ts-dot-raw-body>`
-- `X-Baas-Signature-256`: `<hex-hmac-of-raw-body>`
+- `X-Freebase-Event-Id`: email UUID
+- `X-Freebase-Event`: `email.send`
+- `X-Freebase-Timestamp`: Unix epoch seconds
+- `X-Freebase-Signature`: `t=<ts>,v1=<hex-hmac-of-ts-dot-raw-body>`
+- `X-Freebase-Signature-256`: `<hex-hmac-of-raw-body>`
 
 Your relay, Cloudflare Worker, or Lambda can verify signatures with the same logic as trigger webhooks and optionally return `{ "id": "..." }` so the server saves `provider_message_id`.
 
@@ -241,7 +241,7 @@ EMAIL_PASSWORD_RESET_TEMPLATE_ID=password-reset-v1
 EMAIL_MAGIC_LINK_TEMPLATE_ID=magic-link-v1
 ```
 
-BaaS sends your `templateId` with:
+Freebase sends your `templateId` with:
 
 ```json
 {
@@ -291,7 +291,7 @@ Want to verify a real email landing in your inbox?
      -H "Content-Type: application/json" \
      -d '{
        "to": "you@example.com",
-       "subject": "Hello from BaaS!",
+       "subject": "Hello from Freebase!",
        "text": "Queued in Postgres and delivered via Resend.",
        "idempotencyKey": "smoke-test-1"
      }'

@@ -1,16 +1,16 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: baas-dev-postgres
+    container_name: freebase-dev-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: baas
-      POSTGRES_PASSWORD: baas_dev_password
-      POSTGRES_DB: baas
+      POSTGRES_USER: freebase
+      POSTGRES_PASSWORD: freebase_dev_password
+      POSTGRES_DB: freebase
     ports:
       - '54340:5432'
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U baas -d baas']
+      test: ['CMD-SHELL', 'pg_isready -U freebase -d freebase']
       interval: 2s
       timeout: 3s
       retries: 15

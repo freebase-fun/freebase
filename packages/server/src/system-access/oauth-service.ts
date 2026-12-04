@@ -13,7 +13,7 @@ import {
   resolveVerifiedHumanUserInTransaction,
 } from './identity-resolver.js';
 
-export const OAUTH_STATE_COOKIE_NAME = 'baas_oauth_state';
+export const OAUTH_STATE_COOKIE_NAME = 'freebase_oauth_state';
 export const MAX_OAUTH_RESPONSE_BYTES = 262_144;
 
 const OAUTH_STATE_TTL_SECONDS = 600;
@@ -520,7 +520,7 @@ async function exchangeGithubCode(
   const ghHeaders = {
     Authorization: `Bearer ${accessToken}`,
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'backend-in-a-box',
+    'User-Agent': 'freebase',
   };
 
   const [userRes, emailsRes] = await Promise.all([
@@ -769,21 +769,21 @@ function hasHttpsForwardedProto(req: Request): boolean {
 
 function isHttpsContext(
   req: Request,
-  config: Pick<ServerConfig, 'baasPublicUrl'>,
+  config: Pick<ServerConfig, 'freebasePublicUrl'>,
 ): boolean {
-  if (config.baasPublicUrl) {
-    return config.baasPublicUrl.toLowerCase().startsWith('https://');
+  if (config.freebasePublicUrl) {
+    return config.freebasePublicUrl.toLowerCase().startsWith('https://');
   }
   return req.protocol === 'https' || hasHttpsForwardedProto(req);
 }
 
 function buildProviderCallbackUrl(
   req: Request,
-  config: Pick<ServerConfig, 'baasPublicUrl' | 'port'>,
+  config: Pick<ServerConfig, 'freebasePublicUrl' | 'port'>,
   provider: SocialOAuthProviderName,
 ): string {
-  if (config.baasPublicUrl) {
-    return `${config.baasPublicUrl}/system/oauth/${provider}/callback`;
+  if (config.freebasePublicUrl) {
+    return `${config.freebasePublicUrl}/system/oauth/${provider}/callback`;
   }
   const origin = resolveSafeRequestOrigin(req, config);
   return `${origin}/system/oauth/${provider}/callback`;
@@ -791,7 +791,7 @@ function buildProviderCallbackUrl(
 
 function resolveSafeRequestOrigin(
   req: Request,
-  config: Pick<ServerConfig, 'baasPublicUrl' | 'port'>,
+  config: Pick<ServerConfig, 'freebasePublicUrl' | 'port'>,
 ): string {
   const proto = isHttpsContext(req, config) ? 'https' : 'http';
   const fallbackOrigin = `${proto}://localhost:${config.port}`;

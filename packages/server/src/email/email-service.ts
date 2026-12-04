@@ -3,7 +3,7 @@ import {
   combineFiltersWithAnd,
   combineFiltersWithOr,
   type FilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import { sql, type Expression, type SqlBool } from 'kysely';
 import type { AccessDecision } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';
@@ -885,7 +885,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           )
           ${onConflictClause}
           RETURNING
-            ctid::text AS __baas_ctid,
+            ctid::text AS __freebase_ctid,
             id,
             status,
             to_address,
@@ -901,7 +901,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
           if (validated.idempotencyKey) {
             const existingRes = await sql<RawExistingIdempotentEmailDbRow>`
               SELECT
-                ctid::text AS __baas_ctid,
+                ctid::text AS __freebase_ctid,
                 id,
                 status,
                 to_address,
@@ -922,7 +922,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
             if (existingRow) {
               if (!actor.isAdmin && effectiveCheckFilter !== null) {
                 await verifyRowSatisfiesCheckFilter(
-                  existingRow.__baas_ctid,
+                  existingRow.__freebase_ctid,
                   effectiveCheckFilter,
                   emailTable,
                   trx,
@@ -951,7 +951,7 @@ export function createEmailService(deps: EmailServiceDependencies): EmailService
 
         if (!actor.isAdmin && effectiveCheckFilter !== null) {
           await verifyRowSatisfiesCheckFilter(
-            insertedRow.__baas_ctid,
+            insertedRow.__freebase_ctid,
             effectiveCheckFilter,
             emailTable,
             trx,
@@ -1784,7 +1784,7 @@ interface RawSummaryEmailDbRow {
 }
 
 interface RawInsertedEmailDbRow extends RawSummaryEmailDbRow {
-  __baas_ctid: string;
+  __freebase_ctid: string;
 }
 
 interface RawExistingIdempotentEmailDbRow extends RawInsertedEmailDbRow {

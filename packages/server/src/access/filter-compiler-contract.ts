@@ -1,4 +1,4 @@
-import type { FilterNode } from '@baas/filters';
+import type { FilterNode } from '@freebase-fun/filters';
 import type { Expression, SqlBool } from 'kysely';
 import type { AccessGate } from './access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';

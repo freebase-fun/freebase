@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
-  type BaasServerInstance,
+  createFreebaseServer,
+  type FreebaseServerInstance,
   type CreateRelationshipResult,
   type DeleteFieldResult,
   type DeleteRelationshipResult,
@@ -184,7 +184,7 @@ function readBody<T>(res: { body: T }): T {
 
 describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let storageDir = '';
 
   let adminToken = '';
@@ -197,10 +197,10 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
   let customerFkConstraintName = '';
 
   beforeAll(async () => {
-    storageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-schema-storage-'));
+    storageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-schema-storage-'));
     pg = await startTestPostgres();
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         enableSystemTables: true,
@@ -244,7 +244,7 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       try {
         await (pg as TestPostgresInstance | undefined)?.stop();
@@ -1082,25 +1082,25 @@ describe('Schema Builder API (/system/schema/*) Real-Postgres Integration', () =
       await pg.pool.query(`
         DO $$
         BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'baas_readonly_tester') THEN
-            CREATE ROLE baas_readonly_tester LOGIN PASSWORD 'readonly_test_pw_123';
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'freebase_readonly_tester') THEN
+            CREATE ROLE freebase_readonly_tester LOGIN PASSWORD 'readonly_test_pw_123';
           END IF;
         END
         $$;
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;
         GRANT ALL ON SCHEMA public TO CURRENT_USER;
-        REVOKE CREATE ON SCHEMA public FROM baas_readonly_tester;
-        GRANT USAGE ON SCHEMA public TO baas_readonly_tester;
-        GRANT SELECT ON ALL TABLES IN SCHEMA public TO baas_readonly_tester;
+        REVOKE CREATE ON SCHEMA public FROM freebase_readonly_tester;
+        GRANT USAGE ON SCHEMA public TO freebase_readonly_tester;
+        GRANT SELECT ON ALL TABLES IN SCHEMA public TO freebase_readonly_tester;
       `);
 
       const restrictedUrl = new URL(pg.connectionString);
-      restrictedUrl.username = 'baas_readonly_tester';
+      restrictedUrl.username = 'freebase_readonly_tester';
       restrictedUrl.password = 'readonly_test_pw_123';
 
-      let restrictedServer: BaasServerInstance | undefined;
+      let restrictedServer: FreebaseServerInstance | undefined;
       try {
-        restrictedServer = await createBaasServer({
+        restrictedServer = await createFreebaseServer({
           config: {
             databaseUrl: restrictedUrl.toString(),
             enableSystemTables: false,

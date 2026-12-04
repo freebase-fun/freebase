@@ -6,12 +6,12 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMcpStdioBridge } from '@baas/mcp';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { createMcpStdioBridge } from 'freebase-mcp';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   MAX_MCP_BATCH_SIZE,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
 } from '../index.js';
 
 interface ApiItemResponse<T = Record<string, unknown>> {
@@ -138,7 +138,7 @@ function waitMs(ms: number): Promise<void> {
 
 describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let tempStorageDir = '';
 
   let adminAccessToken = '';
@@ -157,7 +157,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
 
   beforeAll(async () => {
     pg = await startTestPostgres();
-    tempStorageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-ai-mcp-storage-'));
+    tempStorageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-ai-mcp-storage-'));
 
     await pg.pool.query(`
       CREATE TABLE articles (
@@ -185,7 +185,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       );
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       env: {
         DATABASE_URL: pg.connectionString,
         BOOTSTRAP_OPEN_ACCESS: 'false',
@@ -265,7 +265,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     }
   });
 
-  it('1. creates an "ai" user, assigns role + policy, mints a baas_... token, conceals token_hash, and updates last_used_at on use', async () => {
+  it('1. creates an "ai" user, assigns role + policy, mints a freebase_... token, conceals token_hash, and updates last_used_at on use', async () => {
     // Create "ai" user
     const createAiRes = await request(server.app)
       .post('/system/users')
@@ -295,7 +295,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       .send({
         user_id: aiUserId,
         name: 'bypass-attempt',
-        token_prefix: 'baas_fake',
+        token_prefix: 'freebase_fake',
         token_hash: 'deadbeef',
       });
     expect(directCreateAttempt.status).toBe(400);
@@ -407,7 +407,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(mintRes.status).toBe(201);
     const minted = readBody<ApiItemResponse<MintedTokenPayload>>(mintRes).data;
 
-    expect(minted.token.startsWith('baas_')).toBe(true);
+    expect(minted.token.startsWith('freebase_')).toBe(true);
     expect(minted.token.length).toBeGreaterThan(32);
     expect(minted.api_token.user_id).toBe(aiUserId);
     expect(minted.api_token.name).toBe('cursor-triage-bot');
@@ -441,7 +441,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     const immutablePatch = await request(server.app)
       .patch(`/system/api_tokens/${aiApiTokenId}`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
-      .send({ token_prefix: 'baas_tamper' });
+      .send({ token_prefix: 'freebase_tamper' });
     expect(immutablePatch.status).toBe(422);
 
     // Use the AI token once and verify last_used_at updates automatically
@@ -465,7 +465,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(typeof tokenAfter.last_used_at).toBe('string');
   });
 
-  it('2. allows human baas_... API tokens on REST routes while rejecting anonymous (401) and human tokens (403 FORBIDDEN) on /system/mcp', async () => {
+  it('2. allows human freebase_... API tokens on REST routes while rejecting anonymous (401) and human tokens (403 FORBIDDEN) on /system/mcp', async () => {
     // Create a human user + self-service token minting & article read policy
     const createHumanRes = await request(server.app)
       .post('/system/users')
@@ -542,7 +542,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(anonMcpRes.status).toBe(401);
     expect(readBody<ApiErrorResponse>(anonMcpRes).error.code).toBe('UNAUTHORIZED');
 
-    // Human baas_... API token on POST /system/mcp -> 403 FORBIDDEN
+    // Human freebase_... API token on POST /system/mcp -> 403 FORBIDDEN
     const humanTokenMcpRes = await request(server.app)
       .post('/system/mcp')
       .set('Authorization', `Bearer ${humanApiToken}`)
@@ -572,7 +572,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(aiDeleteMcpRes.text).toBe('');
 
     // When ENABLE_SYSTEM_TABLES=false, both /system/mcp and /system/api_tokens return 404 NOT_FOUND
-    const disabledSystemServer = await createBaasServer({
+    const disabledSystemServer = await createFreebaseServer({
       dbClient: server.dbClient,
       env: {
         DATABASE_URL: pg.connectionString,
@@ -1836,7 +1836,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     ).toBe(false);
   });
 
-  it('6. pipes @baas/mcp (createMcpStdioBridge) end-to-end against a live http.createServer(server.app) /system/mcp endpoint', async () => {
+  it('6. pipes freebase-mcp (createMcpStdioBridge) end-to-end against a live http.createServer(server.app) /system/mcp endpoint', async () => {
     const liveHttpServer = http.createServer(server.app);
     await new Promise<void>((resolve) => {
       liveHttpServer.listen(0, '127.0.0.1', () => {
@@ -1860,7 +1860,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       const stderrPromise = collectStream(errorOutput);
 
       const bridge = createMcpStdioBridge({
-        baasUrl: liveBaseUrl,
+        freebaseUrl: liveBaseUrl,
         apiToken: aiApiToken,
         input,
         output,
@@ -2182,7 +2182,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     for (const immutableBody of [
       { id: '00000000-0000-0000-0000-000000000111' },
       { user_id: adminUserId },
-      { token_prefix: 'baas_spoofed' },
+      { token_prefix: 'freebase_spoofed' },
       { token_hash: 'deadbeef' },
       { last_used_at: '2027-01-01T00:00:00.000Z' },
       { created_at: '2027-01-01T00:00:00.000Z' },
@@ -2238,7 +2238,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
             data: {
               user_id: aiUserId,
               name: 'batch-bypass',
-              token_prefix: 'baas_fake',
+              token_prefix: 'freebase_fake',
               token_hash: 'fakehash',
             },
           },
@@ -2254,7 +2254,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
           create: [
             {
               name: 'nested-bypass',
-              token_prefix: 'baas_fake',
+              token_prefix: 'freebase_fake',
               token_hash: 'fakehash',
             },
           ],
@@ -2626,7 +2626,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(articlesEntryAfter?.relations.some((r) => r.name === 'linked')).toBe(false);
   });
 
-  it('10. verifies CORS preflight/exposed headers, baas_... OpenAPI scoping, password change/reset session vs API token lifecycle, BOOTSTRAP_OPEN_ACCESS guardrails, schema-manager system_api_tokens blocks, and MCP system_files/system_api_tokens accuracy', async () => {
+  it('10. verifies CORS preflight/exposed headers, freebase_... OpenAPI scoping, password change/reset session vs API token lifecycle, BOOTSTRAP_OPEN_ACCESS guardrails, schema-manager system_api_tokens blocks, and MCP system_files/system_api_tokens accuracy', async () => {
     // 10a. CORS preflight & exposed headers for MCP Streamable HTTP + File Storage
     const preflightRes = await request(server.app)
       .options('/system/mcp')
@@ -2693,7 +2693,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       expect(exposeHeaders).toContain(expectedExposed);
     }
 
-    // 10b. GET /system/openapi.json works cleanly with both human and AI baas_... API tokens
+    // 10b. GET /system/openapi.json works cleanly with both human and AI freebase_... API tokens
     const humanOpenApiRes = await request(server.app)
       .get('/system/openapi.json')
       .set('Authorization', `Bearer ${humanApiToken}`);
@@ -2730,7 +2730,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       aiOpenApi.components.schemas.ArticlesRow?.properties?.secret_notes,
     ).toBeUndefined();
 
-    // 10c. Password change (PATCH /system/users/:id) and password reset clear system_sessions while keeping baas_... API tokens active
+    // 10c. Password change (PATCH /system/users/:id) and password reset clear system_sessions while keeping freebase_... API tokens active
     const beforeLoginRes = await request(server.app).post('/system/login').send({
       email: 'ci-engineer@example.com',
       password: 'HumanPassword123!',
@@ -2794,7 +2794,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
     expect(patStillWorksAfterReset.status).toBe(200);
 
     // 10d. BOOTSTRAP_OPEN_ACCESS=true with ENABLE_SYSTEM_TABLES=false vs ENABLE_SYSTEM_TABLES=true
-    const openNoSysServer = await createBaasServer({
+    const openNoSysServer = await createFreebaseServer({
       dbClient: server.dbClient,
       env: {
         DATABASE_URL: pg.connectionString,
@@ -2828,7 +2828,7 @@ describe('AI Users, Revocable API Tokens & MCP Server End-to-End Integration', (
       await openNoSysServer.stop();
     }
 
-    const openWithSysServer = await createBaasServer({
+    const openWithSysServer = await createFreebaseServer({
       dbClient: server.dbClient,
       env: {
         DATABASE_URL: pg.connectionString,

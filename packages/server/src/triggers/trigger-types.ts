@@ -47,7 +47,7 @@ export interface OutboundTriggerEnvelope {
     kind: 'human' | 'ai' | null;
   };
   auth: {
-    baas_url: string;
+    freebase_url: string;
     user_id: string;
     token: string;
     expires_at: string;
@@ -138,7 +138,7 @@ export interface TriggerServiceConfig {
   jwtSecret: string;
   enableSystemTables: boolean;
   maxNestingDepth?: number;
-  baasPublicUrl?: string;
+  freebasePublicUrl?: string;
   triggersWorkerEnabled: boolean;
   triggersPollIntervalMs: number;
   triggersConcurrency: number;

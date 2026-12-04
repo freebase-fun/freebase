@@ -16,7 +16,7 @@ Write / Auth / Cron / POST /system/automations/:idOrSlug
 ## How It Works
 
 1. **One pipeline for four trigger sources:**
-   - **`data`:** Fires inside the same Postgres transaction when rows are created, updated (with optional changed-column checks), or deleted on a watched table and match an optional `@baas/filters` JSON filter.
+   - **`data`:** Fires inside the same Postgres transaction when rows are created, updated (with optional changed-column checks), or deleted on a watched table and match an optional `@freebase-fun/filters` JSON filter.
    - **`auth`:** Fires when a user signs in (`login`), ends a session (`logout`), or completes a password reset (`password_reset`).
    - **`schedule`:** Fires on a standard 5-field UTC cron expression (`0 2 * * *`), coordinated in Postgres so restarts never double-fire a minute slot.
    - **`endpoint`:** Exposes `POST /system/automations/:idOrSlug` (callable by UUID or custom `slug`), gated by policies, sign-in, or an incoming webhook secret, running in either `async` (`202` queued) or `sync` (`200` direct reply) mode.
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS system_triggers (
   - `signing_secret` and `webhook_secret_hash` are strictly write-only — never returned on reads, filterable, or included in OpenAPI response schemas.
   - For `endpoint_auth: "secret"`, pass plaintext `"webhook_secret"` (`>= 8` bytes) on `POST /system/triggers` or `PATCH /system/triggers/:id`. The server stores only its SHA-256 hash in `webhook_secret_hash` and strips `webhook_secret` from responses.
 - **Validation per `kind`:**
-  - `kind: "data"` requires `table_name` (any writable user table or exposed `system_*` table except `system_jobs`) and non-empty `actions` from `["create", "update", "delete"]`. Optional `filter` is validated with `@baas/filters`, and optional `watch_columns` must exist on `table_name`.
+  - `kind: "data"` requires `table_name` (any writable user table or exposed `system_*` table except `system_jobs`) and non-empty `actions` from `["create", "update", "delete"]`. Optional `filter` is validated with `@freebase-fun/filters`, and optional `watch_columns` must exist on `table_name`.
   - `kind: "auth"` requires non-empty `actions` from `["login", "logout", "password_reset"]`.
   - `kind: "schedule"` requires a valid 5-field UTC `cron` expression (`minute hour day-of-month month day-of-week`) and `run_as` set to `"user"` (with `run_as_user_id`) or `"none"`.
   - `kind: "endpoint"` validates optional `slug` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, `1–64` chars, non-UUID) and requires `webhook_secret` when `endpoint_auth` is `"secret"`.
@@ -129,7 +129,7 @@ Looks up an enabled `kind = 'endpoint'` trigger by UUID `id` or `slug`. Disabled
     "rowFilter": { "slug": { "_equals": "refund-order" } }
   }
   ```
-- **`"authenticated"`:** Any signed-in active user (`Bearer` JWT or `baas_...` token).
+- **`"authenticated"`:** Any signed-in active user (`Bearer` JWT or `freebase_...` token).
 - **`"public"`:** Anonymous and signed-in callers alike.
 - **`"secret"`:** Caller must pass the trigger's secret in `X-Automation-Secret: <secret>` (or `Authorization: Bearer <secret>`), verified in constant time against `webhook_secret_hash`.
 
@@ -168,14 +168,14 @@ Looks up an enabled `kind = 'endpoint'` trigger by UUID `id` or `slug`. Disabled
 
 Every outbound `POST` to `target_url` sends a UTF-8 JSON body with these headers:
 
-| Header                 | Value                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Type`         | `application/json`                                                                                                                                |
-| `X-Baas-Event-Id`      | `<job_uuid>` (stable across retries for deduplication)                                                                                            |
-| `X-Baas-Event`         | `data.create` \| `data.update` \| `data.delete` \| `auth.login` \| `auth.logout` \| `auth.password_reset` \| `schedule.tick` \| `endpoint.invoke` |
-| `X-Baas-Timestamp`     | Unix timestamp in seconds (`1796070000`)                                                                                                          |
-| `X-Baas-Signature`     | `t=<timestamp>,v1=<hex_hmac_sha256(timestamp + "." + rawBody)>`                                                                                   |
-| `X-Baas-Signature-256` | `<hex_hmac_sha256(rawBody)>` (compatible out of the box with Hatchet Generic HMAC and GitHub-style verifiers)                                     |
+| Header                     | Value                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Type`             | `application/json`                                                                                                                                |
+| `X-Freebase-Event-Id`      | `<job_uuid>` (stable across retries for deduplication)                                                                                            |
+| `X-Freebase-Event`         | `data.create` \| `data.update` \| `data.delete` \| `auth.login` \| `auth.logout` \| `auth.password_reset` \| `schedule.tick` \| `endpoint.invoke` |
+| `X-Freebase-Timestamp`     | Unix timestamp in seconds (`1796070000`)                                                                                                          |
+| `X-Freebase-Signature`     | `t=<timestamp>,v1=<hex_hmac_sha256(timestamp + "." + rawBody)>`                                                                                   |
+| `X-Freebase-Signature-256` | `<hex_hmac_sha256(rawBody)>` (compatible out of the box with Hatchet Generic HMAC and GitHub-style verifiers)                                     |
 
 ### JSON Envelope
 
@@ -203,7 +203,7 @@ interface OutboundTriggerEnvelope {
     kind: 'human' | 'ai' | null;
   };
   auth: {
-    baas_url: string;
+    freebase_url: string;
     user_id: string;
     token: string;
     expires_at: string;
@@ -256,7 +256,7 @@ interface OutboundTriggerEnvelope {
 
 | Env Var                     | Default                   | Purpose                                                                                  |
 | --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `BAAS_PUBLIC_URL`           | `http://localhost:<PORT>` | Base URL sent in `auth.baas_url` so external workflows know where to call back.          |
+| `FREEBASE_PUBLIC_URL`       | `http://localhost:<PORT>` | Base URL sent in `auth.freebase_url` so external workflows know where to call back.      |
 | `TRIGGERS_WORKER_ENABLED`   | `true`                    | Starts the background Postgres delivery and cron loop on server boot.                    |
 | `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Poll interval in milliseconds for due retries, stale locks, and cron ticks.              |
 | `TRIGGERS_CONCURRENCY`      | `5`                       | Maximum concurrent outbound HTTP deliveries per server process.                          |
@@ -267,7 +267,7 @@ interface OutboundTriggerEnvelope {
 
 ## Hello World Guide 1 (Lightweight): AWS Lambda Function URL
 
-When a new row lands in `tasks`, AWS Lambda catches our signed `POST`, verifies `X-Baas-Signature` with built-in `node:crypto` (zero npm installs), and writes `"Processed by Lambda"` back to that row's `notes` column using the 10-minute `auth.token` on the event.
+When a new row lands in `tasks`, AWS Lambda catches our signed `POST`, verifies `X-Freebase-Signature` with built-in `node:crypto` (zero npm installs), and writes `"Processed by Lambda"` back to that row's `notes` column using the 10-minute `auth.token` on the event.
 
 ### 1. Deploy the Lambda Function URL handler (`index.mjs` / TypeScript)
 
@@ -281,7 +281,7 @@ export const handler = async (event: {
   body?: string;
 }) => {
   const rawBody = event.body ?? '';
-  const sigHeader = event.headers['x-baas-signature'] ?? '';
+  const sigHeader = event.headers['x-freebase-signature'] ?? '';
   const [, ts = '', v1 = ''] = sigHeader.match(/^t=(\d+),v1=([0-9a-f]{64})$/i) ?? [];
   const expected = createHmac('sha256', process.env.SIGNING_SECRET!)
     .update(`${ts}.${rawBody}`)
@@ -296,7 +296,7 @@ export const handler = async (event: {
   }
 
   const { auth, data } = JSON.parse(rawBody);
-  const res = await fetch(`${auth.baas_url}/tasks/${data.record.id}`, {
+  const res = await fetch(`${auth.freebase_url}/tasks/${data.record.id}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${auth.token}`,
@@ -311,7 +311,7 @@ export const handler = async (event: {
 
 ### 2. Register the `data` trigger
 
-Point `BAAS_PUBLIC_URL` at an address Lambda can reach (your public URL or a local tunnel during dev), then register the trigger:
+Point `FREEBASE_PUBLIC_URL` at an address Lambda can reach (your public URL or a local tunnel during dev), then register the trigger:
 
 ```bash
 curl -s -X POST http://localhost:3000/system/triggers \
@@ -340,14 +340,14 @@ curl -s -X POST http://localhost:3000/tasks -H "Authorization: Bearer $USER_TOKE
 
 ## Hello World Guide 2 (Heavyweight): Hatchet
 
-For multi-step or durable jobs that sleep, fan out, or wait on external APIs, Hatchet verifies `X-Baas-Signature-256` natively — so you don't even have to run your own webhook HTTP server.
+For multi-step or durable jobs that sleep, fan out, or wait on external APIs, Hatchet verifies `X-Freebase-Signature-256` natively — so you don't even have to run your own webhook HTTP server.
 
 ### 1. Create a Generic Webhook in Hatchet
 
 In the Hatchet dashboard under **Webhooks → Create Webhook → Generic**:
 
 - **Event Key Expression:** `event` (matches `"endpoint.invoke"` on our JSON envelope)
-- **Auth Method:** HMAC · **Signature Header:** `X-Baas-Signature-256` · **Algorithm:** `SHA256` · **Encoding:** `HEX`
+- **Auth Method:** HMAC · **Signature Header:** `X-Freebase-Signature-256` · **Algorithm:** `SHA256` · **Encoding:** `HEX`
 - **Signing Secret:** Same secret you pass as `signing_secret` on `/system/triggers`
 
 Copy the generated Hatchet webhook URL.
@@ -360,7 +360,7 @@ import Hatchet from '@hatchet-dev/typescript-sdk';
 const hatchet = Hatchet.init();
 
 type TriggerInput = {
-  auth: { baas_url: string; token: string };
+  auth: { freebase_url: string; token: string };
   data: { body?: { title?: string } };
 };
 
@@ -369,7 +369,7 @@ export const helloHatchet = hatchet.task({
   onEvents: ['endpoint.invoke'],
   fn: async (input: TriggerInput, ctx) => {
     await ctx.sleepFor('10s');
-    const res = await fetch(`${input.auth.baas_url}/tasks`, {
+    const res = await fetch(`${input.auth.freebase_url}/tasks`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${input.auth.token}`,
@@ -380,13 +380,13 @@ export const helloHatchet = hatchet.task({
         notes: 'Created after a 10s durable sleep',
       }),
     });
-    if (!res.ok) throw new Error(`BaaS write failed: ${res.status}`);
+    if (!res.ok) throw new Error(`Freebase write failed: ${res.status}`);
     return await res.json();
   },
 });
 ```
 
-> **Tip for multi-day sleeps:** `input.auth.token` stays valid for `token_ttl_seconds` (default 10 minutes, max 24 hours). If a Hatchet workflow sleeps for days before writing back, give that workflow worker a revocable `baas_...` bot token from `POST /system/api_tokens` for the late follow-up step.
+> **Tip for multi-day sleeps:** `input.auth.token` stays valid for `token_ttl_seconds` (default 10 minutes, max 24 hours). If a Hatchet workflow sleeps for days before writing back, give that workflow worker a revocable `freebase_...` bot token from `POST /system/api_tokens` for the late follow-up step.
 
 ### 3. Create & call `POST /system/automations/hello-hatchet`
 
@@ -415,14 +415,14 @@ curl -s -X POST http://localhost:3000/system/automations/hello-hatchet \
 
 > **Using n8n, Zapier, or Make instead?**
 > Create an incoming **Webhook** node in n8n, Zapier, or Make and paste its URL into `target_url` on `/system/triggers`.
-> Every event arrives as plain JSON with `auth.baas_url`, `auth.token`, and `data` ready to map in the visual builder.
-> Drop in an **HTTP Request** step with header `Authorization: Bearer {{ $json.auth.token }}` to read or write back to BaaS under that user's or bot's live permissions.
+> Every event arrives as plain JSON with `auth.freebase_url`, `auth.token`, and `data` ready to map in the visual builder.
+> Drop in an **HTTP Request** step with header `Authorization: Bearer {{ $json.auth.token }}` to read or write back to Freebase under that user's or bot's live permissions.
 
 ---
 
 ## Cleaning Up & Archiving Old `system_jobs` Rows
 
-BaaS doesn't hardcode a hidden retention cutoff on `system_jobs` because some teams want 24 hours of delivery history while others keep 90 days of audit logs. Instead, `system_jobs` is a normal policy-governed table you prune (and optionally archive) with a nightly `schedule` trigger.
+Freebase doesn't hardcode a hidden retention cutoff on `system_jobs` because some teams want 24 hours of delivery history while others keep 90 days of audit logs. Instead, `system_jobs` is a normal policy-governed table you prune (and optionally archive) with a nightly `schedule` trigger.
 
 Set up a `0 3 * * *` (`3:00 AM UTC`) cron trigger running as an ops bot (`run_as: "user"`) with `read` + `delete` on `system_jobs` and `create` on `system_files`:
 
@@ -441,7 +441,7 @@ const headers = { Authorization: `Bearer ${auth.token}` };
 
 // 1. Fetch finished jobs older than 7 days
 const { data: oldJobs } = await fetch(
-  `${auth.baas_url}/system/jobs?filter=${filter}&limit=1000`,
+  `${auth.freebase_url}/system/jobs?filter=${filter}&limit=1000`,
   {
     headers,
   },
@@ -456,14 +456,14 @@ if (oldJobs.length > 0) {
     new Blob([jsonl], { type: 'application/x-ndjson' }),
     `jobs-${cutoff.slice(0, 10)}.jsonl`,
   );
-  await fetch(`${auth.baas_url}/system/files/upload`, {
+  await fetch(`${auth.freebase_url}/system/files/upload`, {
     method: 'POST',
     headers,
     body: form,
   });
 
   // 3. Prune those finished rows from Postgres (running jobs are never touched)
-  await fetch(`${auth.baas_url}/system/jobs?filter=${filter}`, {
+  await fetch(`${auth.freebase_url}/system/jobs?filter=${filter}`, {
     method: 'DELETE',
     headers,
   });

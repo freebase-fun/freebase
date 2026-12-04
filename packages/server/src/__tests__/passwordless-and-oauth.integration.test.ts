@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   createMailer,
   OAUTH_STATE_COOKIE_NAME,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type EmailMessage,
   type Mailer,
 } from '../index.js';
@@ -65,7 +65,7 @@ function readBody<T>(res: { body: T }): T {
 function createCapturingMailer(captured: EmailMessage[]): Mailer {
   const base = createMailer({
     emailTransport: 'log',
-    emailFrom: 'noreply@baas.test',
+    emailFrom: 'noreply@freebase.test',
     smtpPort: 587,
     smtpSecure: false,
   });
@@ -125,8 +125,8 @@ function extractCookiePair(setCookieHeader: string | string[] | undefined): stri
 
 describe('Passwordless & Social Sign-In End-to-End Integration', () => {
   let pg: TestPostgresInstance;
-  let inviteServer: BaasServerInstance;
-  let openServer: BaasServerInstance;
+  let inviteServer: FreebaseServerInstance;
+  let openServer: FreebaseServerInstance;
   const inviteEmails: EmailMessage[] = [];
   const openEmails: EmailMessage[] = [];
 
@@ -251,7 +251,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
       CREATE INDEX idx_notes_owner_id ON notes (owner_id);
     `);
 
-    inviteServer = await createBaasServer({
+    inviteServer = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         jwtSecret: 'test-passwordless-jwt-secret-0123456789abcdef',
@@ -264,7 +264,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
           'https://app.acme.dev/login',
         ],
         magicLinkUrlBase: 'https://app.acme.dev/magic',
-        baasPublicUrl: 'https://api.acme.dev',
+        freebasePublicUrl: 'https://api.acme.dev',
         googleClientId: 'google-client-id-test',
         googleClientSecret: 'google-client-secret-test',
         githubClientId: 'github-client-id-test',
@@ -341,7 +341,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
       })
       .expect(201);
 
-    openServer = await createBaasServer({
+    openServer = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         jwtSecret: 'test-passwordless-jwt-secret-0123456789abcdef',
@@ -350,7 +350,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
         authDefaultRole: 'member',
         authRedirectUrls: ['https://app.acme.dev/auth/callback'],
         magicLinkUrlBase: 'https://app.acme.dev/magic',
-        baasPublicUrl: 'https://api.acme.dev',
+        freebasePublicUrl: 'https://api.acme.dev',
         googleClientId: 'google-client-id-test',
         googleClientSecret: 'google-client-secret-test',
         githubClientId: 'github-client-id-test',
@@ -888,7 +888,7 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
     expect(triggerJobs.rows.every((r) => r.event_type === 'auth.login')).toBe(true);
   });
 
-  it('supports concurrent multi-tab OAuth flows completed out of order and honors X-Forwarded-Proto when BAAS_PUBLIC_URL is unset', async () => {
+  it('supports concurrent multi-tab OAuth flows completed out of order and honors X-Forwarded-Proto when FREEBASE_PUBLIC_URL is unset', async () => {
     mockState.googleProfile = {
       sub: 'google-sub-1001',
       email: 'sam@acme.dev',
@@ -968,8 +968,8 @@ describe('Passwordless & Social Sign-In End-to-End Integration', () => {
       samUserId,
     );
 
-    // Server without BAAS_PUBLIC_URL honors X-Forwarded-Proto: https and validates Host header
-    const proxyServer = await createBaasServer({
+    // Server without FREEBASE_PUBLIC_URL honors X-Forwarded-Proto: https and validates Host header
+    const proxyServer = await createFreebaseServer({
       dbClient: inviteServer.dbClient,
       config: {
         databaseUrl: pg.connectionString,

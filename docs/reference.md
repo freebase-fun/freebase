@@ -2,7 +2,7 @@
 
 # API & Configuration Reference
 
-Complete technical reference for **Backend-in-a-Box**, generated directly from the live TypeScript source code (`@baas/server` and `@baas/filters`).
+Complete technical reference for **Freebase**, generated directly from the live TypeScript source code (`@freebase-fun/server` and `@freebase-fun/filters`).
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@ Complete technical reference for **Backend-in-a-Box**, generated directly from t
 
 Every running server instance exposes both a live, permission-scoped OpenAPI 3.1.0 specification and a self-hosted MIT Scalar interactive API explorer:
 
-- **`GET /system/docs`** — Self-hosted Scalar interactive API UI (`text/html; charset=utf-8`). Serves the local `@scalar/api-reference` standalone bundle from **`GET /system/docs/scalar.js`** with **zero** external CDN links, **zero** external proxy URLs (`proxyUrl` omitted so browser requests execute directly against your server), and telemetry disabled (`telemetry: false`). Includes a built-in Bearer token bar (accepting short-lived JWTs, `baas_...` API tokens, or external OIDC / SSO tokens) that re-fetches `/system/openapi.json` with `Authorization: Bearer <token>` (revealing caller-scoped tables and admin routes) and pre-populates `bearerAuth` for interactive Try-It requests.
+- **`GET /system/docs`** — Self-hosted Scalar interactive API UI (`text/html; charset=utf-8`). Serves the local `@scalar/api-reference` standalone bundle from **`GET /system/docs/scalar.js`** with **zero** external CDN links, **zero** external proxy URLs (`proxyUrl` omitted so browser requests execute directly against your server), and telemetry disabled (`telemetry: false`). Includes a built-in Bearer token bar (accepting short-lived JWTs, `freebase_...` API tokens, or external OIDC / SSO tokens) that re-fetches `/system/openapi.json` with `Authorization: Bearer <token>` (revealing caller-scoped tables and admin routes) and pre-populates `bearerAuth` for interactive Try-It requests.
 - **`GET /system/openapi.json`** — Live OpenAPI 3.1.0 JSON document (`application/json`) generated from the introspected PostgreSQL catalog and filtered through `AccessGate` for the requesting caller. Unpermitted tables, views, columns, nested write relations, and administrative system routes are omitted automatically.
 - Both endpoints are gated by the `openapi` system action (`AccessGate.authorizeSystemAction(actor, "openapi")`) and return `404 NOT_FOUND` when concealed by policy.
 
@@ -27,7 +27,7 @@ Every running server instance exposes both a live, permission-scoped OpenAPI 3.1
 | Category               | Method   | Path                                                    | Summary                                                                                                                                                                                    |
 | ---------------------- | -------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | System Tables          | `GET`    | `/system/api_tokens`                                    | List system_api_tokens records                                                                                                                                                             |
-| Auth                   | `POST`   | `/system/api_tokens`                                    | Mint a revocable baas_... API token for an AI or human user                                                                                                                                |
+| Auth                   | `POST`   | `/system/api_tokens`                                    | Mint a revocable freebase_... API token for an AI or human user                                                                                                                            |
 | System Tables          | `DELETE` | `/system/api_tokens`                                    | Delete system_api_tokens records matching filter                                                                                                                                           |
 | System Tables          | `GET`    | `/system/api_tokens/{id}`                               | Get a single system_api_tokens record by ID                                                                                                                                                |
 | System Tables          | `PATCH`  | `/system/api_tokens/{id}`                               | Update a system_api_tokens record by ID                                                                                                                                                    |
@@ -125,7 +125,7 @@ Every non-internal PostgreSQL table and view in `DATABASE_SCHEMA` is automatical
 
 ## 2. Filter Operators & Server Placeholders
 
-The JSON filter AST (`@baas/filters`) is shared identically across REST `filter` / `include.<rel>.filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.
+The JSON filter AST (`@freebase-fun/filters`) is shared identically across REST `filter` / `include.<rel>.filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.
 
 ### Logical Operators
 
@@ -314,7 +314,7 @@ All **81** configuration variables loaded by `loadServerConfig()` in `packages/s
 | `SMTP_USER`                        | `Unset`                                | Optional                                                                                        | Optional username for SMTP server authentication.                                                                                |
 | `SMTP_PASS`                        | `Unset`                                | Optional                                                                                        | Optional password for SMTP server authentication.                                                                                |
 | `EMAIL_WEBHOOK_URL`                | `Unset`                                | Required when EMAIL_TRANSPORT=webhook                                                           | HTTP(S) endpoint receiving JSON email payloads when `EMAIL_TRANSPORT=webhook`.                                                   |
-| `EMAIL_WEBHOOK_SECRET`             | `Unset`                                | Optional (recommended in production)                                                            | Optional HMAC-SHA256 signing secret used to sign outbound requests (`X-Baas-Signature`) when `EMAIL_TRANSPORT=webhook`.          |
+| `EMAIL_WEBHOOK_SECRET`             | `Unset`                                | Optional (recommended in production)                                                            | Optional HMAC-SHA256 signing secret used to sign outbound requests (`X-Freebase-Signature`) when `EMAIL_TRANSPORT=webhook`.      |
 
 ### File Storage
 
@@ -340,14 +340,14 @@ All **81** configuration variables loaded by `loadServerConfig()` in `packages/s
 
 ### Triggers & Automations
 
-| Variable                    | Default                   | Production Requirement | Description                                                                                                                                                                                                           |
-| --------------------------- | ------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BAAS_PUBLIC_URL`           | `http://localhost:<PORT>` | Optional               | Base URL sent in outbound trigger `auth.baas_url` payloads, used to build `${BAAS_PUBLIC_URL}/system/oauth/:provider/callback` redirect URIs and `Secure` OAuth state cookies (`http://localhost:<PORT>` when unset). |
-| `TRIGGERS_WORKER_ENABLED`   | `true`                    | Optional               | Starts the background PostgreSQL trigger delivery and cron scheduler loop on server boot.                                                                                                                             |
-| `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Optional               | Poll interval in milliseconds for due trigger retries, stale locks, and cron ticks.                                                                                                                                   |
-| `TRIGGERS_CONCURRENCY`      | `5`                       | Optional               | Maximum concurrent outbound HTTP trigger deliveries per server process.                                                                                                                                               |
-| `TRIGGERS_STALE_LOCK_MS`    | `60000`                   | Optional               | Milliseconds before a `"running"` job in `system_jobs` from a crashed process is reclaimed.                                                                                                                           |
-| `TRIGGERS_MAX_CHAIN_DEPTH`  | `3`                       | Optional               | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.                                                                                                                              |
+| Variable                    | Default                   | Production Requirement | Description                                                                                                                                                                                                                   |
+| --------------------------- | ------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FREEBASE_PUBLIC_URL`       | `http://localhost:<PORT>` | Optional               | Base URL sent in outbound trigger `auth.freebase_url` payloads, used to build `${FREEBASE_PUBLIC_URL}/system/oauth/:provider/callback` redirect URIs and `Secure` OAuth state cookies (`http://localhost:<PORT>` when unset). |
+| `TRIGGERS_WORKER_ENABLED`   | `true`                    | Optional               | Starts the background PostgreSQL trigger delivery and cron scheduler loop on server boot.                                                                                                                                     |
+| `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Optional               | Poll interval in milliseconds for due trigger retries, stale locks, and cron ticks.                                                                                                                                           |
+| `TRIGGERS_CONCURRENCY`      | `5`                       | Optional               | Maximum concurrent outbound HTTP trigger deliveries per server process.                                                                                                                                                       |
+| `TRIGGERS_STALE_LOCK_MS`    | `60000`                   | Optional               | Milliseconds before a `"running"` job in `system_jobs` from a crashed process is reclaimed.                                                                                                                                   |
+| `TRIGGERS_MAX_CHAIN_DEPTH`  | `3`                       | Optional               | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.                                                                                                                                      |
 
 ---
 

@@ -3,7 +3,7 @@ import {
   type ComparisonOperator,
   type FieldComparisonNode,
   type FilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import {
   isWriteOnlyColumn,
   type AccessDecision,

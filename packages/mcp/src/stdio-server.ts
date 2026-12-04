@@ -1,14 +1,14 @@
 import readline from 'node:readline';
 
-export const DEFAULT_BAAS_URL = 'http://localhost:3000';
+export const DEFAULT_FREEBASE_URL = 'http://localhost:3000';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export const MAX_STDIO_BATCH_SIZE = 50;
 
 const MAX_BUFFERED_STDIN_LINES = 64;
 
-export function normalizeBaasUrl(rawUrl?: string): string {
-  const candidate = rawUrl !== undefined ? rawUrl.trim() : DEFAULT_BAAS_URL;
-  const effective = candidate.length > 0 ? candidate : DEFAULT_BAAS_URL;
+export function normalizeFreebaseUrl(rawUrl?: string): string {
+  const candidate = rawUrl !== undefined ? rawUrl.trim() : DEFAULT_FREEBASE_URL;
+  const effective = candidate.length > 0 ? candidate : DEFAULT_FREEBASE_URL;
   const stripped = effective.replace(/\/+$/, '');
 
   let parsedUrl: URL;
@@ -16,13 +16,13 @@ export function normalizeBaasUrl(rawUrl?: string): string {
     parsedUrl = new URL(stripped);
   } catch {
     throw new Error(
-      `Invalid BAAS_URL "${effective}" (expected an http:// or https:// URL).`,
+      `Invalid FREEBASE_URL "${effective}" (expected an http:// or https:// URL).`,
     );
   }
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     throw new Error(
-      `Invalid BAAS_URL "${effective}" (protocol must be http:// or https://).`,
+      `Invalid FREEBASE_URL "${effective}" (protocol must be http:// or https://).`,
     );
   }
 
@@ -32,21 +32,21 @@ export function normalizeBaasUrl(rawUrl?: string): string {
 export function resolveMcpCliConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): McpCliConfigResult {
-  const rawToken = env['BAAS_API_TOKEN']?.trim() ?? '';
+  const rawToken = env['FREEBASE_TOKEN']?.trim() ?? '';
   if (rawToken.length === 0) {
     return {
       ok: false,
       errorMessage:
-        'Missing required BAAS_API_TOKEN environment variable (expected a baas_... API token).',
+        'Missing required FREEBASE_TOKEN environment variable (expected a freebase_... API token).',
     };
   }
 
   try {
-    const baasUrl = normalizeBaasUrl(env['BAAS_URL']);
+    const freebaseUrl = normalizeFreebaseUrl(env['FREEBASE_URL']);
     return {
       ok: true,
       config: {
-        baasUrl,
+        freebaseUrl,
         apiToken: rawToken,
       },
     };
@@ -54,7 +54,7 @@ export function resolveMcpCliConfig(
     return {
       ok: false,
       errorMessage: redactSecret(
-        err instanceof Error ? err.message : 'Invalid BAAS_URL environment variable.',
+        err instanceof Error ? err.message : 'Invalid FREEBASE_URL environment variable.',
         rawToken,
       ),
     };
@@ -69,7 +69,7 @@ export function startMcpStdioServer(
     throw new Error('apiToken is required to start the MCP stdio server.');
   }
 
-  const baseUrl = normalizeBaasUrl(options.baasUrl);
+  const baseUrl = normalizeFreebaseUrl(options.freebaseUrl);
   const endpointUrl = `${baseUrl}/system/mcp`;
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
@@ -214,7 +214,7 @@ async function forwardJsonRpcLine(ctx: ForwardLineContext): Promise<void> {
     responseText = await response.text();
   } catch (err: unknown) {
     const detail = redactSecret(formatErrorMessage(err), ctx.apiToken);
-    ctx.errorOutput.write(`[baas-mcp] Upstream request failed: ${detail}\n`);
+    ctx.errorOutput.write(`[freebase-mcp] Upstream request failed: ${detail}\n`);
     await emitFallbackErrorIfExpected(
       ctx.output,
       envelope,
@@ -247,7 +247,7 @@ async function forwardJsonRpcLine(ctx: ForwardLineContext): Promise<void> {
       ),
       ctx.apiToken,
     );
-    ctx.errorOutput.write(`[baas-mcp] Upstream HTTP ${response.status}: ${detail}\n`);
+    ctx.errorOutput.write(`[freebase-mcp] Upstream HTTP ${response.status}: ${detail}\n`);
     await emitFallbackErrorIfExpected(ctx.output, envelope, detail);
     return;
   }
@@ -271,7 +271,7 @@ async function forwardJsonRpcLine(ctx: ForwardLineContext): Promise<void> {
 
   const parsedResponseBody = tryParseJson(responseText);
   if (parsedResponseBody === undefined) {
-    ctx.errorOutput.write('[baas-mcp] Upstream returned non-JSON response body.\n');
+    ctx.errorOutput.write('[freebase-mcp] Upstream returned non-JSON response body.\n');
     await emitFallbackErrorIfExpected(
       ctx.output,
       envelope,
@@ -535,7 +535,7 @@ export interface JsonRpcErrorResponse {
 }
 
 export interface McpCliConfig {
-  baasUrl: string;
+  freebaseUrl: string;
   apiToken: string;
 }
 
@@ -550,7 +550,7 @@ export type McpCliConfigResult =
     };
 
 export interface McpStdioServerOptions {
-  baasUrl?: string;
+  freebaseUrl?: string;
   apiToken: string;
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;

@@ -13,13 +13,13 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 > goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
 
 - [x] Buy `freebase.fun` and create `freebase-fun` GitHub org
-- [ ] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
+- [x] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
 - [ ] Point `freebase.fun` DNS to AWS Route 53
-- [ ] Rename codebase, packages, and docs to Freebase
-  - [ ] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
-  - [ ] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
-  - [ ] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
-  - [ ] Docker image: `ghcr.io/freebase-fun/freebase`
+- [x] Rename codebase, packages, and docs to Freebase
+  - [x] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
+  - [x] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
+  - [x] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
+  - [x] Docker image: `ghcr.io/freebase-fun/freebase`
         Definition of Done: Repo lives at `freebase-fun/freebase`, every prefix and doc says Freebase, and CI is green on Postgres 14 + 17.
 
 ### Beta Publishing & 60-Second Setup

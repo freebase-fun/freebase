@@ -6,15 +6,15 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   createMailgunEmailProvider,
   createPostmarkEmailProvider,
   createResendEmailProvider,
   createSendGridEmailProvider,
   verifySignedWebhookSignature,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type ManagedSchemaSnapshot,
   type QueuedEmailSummary,
   type SystemEmailEnvelopeRow,
@@ -239,7 +239,7 @@ async function connectWsAndReadOnce(
 
 describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-End Integration', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let boundPort = 0;
 
   let adminAccessToken = '';
@@ -261,7 +261,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       );
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         enableSystemTables: true,
@@ -269,8 +269,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         adminEmail: 'email-admin@example.com',
         adminPassword: 'AdminPassword123!',
         emailTransport: 'log',
-        emailFrom: 'noreply@baas.example',
-        passwordResetUrlBase: 'https://app.baas.example/reset-password',
+        emailFrom: 'noreply@freebase.example',
+        passwordResetUrlBase: 'https://app.freebase.example/reset-password',
         logRequests: false,
       },
     });
@@ -369,7 +369,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -615,7 +615,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(readBody<ApiErrorResponse>(unprivValidRes).error.code).toBe('NOT_FOUND');
 
       // Even when BOOTSTRAP_OPEN_ACCESS=true, system_emails remains protected against anonymous & unprivileged callers
-      const openBootstrapServer = await createBaasServer({
+      const openBootstrapServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -664,7 +664,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       expect(typeof queued.id).toBe('string');
       expect(typeof queued.created_at).toBe('string');
 
-      // Allowed recipient via human personal API token (baas_...) -> 202 Accepted
+      // Allowed recipient via human personal API token (freebase_...) -> 202 Accepted
       const tokenAllowedRes = await request(server.app)
         .post('/system/emails/send')
         .set('Authorization', `Bearer ${senderApiToken}`)
@@ -876,7 +876,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         (m) => m.to === 'vip@example.com' && m.subject === 'Sensitive Magic Link',
       );
       expect(recordedMsg).toEqual({
-        from: 'noreply@baas.example',
+        from: 'noreply@freebase.example',
         to: 'vip@example.com',
         subject: 'Sensitive Magic Link',
         text: `Plain text link: ${secretToken}`,
@@ -1052,7 +1052,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         (m) => m.to === 'unpriv@example.com' && m.subject === 'Reset your password',
       );
       expect(deliveredReset?.text).toContain(
-        'https://app.baas.example/reset-password?token=',
+        'https://app.freebase.example/reset-password?token=',
       );
     });
   });
@@ -1135,7 +1135,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       // Pause primary server's 'log' worker BEFORE spinning up Resend/Webhook servers on the shared DB
       await server.emailService?.stop();
 
-      const resendServer = await createBaasServer({
+      const resendServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -1144,7 +1144,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'resend',
-          emailFrom: 'alerts@baas.example',
+          emailFrom: 'alerts@freebase.example',
           emailApiKey: resendTestApiKey,
           logRequests: false,
         },
@@ -1157,7 +1157,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         }),
       );
 
-      const webhookServer = await createBaasServer({
+      const webhookServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -1166,7 +1166,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'webhook',
-          emailFrom: 'hooks@baas.example',
+          emailFrom: 'hooks@freebase.example',
           emailWebhookUrl: `${mockBaseUrl}/webhook`,
           logRequests: false,
         },
@@ -1255,7 +1255,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           path: '/resend/emails',
           authHeader: `Bearer ${resendTestApiKey}`,
           body: {
-            from: 'alerts@baas.example',
+            from: 'alerts@freebase.example',
             to: ['transient@example.com'],
             subject: 'Retryable Alert',
             text: 'TRANSIENT_SECRET_BODY_TEXT',
@@ -1495,7 +1495,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           (c) => c.path === '/webhook' && c.body.to === 'webhook-ok@example.com',
         );
         expect(whOkCall?.body).toEqual({
-          from: 'hooks@baas.example',
+          from: 'hooks@freebase.example',
           to: 'webhook-ok@example.com',
           subject: 'Webhook Deliver',
           text: 'WH_SECRET_OK',
@@ -2087,7 +2087,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             name: 'send_email',
             arguments: {
               to: 'mcp-pro-recipient@example.com',
-              replyTo: 'replies@baas.example',
+              replyTo: 'replies@freebase.example',
               templateId: 'mcp_welcome_pro_v1',
               templateData: {
                 firstName: 'Ada',
@@ -2122,7 +2122,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             name: 'send_email',
             arguments: {
               to: 'mcp-pro-recipient@example.com',
-              replyTo: 'replies@baas.example',
+              replyTo: 'replies@freebase.example',
               templateId: 'mcp_welcome_pro_v1',
               templateData: {
                 firstName: 'Ada',
@@ -2151,7 +2151,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             name: 'send_email',
             arguments: {
               to: 'mcp-pro-recipient@example.com',
-              replyTo: 'different-reply@baas.example',
+              replyTo: 'different-reply@freebase.example',
               templateId: 'mcp_welcome_pro_v1',
               templateData: {
                 firstName: 'Ada',
@@ -2178,7 +2178,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         status: 'sent',
         sent_by_user_id: proAiBotId,
         to_address: 'mcp-pro-recipient@example.com',
-        reply_to: 'replies@baas.example',
+        reply_to: 'replies@freebase.example',
         template_id: 'mcp_welcome_pro_v1',
         template_data: null,
         idempotency_key: mcpIdemKey,
@@ -2190,7 +2190,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       );
       expect(deliveredProMsg).toMatchObject({
         to: 'mcp-pro-recipient@example.com',
-        replyTo: 'replies@baas.example',
+        replyTo: 'replies@freebase.example',
         templateId: 'mcp_welcome_pro_v1',
         templateData: {
           firstName: 'Ada',
@@ -2253,7 +2253,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       const queriedRow = queryProParsed.data.data[0] ?? {};
       expect(queriedRow).toMatchObject({
         id: mcpProEmailId,
-        reply_to: 'replies@baas.example',
+        reply_to: 'replies@freebase.example',
         template_id: 'mcp_welcome_pro_v1',
         idempotency_key: mcpIdemKey,
       });
@@ -2310,14 +2310,14 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         readBody<ApiItemResponse<LoginPayload>>(loginRes).data.access_token;
 
       // Seed an already-expired API token in Postgres
-      const expiredRawToken = 'baas_expired_email_audit_token_1234567890abcdef';
+      const expiredRawToken = 'freebase_expired_email_audit_token_1234567890abcdef';
       const { createHash } = await import('node:crypto');
       const expiredHash = createHash('sha256')
         .update(expiredRawToken, 'utf8')
         .digest('hex');
       await pg.pool.query(
         `INSERT INTO system_api_tokens (user_id, name, token_prefix, token_hash, expires_at)
-         VALUES ($1::uuid, 'expired-audit-token', 'baas_expired', $2, now() - interval '5 minutes')`,
+         VALUES ($1::uuid, 'expired-audit-token', 'freebase_expired', $2, now() - interval '5 minutes')`,
         [tempUserId, expiredHash],
       );
 
@@ -2669,7 +2669,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       try {
         // 1. Postmark (/email -> { MessageID })
         {
-          const postmarkServer = await createBaasServer({
+          const postmarkServer = await createFreebaseServer({
             dbClient: server.dbClient,
             config: {
               databaseUrl: pg.connectionString,
@@ -2678,7 +2678,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               jwtSecret: server.config.jwtSecret,
               cursorSecret: server.config.cursorSecret,
               emailTransport: 'postmark',
-              emailFrom: 'postmark@baas.example',
+              emailFrom: 'postmark@freebase.example',
               emailApiKey: 'pm_server_token_test_123',
               postmarkMessageStream: 'outbound',
               triggersWorkerEnabled: false,
@@ -2737,7 +2737,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               'pm_server_token_test_123',
             );
             expect(JSON.parse(pmCall?.rawBody ?? '{}')).toMatchObject({
-              From: 'postmark@baas.example',
+              From: 'postmark@freebase.example',
               To: 'pm-user@example.com',
               Subject: 'Postmark Hello',
               TextBody: 'Postmark plain body',
@@ -2751,7 +2751,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         // 2. SendGrid (/v3/mail/send -> 202 + X-Message-Id header)
         {
-          const sendGridServer = await createBaasServer({
+          const sendGridServer = await createFreebaseServer({
             dbClient: server.dbClient,
             config: {
               databaseUrl: pg.connectionString,
@@ -2760,7 +2760,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               jwtSecret: server.config.jwtSecret,
               cursorSecret: server.config.cursorSecret,
               emailTransport: 'sendgrid',
-              emailFrom: 'SendGrid Sender <sg@baas.example>',
+              emailFrom: 'SendGrid Sender <sg@freebase.example>',
               emailApiKey: 'SG.test_api_key_456',
               triggersWorkerEnabled: false,
               logRequests: false,
@@ -2812,7 +2812,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             expect(sgCall).toBeDefined();
             expect(sgCall?.headers.authorization).toBe('Bearer SG.test_api_key_456');
             expect(JSON.parse(sgCall?.rawBody ?? '{}')).toMatchObject({
-              from: { name: 'SendGrid Sender', email: 'sg@baas.example' },
+              from: { name: 'SendGrid Sender', email: 'sg@freebase.example' },
               personalizations: [{ to: [{ email: 'sg-user@example.com' }] }],
               subject: 'SendGrid Hello',
               content: [{ type: 'text/plain', value: 'SendGrid plain body' }],
@@ -2824,7 +2824,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         // 3. Mailgun (/v3/mg.example.com/messages -> { id })
         {
-          const mailgunServer = await createBaasServer({
+          const mailgunServer = await createFreebaseServer({
             dbClient: server.dbClient,
             config: {
               databaseUrl: pg.connectionString,
@@ -2902,7 +2902,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         // 4. AWS SES (/v2/email/outbound-emails -> SigV4 + { MessageId })
         {
-          const sesServer = await createBaasServer({
+          const sesServer = await createFreebaseServer({
             dbClient: server.dbClient,
             config: {
               databaseUrl: pg.connectionString,
@@ -2911,7 +2911,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               jwtSecret: server.config.jwtSecret,
               cursorSecret: server.config.cursorSecret,
               emailTransport: 'ses',
-              emailFrom: 'ses@baas.example',
+              emailFrom: 'ses@freebase.example',
               sesRegion: 'us-east-1',
               sesAccessKeyId: 'AKIAEXAMPLETEST12345',
               sesSecretAccessKey: 'ses_secret_access_key_test_999',
@@ -2967,7 +2967,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             expect(authHeader.startsWith('AWS4-HMAC-SHA256 ')).toBe(true);
             expect(authHeader).toContain('/us-east-1/ses/aws4_request');
             expect(JSON.parse(sesCall?.rawBody ?? '{}')).toMatchObject({
-              FromEmailAddress: 'ses@baas.example',
+              FromEmailAddress: 'ses@freebase.example',
               Destination: { ToAddresses: ['ses-user@example.com'] },
               Content: {
                 Simple: {
@@ -2983,7 +2983,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         // 5. Resend (/emails -> Idempotency-Key header + { id })
         {
-          const resendServer = await createBaasServer({
+          const resendServer = await createFreebaseServer({
             dbClient: server.dbClient,
             config: {
               databaseUrl: pg.connectionString,
@@ -2992,7 +2992,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               jwtSecret: server.config.jwtSecret,
               cursorSecret: server.config.cursorSecret,
               emailTransport: 'resend',
-              emailFrom: 'resend@baas.example',
+              emailFrom: 'resend@freebase.example',
               emailApiKey: 're_pro_test_key_001',
               triggersWorkerEnabled: false,
               logRequests: false,
@@ -3050,7 +3050,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               'resend-header-idem-key-001',
             );
             expect(JSON.parse(resendCall?.rawBody ?? '{}')).toMatchObject({
-              from: 'resend@baas.example',
+              from: 'resend@freebase.example',
               to: ['resend-pro@example.com'],
               subject: 'Resend Pro Hello',
               text: 'Resend plain body',
@@ -3073,7 +3073,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       }
     });
 
-    it('signs outbound webhook email requests with X-Baas-Event / X-Baas-Signature / X-Baas-Signature-256 and stores returned id as provider_message_id', async () => {
+    it('signs outbound webhook email requests with X-Freebase-Event / X-Freebase-Signature / X-Freebase-Signature-256 and stores returned id as provider_message_id', async () => {
       const signingSecret = 'whsec_email_pro_signing_secret_2026';
 
       interface CapturedSignedWebhook {
@@ -3114,7 +3114,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const signedWebhookServer = await createBaasServer({
+      const signedWebhookServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -3123,7 +3123,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'webhook',
-          emailFrom: 'signed-hooks@baas.example',
+          emailFrom: 'signed-hooks@freebase.example',
           emailWebhookUrl: webhookUrl,
           emailWebhookSecret: signingSecret,
           triggersWorkerEnabled: false,
@@ -3172,15 +3172,15 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           throw new Error('Expected signed webhook request');
         }
         expect(hookCall.path).toBe('/signed-email-hook');
-        expect(hookCall.headers['x-baas-event']).toBe('email.send');
+        expect(hookCall.headers['x-freebase-event']).toBe('email.send');
 
         const sigHeader =
-          typeof hookCall.headers['x-baas-signature'] === 'string'
-            ? hookCall.headers['x-baas-signature']
+          typeof hookCall.headers['x-freebase-signature'] === 'string'
+            ? hookCall.headers['x-freebase-signature']
             : '';
         const sig256Header =
-          typeof hookCall.headers['x-baas-signature-256'] === 'string'
-            ? hookCall.headers['x-baas-signature-256']
+          typeof hookCall.headers['x-freebase-signature-256'] === 'string'
+            ? hookCall.headers['x-freebase-signature-256']
             : '';
 
         expect(sigHeader.length).toBeGreaterThan(0);
@@ -3232,8 +3232,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .post('/system/emails/send')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({
-          from: 'Billing Team <billing@baas.example>',
-          replyTo: 'support@baas.example',
+          from: 'Billing Team <billing@freebase.example>',
+          replyTo: 'support@freebase.example',
           to: ['primary-rec@example.com', 'secondary-rec@example.com'],
           cc: ['cc-one@example.com', 'cc-two@example.com'],
           bcc: ['bcc-audit@example.com'],
@@ -3258,8 +3258,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         status: 'sent',
         to_address: 'primary-rec@example.com',
         to_addresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
-        from_address: 'Billing Team <billing@baas.example>',
-        reply_to: 'support@baas.example',
+        from_address: 'Billing Team <billing@freebase.example>',
+        reply_to: 'support@freebase.example',
         cc_addresses: ['cc-one@example.com', 'cc-two@example.com'],
         bcc_addresses: ['bcc-audit@example.com'],
         idempotency_key: sharedIdemKey,
@@ -3274,8 +3274,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         readBody<ApiItemResponse<SystemEmailEnvelopeRow>>(envelopeRes).data,
       ).toMatchObject({
         id: firstSummary.id,
-        from_address: 'Billing Team <billing@baas.example>',
-        reply_to: 'support@baas.example',
+        from_address: 'Billing Team <billing@freebase.example>',
+        reply_to: 'support@freebase.example',
         to_address: 'primary-rec@example.com',
         to_addresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
         cc_addresses: ['cc-one@example.com', 'cc-two@example.com'],
@@ -3293,8 +3293,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         (m) => m.idempotencyKey === sharedIdemKey && m.to === 'primary-rec@example.com',
       );
       expect(firstSentMsg).toMatchObject({
-        from: 'Billing Team <billing@baas.example>',
-        replyTo: 'support@baas.example',
+        from: 'Billing Team <billing@freebase.example>',
+        replyTo: 'support@freebase.example',
         to: 'primary-rec@example.com',
         toAddresses: ['primary-rec@example.com', 'secondary-rec@example.com'],
         cc: ['cc-one@example.com', 'cc-two@example.com'],
@@ -3310,8 +3310,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .post('/system/emails/send')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send({
-          from: 'Billing Team <billing@baas.example>',
-          replyTo: 'support@baas.example',
+          from: 'Billing Team <billing@freebase.example>',
+          replyTo: 'support@freebase.example',
           to: ['primary-rec@example.com', 'secondary-rec@example.com'],
           cc: ['cc-one@example.com', 'cc-two@example.com'],
           bcc: ['bcc-audit@example.com'],
@@ -3403,7 +3403,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const tplServer = await createBaasServer({
+      const tplServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -3412,7 +3412,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'webhook',
-          emailFrom: 'templates@baas.example',
+          emailFrom: 'templates@freebase.example',
           emailWebhookUrl: `http://127.0.0.1:${port}/template-hook`,
           triggersWorkerEnabled: false,
           logRequests: false,
@@ -3476,7 +3476,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         expect(receivedTemplatePayloads).toHaveLength(1);
         expect(receivedTemplatePayloads[0]).toMatchObject({
-          from: 'templates@baas.example',
+          from: 'templates@freebase.example',
           to: 'tpl-user@example.com',
           templateId: 'welcome-pro-v2',
           templateData: {
@@ -3519,7 +3519,9 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
     });
 
     it('attaches system_files bytes to outbound emails and returns 404 NOT_FOUND when caller lacks read permission on the file', async () => {
-      const tmpStorageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-email-attach-'));
+      const tmpStorageDir = await mkdtemp(
+        path.join(os.tmpdir(), 'freebase-email-attach-'),
+      );
       const receivedAttachPayloads: Array<Record<string, unknown>> = [];
 
       const mockAttachServer = createServer(
@@ -3552,7 +3554,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const attachServer = await createBaasServer({
+      const attachServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -3563,7 +3565,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           storageDriver: 'local',
           storageLocalDir: tmpStorageDir,
           emailTransport: 'webhook',
-          emailFrom: 'files@baas.example',
+          emailFrom: 'files@freebase.example',
           emailWebhookUrl: `http://127.0.0.1:${port}/attach-hook`,
           triggersWorkerEnabled: false,
           logRequests: false,
@@ -3705,7 +3707,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       try {
         // 6a. Custom EMAIL_PASSWORD_RESET_* and EMAIL_MAGIC_LINK_* subject/text/html
-        const customAuthServer = await createBaasServer({
+        const customAuthServer = await createFreebaseServer({
           dbClient: server.dbClient,
           config: {
             databaseUrl: pg.connectionString,
@@ -3714,10 +3716,10 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             jwtSecret: server.config.jwtSecret,
             cursorSecret: server.config.cursorSecret,
             emailTransport: 'log',
-            emailFrom: 'brand@baas.example',
-            passwordResetUrlBase: 'https://app.baas.example/reset?source=web',
+            emailFrom: 'brand@freebase.example',
+            passwordResetUrlBase: 'https://app.freebase.example/reset?source=web',
             passwordResetTtlSeconds: 1800,
-            magicLinkUrlBase: 'https://app.baas.example/magic?next=dashboard',
+            magicLinkUrlBase: 'https://app.freebase.example/magic?next=dashboard',
             magicLinkTtlSeconds: 900,
             emailPasswordResetSubject: 'Acme Brand: Reset your password',
             emailPasswordResetText:
@@ -3747,11 +3749,11 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           );
           expect(resetMsg).toBeDefined();
           expect(resetMsg?.text).toContain(
-            `Reset for ${customUserEmail} (valid 30m): https://app.baas.example/reset?source=web&token=`,
+            `Reset for ${customUserEmail} (valid 30m): https://app.freebase.example/reset?source=web&token=`,
           );
           // HTML escapes '&' in the substituted URL to '&amp;'
           expect(resetMsg?.html).toContain(
-            `<p>Reset for ${customUserEmail} (30m): <a href="https://app.baas.example/reset?source=web&amp;token=`,
+            `<p>Reset for ${customUserEmail} (30m): <a href="https://app.freebase.example/reset?source=web&amp;token=`,
           );
 
           const resetToken = extractToken(resetMsg?.text ?? '');
@@ -3782,10 +3784,10 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           );
           expect(magicMsg).toBeDefined();
           expect(magicMsg?.text).toContain(
-            `Sign in ${customUserEmail} (valid 15m): https://app.baas.example/magic?next=dashboard&token=`,
+            `Sign in ${customUserEmail} (valid 15m): https://app.freebase.example/magic?next=dashboard&token=`,
           );
           expect(magicMsg?.html).toContain(
-            `<p>Sign in ${customUserEmail} (15m): <a href="https://app.baas.example/magic?next=dashboard&amp;token=`,
+            `<p>Sign in ${customUserEmail} (15m): <a href="https://app.freebase.example/magic?next=dashboard&amp;token=`,
           );
 
           const magicToken = extractToken(magicMsg?.text ?? '');
@@ -3830,7 +3832,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         const addr = mockAuthTemplateServer.address();
         const port = addr && typeof addr === 'object' ? addr.port : 0;
 
-        const hostedAuthServer = await createBaasServer({
+        const hostedAuthServer = await createFreebaseServer({
           dbClient: server.dbClient,
           config: {
             databaseUrl: pg.connectionString,
@@ -3839,11 +3841,11 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             jwtSecret: server.config.jwtSecret,
             cursorSecret: server.config.cursorSecret,
             emailTransport: 'webhook',
-            emailFrom: 'hosted-auth@baas.example',
+            emailFrom: 'hosted-auth@freebase.example',
             emailWebhookUrl: `http://127.0.0.1:${port}/auth-tpl`,
-            passwordResetUrlBase: 'https://app.baas.example/reset-hosted',
+            passwordResetUrlBase: 'https://app.freebase.example/reset-hosted',
             passwordResetTtlSeconds: 2400,
-            magicLinkUrlBase: 'https://app.baas.example/magic-hosted',
+            magicLinkUrlBase: 'https://app.freebase.example/magic-hosted',
             magicLinkTtlSeconds: 600,
             emailPasswordResetTemplateId: 'tpl_password_reset_v1',
             emailMagicLinkTemplateId: 'tpl_magic_link_v1',
@@ -3873,7 +3875,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             email: hostedUserEmail,
           });
           expect(resetTemplateData.url).toContain(
-            'https://app.baas.example/reset-hosted?token=',
+            'https://app.freebase.example/reset-hosted?token=',
           );
 
           // Confirm password reset token from hosted template actually works
@@ -3923,7 +3925,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
             email: hostedUserEmail,
           });
           expect(magicTemplateData.url).toContain(
-            'https://app.baas.example/magic-hosted?token=',
+            'https://app.freebase.example/magic-hosted?token=',
           );
 
           // Confirm magic link token from hosted template actually logs in
@@ -4223,7 +4225,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const failTplServer = await createBaasServer({
+      const failTplServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -4232,7 +4234,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'webhook',
-          emailFrom: 'templates@baas.example',
+          emailFrom: 'templates@freebase.example',
           emailWebhookUrl: `http://127.0.0.1:${port}/perm-fail`,
           triggersWorkerEnabled: false,
           logRequests: false,
@@ -4300,7 +4302,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
     it('enforces system_files rowFilter, rejects non-existent file UUIDs with 404, and permanently fails when an attached file row is deleted after enqueue', async () => {
       const tmpStorageDir = await mkdtemp(
-        path.join(os.tmpdir(), 'baas-email-attach-edge-'),
+        path.join(os.tmpdir(), 'freebase-email-attach-edge-'),
       );
       const receivedPayloads: Array<Record<string, unknown>> = [];
 
@@ -4334,7 +4336,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const attachServer = await createBaasServer({
+      const attachServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -4345,7 +4347,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           storageDriver: 'local',
           storageLocalDir: tmpStorageDir,
           emailTransport: 'webhook',
-          emailFrom: 'files@baas.example',
+          emailFrom: 'files@freebase.example',
           emailWebhookUrl: `http://127.0.0.1:${port}/attach-edge`,
           triggersWorkerEnabled: false,
           logRequests: false,
@@ -4591,7 +4593,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
               checkFilter: {
                 _and: [
                   { template_id: { _startsWith: 'approved_' } },
-                  { from_address: { _equals: 'Billing <billing@baas.example>' } },
+                  { from_address: { _equals: 'Billing <billing@freebase.example>' } },
                 ],
               },
             },
@@ -4621,7 +4623,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .set('Authorization', `Bearer ${scopedToken}`)
         .send({
           to: 'customer@example.com',
-          from: 'Billing <billing@baas.example>',
+          from: 'Billing <billing@freebase.example>',
           templateId: 'unapproved_promo_v1',
           templateData: { name: 'Alex' },
         });
@@ -4634,7 +4636,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .set('Authorization', `Bearer ${scopedToken}`)
         .send({
           to: 'customer@example.com',
-          from: 'Spoofed CEO <ceo@baas.example>',
+          from: 'Spoofed CEO <ceo@freebase.example>',
           templateId: 'approved_receipt_v1',
           templateData: { name: 'Alex' },
         });
@@ -4656,7 +4658,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
         .set('Authorization', `Bearer ${scopedToken}`)
         .send({
           to: 'customer@example.com',
-          from: 'Billing <billing@baas.example>',
+          from: 'Billing <billing@freebase.example>',
           templateId: 'approved_receipt_v1',
           templateData: { name: 'Alex' },
         });
@@ -4671,7 +4673,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
       );
       expect(deliveredAllowed).toMatchObject({
         status: 'sent',
-        from_address: 'Billing <billing@baas.example>',
+        from_address: 'Billing <billing@freebase.example>',
         template_id: 'approved_receipt_v1',
         template_data: null,
         sent_by_user_id: scopedUserId,
@@ -4694,7 +4696,7 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
       await server.emailService?.stop();
 
-      const htmlOnlyServer = await createBaasServer({
+      const htmlOnlyServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -4703,8 +4705,8 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
           jwtSecret: server.config.jwtSecret,
           cursorSecret: server.config.cursorSecret,
           emailTransport: 'log',
-          emailFrom: 'brand@baas.example',
-          passwordResetUrlBase: 'https://app.baas.example/reset-html?src=web',
+          emailFrom: 'brand@freebase.example',
+          passwordResetUrlBase: 'https://app.freebase.example/reset-html?src=web',
           passwordResetTtlSeconds: 1200,
           emailPasswordResetHtml:
             '<h1>Reset</h1><p>For {{email}} ({{expires_in_minutes}}m): <a href="{{url}}">Reset Password</a></p>',
@@ -4726,12 +4728,14 @@ describe('Email Basic Service, Queue Guardrails, Provider Retries & MCP End-to-E
 
         // Rendered HTML with HTML-escaped '&amp;token='
         expect(msg?.html).toContain(
-          `<h1>Reset</h1><p>For ${htmlOnlyEmail} (20m): <a href="https://app.baas.example/reset-html?src=web&amp;token=`,
+          `<h1>Reset</h1><p>For ${htmlOnlyEmail} (20m): <a href="https://app.freebase.example/reset-html?src=web&amp;token=`,
         );
 
         // Default plain-text fallback is included alongside HTML
         expect(msg?.text).toContain('Use the following link to reset your password:');
-        expect(msg?.text).toContain('https://app.baas.example/reset-html?src=web&token=');
+        expect(msg?.text).toContain(
+          'https://app.freebase.example/reset-html?src=web&token=',
+        );
         expect(msg?.text).toContain('This link expires in 20 minutes.');
 
         // Verify the token from the fallback plain-text body actually resets the password

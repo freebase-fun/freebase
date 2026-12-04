@@ -1,9 +1,9 @@
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  createBaasServer,
-  type BaasServerInstance,
+  createFreebaseServer,
+  type FreebaseServerInstance,
   type CreateRelationshipResult,
   type DeleteRelationshipResult,
   type ManagedSchemaSnapshot,
@@ -75,11 +75,11 @@ function defined<T>(
 
 describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Integration Suite', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let adminToken = '';
   const writeEventBatches: WriteLifecycleEvent[][] = [];
 
-  const ADMIN_EMAIL = 'poly-admin@baas.test';
+  const ADMIN_EMAIL = 'poly-admin@freebase.test';
   const ADMIN_PASSWORD = 'AdminPassword123!';
   const JWT_SECRET = 'polymorphic-and-nested-writes-jwt-secret-key-0123456789';
 
@@ -164,7 +164,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       );
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         enableSystemTables: true,
@@ -188,7 +188,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -722,7 +722,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'reader@baas.test',
+          email: 'reader@freebase.test',
           password: 'ReaderPassword123!',
           kind: 'human',
         });
@@ -758,7 +758,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const readerLogin = await request(server.app).post('/system/login').send({
-        email: 'reader@baas.test',
+        email: 'reader@freebase.test',
         password: 'ReaderPassword123!',
       });
       const readerToken = (readerLogin.body as SingleResponse<LoginPayload>).data
@@ -852,7 +852,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'notarget@baas.test',
+          email: 'notarget@freebase.test',
           password: 'NoTargetPassword123!',
           kind: 'human',
         });
@@ -866,7 +866,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const noTargetLogin = await request(server.app).post('/system/login').send({
-        email: 'notarget@baas.test',
+        email: 'notarget@freebase.test',
         password: 'NoTargetPassword123!',
       });
       const noTargetToken = (noTargetLogin.body as SingleResponse<LoginPayload>).data
@@ -897,7 +897,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'hiddenfk@baas.test',
+          email: 'hiddenfk@freebase.test',
           password: 'HiddenFkPassword123!',
           kind: 'human',
         });
@@ -913,7 +913,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const hiddenFkToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'hiddenfk@baas.test',
+            email: 'hiddenfk@freebase.test',
             password: 'HiddenFkPassword123!',
           })
         ).body as SingleResponse<LoginPayload>
@@ -984,7 +984,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'maskedpoly@baas.test',
+          email: 'maskedpoly@freebase.test',
           password: 'MaskedPolyPassword123!',
           kind: 'human',
         });
@@ -999,7 +999,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const maskedToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'maskedpoly@baas.test',
+            email: 'maskedpoly@freebase.test',
             password: 'MaskedPolyPassword123!',
           })
         ).body as SingleResponse<LoginPayload>
@@ -1065,7 +1065,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         INSERT INTO stateless_poly.bookmarks (ref_table, ref_id) VALUES ('items', '1'), ('items', 'bad-id');
       `);
 
-      const statelessServer = await createBaasServer({
+      const statelessServer = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           databaseSchema: 'stateless_poly',
@@ -1266,7 +1266,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           status: 'published',
           author: {
             name: 'Ada Lovelace',
-            email: 'ada@baas.test',
+            email: 'ada@freebase.test',
           },
           comments: [{ body: 'First comment!' }, { body: 'Second comment!' }],
           tags: [{ name: 'brand-new-tag' }, { id: existingTagId }],
@@ -1277,7 +1277,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       expect(created.title).toBe('All-in-One Nested Post');
       expect(created.author).toMatchObject({
         name: 'Ada Lovelace',
-        email: 'ada@baas.test',
+        email: 'ada@freebase.test',
       });
       expect(created.author_id).toBe(String(created.author?.id));
       expect(created.comments).toHaveLength(2);
@@ -1324,7 +1324,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Initial Draft',
           status: 'draft',
-          author: { name: 'Grace Hopper', email: 'grace@baas.test' },
+          author: { name: 'Grace Hopper', email: 'grace@freebase.test' },
           comments: [{ body: 'Keep & edit me' }, { body: 'Delete me' }],
           tags: [
             { name: 'keep-and-rename' },
@@ -1633,7 +1633,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       await request(server.app)
         .post('/authors')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ name: 'Existing Author', email: 'taken@baas.test' })
+        .send({ name: 'Existing Author', email: 'taken@freebase.test' })
         .expect(201);
       writeEventBatches.length = 0;
 
@@ -1657,7 +1657,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           title: 'Should Not Persist',
-          author: { name: 'Impostor', email: 'taken@baas.test' },
+          author: { name: 'Impostor', email: 'taken@freebase.test' },
         });
       expect(dupAuthorRes.status).toBe(409);
       const dupErr = dupAuthorRes.body as ApiErrorResponse;
@@ -1670,7 +1670,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           title: 'Should Not Persist Either',
-          author: { email: 'noname@baas.test' },
+          author: { email: 'noname@freebase.test' },
         });
       expect(nullAuthorColRes.status).toBe(422);
       expect((nullAuthorColRes.body as ApiErrorResponse).error.details?.path).toBe(
@@ -1692,7 +1692,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
           authors: [
             {
               name: 'Deep Author',
-              email: 'deep@baas.test',
+              email: 'deep@freebase.test',
               posts: [
                 { title: 'Valid Post 0', status: 'published' },
                 { title: 'Invalid Post 1', status: 'not_a_valid_status' },
@@ -1733,7 +1733,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'contributor@baas.test',
+          email: 'contributor@freebase.test',
           password: 'ContributorPassword123!',
           kind: 'human',
         });
@@ -1783,7 +1783,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .expect(201);
 
       const loginRes = await request(server.app).post('/system/login').send({
-        email: 'contributor@baas.test',
+        email: 'contributor@freebase.test',
         password: 'ContributorPassword123!',
       });
       const contributorToken = (loginRes.body as SingleResponse<LoginPayload>).data
@@ -1797,7 +1797,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Will Roll Back',
           status: 'draft',
-          author: { name: 'Blind Author', email: 'blind@baas.test' },
+          author: { name: 'Blind Author', email: 'blind@freebase.test' },
           comments: [{ body: '[ok] First valid' }, { body: 'Violates checkFilter!' }],
         });
 
@@ -1835,7 +1835,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .send({
           title: 'Permitted Nested Write',
           status: 'published',
-          author: { name: 'Blind Linked Author', email: 'linked@baas.test' },
+          author: { name: 'Blind Linked Author', email: 'linked@freebase.test' },
           comments: [{ body: '[ok] Approved comment' }],
         });
 
@@ -1899,7 +1899,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
               status: 'published',
               author: {
                 name: `Concurrent Author #${idx}`,
-                email: `concurrent-${idx}@baas.test`,
+                email: `concurrent-${idx}@freebase.test`,
               },
               comments: [
                 { body: `Comment A on #${idx}` },
@@ -1977,7 +1977,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         adminPublishedPostRes.body as SingleResponse<PostNestedResponse>
       ).data;
 
-      // Create scoped user `editor@baas.test`:
+      // Create scoped user `editor@freebase.test`:
       // - Rule 1 on `posts` update: columns ['title'] on `status = 'published'`
       // - Rule 2 on `posts` update: columns ['title', 'author_id'] ONLY on `internal_note = $USER_ID`
       // - `posts` create: columns ['title', 'status', 'author_id', 'internal_note'] with relational checkFilter requiring `author.email` ending in `@approved.test`
@@ -1988,7 +1988,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
         .post('/system/users')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          email: 'editor@baas.test',
+          email: 'editor@freebase.test',
           password: 'EditorPassword123!',
           kind: 'human',
         })
@@ -2075,7 +2075,7 @@ describe('Polymorphic Relations (polymorphic) & Transactional Nested Writes Inte
       const editorToken = (
         (
           await request(server.app).post('/system/login').send({
-            email: 'editor@baas.test',
+            email: 'editor@freebase.test',
             password: 'EditorPassword123!',
           })
         ).body as SingleResponse<LoginPayload>

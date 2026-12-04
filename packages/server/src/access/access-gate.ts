@@ -1,4 +1,8 @@
-import { combineFiltersWithOr, parseFilterInput, type FilterNode } from '@baas/filters';
+import {
+  combineFiltersWithOr,
+  parseFilterInput,
+  type FilterNode,
+} from '@freebase-fun/filters';
 import type { RequestActor } from '../auth/request-actor.js';
 import type { KyselyExecutor } from '../db/database-types.js';
 

@@ -1,10 +1,10 @@
 import { performance } from 'node:perf_hooks';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  createBaasServer,
-  type BaasServerInstance,
+  createFreebaseServer,
+  type FreebaseServerInstance,
   type RequestLogEntry,
   type ServerPlugin,
   type WriteLifecycleEvent,
@@ -60,7 +60,7 @@ const WIDE_COLUMN_DEFS = Array.from({ length: 60 }, (_, idx) => {
 
 describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   const logEntries: RequestLogEntry[] = [];
   const writeEventBatches: WriteLifecycleEvent[][] = [];
   const startupWarnings: string[] = [];
@@ -146,7 +146,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
       CREATE INDEX idx_bulk_cursor_items_sort ON bulk_cursor_items (sort_num, id);
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         bootstrapOpenAccess: true,
@@ -165,7 +165,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -267,7 +267,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
     });
 
     it('enforces CORS_ORIGINS allowlist for allowed vs disallowed origins', async () => {
-      const corsServer = await createBaasServer({
+      const corsServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
@@ -1287,7 +1287,7 @@ describe('REST API, Query Engine, Cursors, Aggregates & Batch Integration Suite'
     });
 
     it('returns 400 LIMIT_EXCEEDED when limit > maxPageLimit, nesting > maxNestingDepth, or columns > maxColumnsPerRequest', async () => {
-      const strictServer = await createBaasServer({
+      const strictServer = await createFreebaseServer({
         dbClient: server.dbClient,
         config: {
           databaseUrl: pg.connectionString,
