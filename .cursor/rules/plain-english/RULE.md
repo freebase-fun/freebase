@@ -86,16 +86,21 @@ Done When: Migrations are all-or-nothing and triggers work across envs.
 
 ### 3. Decisions & Next Steps (recommend, don't dump facts)
 
-**Bad (fact dump — leaves the user guessing what to do):**
-- Main history is already in the new repo.
-- One unmerged branch (`gui-mvp`) is still local.
-- Deleting the old repo wipes old PR comments.
-- If you don't care about those, you're good to delete it.
+User Question: Am I good to delete the old Freebase, Bass repo in freetalk.fun?
 
-**Good (clear recommendation + action order):**
-Here's what I recommend:
-1. **Back up `gui-mvp` first** — It has your Admin UI prototype. Takes 2 seconds to push so you don't lose it.
+Responses:
+
+**Bad (fact dump — user has NO IDEA what to do):**
+Almost — one quick check first:
+- Main history is safe: Every merged branch is already in freebase-fun/freebase.
+- One unmerged branch: gui-mvp isn't in main yet (it's still on your laptop, not pushed to the new repo).
+- Old PRs/issues: Deleting freetalk-fun/BaaS wipes any old PR comments or issues there.
+If you don't care about the old PR threads (and either don't need gui-mvp on GitHub or want me to push it over first), you're good to delete freetalk-fun/BaaS. Want me to push gui-mvp to the new repo just in case?
+
+**Good (clear recommendation + action):**
+Almost. Here's what we need to do:
+1. **First, back up your branches** — Push them to `freebase-fun/freebase` so you don't lose anything.
 2. **Then delete the old repo** — Everything else is safely moved over.
-3. **Merge the rename PR** — Once CI turns green.
+3. **Merge the rename PR** – So all the BaaS -> freebase renaming applies.
 
 Want me to push `gui-mvp` right now?
