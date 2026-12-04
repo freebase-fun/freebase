@@ -4,23 +4,23 @@ Spin up a working Postgres-backed API from scratch in five minutes. You will boo
 
 ## What You Need
 
-- **Node.js** `20+`
-- **pnpm** `9+`
-- **Docker** (for local Postgres 16, or bring your own Postgres `14+` URL)
+- **Docker** (`docker compose` v2) — no Node.js, pnpm, or `git clone` required
+- `curl` (for testing requests)
 
-## 1. Install and Boot
+## 1. Boot Freebase in 60 Seconds
 
-Install workspace packages, copy `.env.example`, set a first-boot admin login, and start local Postgres:
+Run the interactive setup wizard in an empty folder:
 
 ```bash
-pnpm install
-cp .env.example .env
-printf '\nADMIN_EMAIL=admin@example.com\nADMIN_PASSWORD=admin-password-123\n' >> .env
-pnpm db:up
-pnpm dev
+mkdir freebase && cd freebase
+curl -fsSL https://raw.githubusercontent.com/freebase-fun/freebase/main/setup.sh | bash
 ```
 
-Open a second terminal and check that the server and Postgres are talking:
+Pick **1) Bundled Postgres** (or **3) Northwind Demo** if you want pre-loaded store tables to explore right away). The wizard generates strong random secrets, sets up your admin login, writes `.env`, and starts the containers.
+
+> Want to run from source instead? Clone the repo and run `pnpm install && cp .env.example .env && pnpm db:up && pnpm dev` (set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` first).
+
+Check that the server and Postgres are talking:
 
 ```bash
 curl -s http://localhost:3000/system/health

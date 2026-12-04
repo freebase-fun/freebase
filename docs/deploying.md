@@ -15,17 +15,23 @@ Before exposing the server to real traffic, verify these four settings:
 
 ---
 
-## Build and Run with Docker
+## Pull and Run with Docker
 
-The root [`Dockerfile`](../Dockerfile) builds all workspace packages in a builder stage, strips dev dependencies, runs as the non-root `node` user on port `3000`, and configures a built-in container `HEALTHCHECK` against `GET /system/health`.
+Pre-built multi-arch images (`linux/amd64` and `linux/arm64`) are published to GitHub Container Registry at `ghcr.io/freebase-fun/freebase:beta`. The root [`Dockerfile`](../Dockerfile) strips dev dependencies, runs as the non-root `node` user on port `3000`, and includes a built-in `HEALTHCHECK` against `GET /system/health`.
 
-Build the image:
+### Option 1: Docker Compose (Fastest)
+
+Run the interactive setup wizard to generate `.env` with strong secrets and pick **Bundled Postgres**, **Existing Postgres**, or **Northwind Demo**:
 
 ```bash
-docker build -t ghcr.io/freebase-fun/freebase .
+curl -fsSL https://raw.githubusercontent.com/freebase-fun/freebase/main/setup.sh | bash
 ```
 
-Generate strong secrets and run the container:
+Or run `docker-compose.yml` directly with `--profile bundled`, `--profile external`, or `--profile demo`.
+
+### Option 2: Standalone Container (`docker run`)
+
+Generate strong secrets and run the published container against your Postgres 14+ database:
 
 ```bash
 JWT_SECRET=$(openssl rand -base64 36)
@@ -42,7 +48,7 @@ docker run -d --name freebase \
   -e CORS_ORIGINS="https://app.example.com,https://admin.example.com" \
   -e ADMIN_EMAIL="admin@example.com" \
   -e ADMIN_PASSWORD="replace-with-strong-initial-password" \
-  ghcr.io/freebase-fun/freebase
+  ghcr.io/freebase-fun/freebase:beta
 ```
 
 Verify container and database health (wire your load balancer or orchestrator readiness probe here too):

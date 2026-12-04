@@ -14,12 +14,14 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
 
 - [x] Connect GitHub remote and verify CI on Postgres 14 + 17
 - [ ] Publish multi-arch beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
-- [ ] Ship 3-mode `docker-compose.yml` (move dev-only Postgres to `docker-compose.dev.yml`)
-  - [ ] bundled database (default): Freebase + fresh Postgres + persistent volumes
-  - [ ] existing database (`--profile external`): Freebase pointed at user's `DATABASE_URL`
-  - [ ] Northwind demo (`--profile demo`): Freebase + Postgres auto-seeded via `seeds/northwind.sql`
-- [ ] Add lightweight interactive setup wizard (picks mode, prompts for DB/admin, auto-generates strong secrets, writes `.env`)
-- [ ] Update README and Quickstart to lead with the published Docker image, not `git clone`
+  - [x] Add multi-arch GitHub Actions workflow (`amd64` + `arm64`)
+  - [ ] Merge to `main` and verify first image publish on GHCR
+- [x] Ship 3-mode `docker-compose.yml` (move dev-only Postgres to `docker-compose.dev.yml`)
+  - [x] bundled database (default): Freebase + fresh Postgres + persistent volumes
+  - [x] existing database (`--profile external`): Freebase pointed at user's `DATABASE_URL`
+  - [x] Northwind demo (`--profile demo`): Freebase + Postgres auto-seeded via `seeds/northwind.sql`
+- [x] Add lightweight interactive setup wizard (picks mode, prompts for DB/admin, auto-generates strong secrets, writes `.env`)
+- [x] Update README and Quickstart to lead with the published Docker image, not `git clone`
       Definition of Done: Anyone can boot Freebase in 60 seconds — bundled, existing Postgres, or Northwind demo — with zero manual secret editing.
 
 ### Admin UI (Beta)
