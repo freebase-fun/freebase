@@ -187,7 +187,7 @@ Connections start **anonymous** (governed by the `"public"` role, if any) until 
 
 #### 1. `auth` — Authenticate or Refresh Token
 
-Accepts the same 15-minute JWT access tokens, `baas_...` API tokens, and external OIDC / SSO Bearer tokens (`AUTH_EXTERNAL_ISSUERS`) used on HTTP. Resend `auth` with a fresh JWT or external SSO token before expiry to keep a long-lived socket authenticated without dropping subscriptions.
+Accepts the same 15-minute JWT access tokens, `freebase_...` API tokens, and external OIDC / SSO Bearer tokens (`AUTH_EXTERNAL_ISSUERS`) used on HTTP. Resend `auth` with a fresh JWT or external SSO token before expiry to keep a long-lived socket authenticated without dropping subscriptions.
 
 ```json
 {
@@ -210,13 +210,13 @@ Accepts the same 15-minute JWT access tokens, `baas_...` API tokens, and externa
 }
 ```
 
-| Property  | Required | Description                                                                                                               |
-| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `type`    | Yes      | `"subscribe"`                                                                                                             |
-| `id`      | Yes      | Non-empty client-chosen subscription ID (unique per socket). Reusing an active `id` returns `CONFLICT`.                   |
-| `table`   | Yes      | Target table name (e.g. `"messages"` or `"system_files"`).                                                                |
-| `columns` | No       | Scalar column names to include on `create`/`update` events. Defaults to all readable scalar columns on the table.         |
-| `filter`  | No       | Plain `@baas/filters` JSON filter (supports `$USER_ID` and `$NOW`). Referencing unknown or unreadable columns fails fast. |
+| Property  | Required | Description                                                                                                                       |
+| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `type`    | Yes      | `"subscribe"`                                                                                                                     |
+| `id`      | Yes      | Non-empty client-chosen subscription ID (unique per socket). Reusing an active `id` returns `CONFLICT`.                           |
+| `table`   | Yes      | Target table name (e.g. `"messages"` or `"system_files"`).                                                                        |
+| `columns` | No       | Scalar column names to include on `create`/`update` events. Defaults to all readable scalar columns on the table.                 |
+| `filter`  | No       | Plain `@freebase-fun/filters` JSON filter (supports `$USER_ID` and `$NOW`). Referencing unknown or unreadable columns fails fast. |
 
 #### 3. `unsubscribe` — Stop Watching
 

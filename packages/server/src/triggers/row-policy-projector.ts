@@ -1,4 +1,4 @@
-import type { FilterNode } from '@baas/filters';
+import type { FilterNode } from '@freebase-fun/filters';
 import { sql, type Expression, type SqlBool } from 'kysely';
 import {
   isWriteOnlyColumn,
@@ -573,7 +573,7 @@ async function evaluateRowViaSql(
     }
 
     nextSavepointSeq = (nextSavepointSeq + 1) % 1_000_000;
-    const spIdent = sql.id(`__baas_trg_sp_${nextSavepointSeq}`);
+    const spIdent = sql.id(`__freebase_trg_sp_${nextSavepointSeq}`);
     await sql`SAVEPOINT ${spIdent}`.execute(exec);
     try {
       const projected = await buildAndExecuteProjection(exec);

@@ -3,7 +3,7 @@ import {
   combineFiltersWithOr,
   parseFilterInput,
   type FilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import {
   sql,
   type Expression,

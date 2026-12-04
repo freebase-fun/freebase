@@ -1,4 +1,4 @@
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import {
   DummyDriver,
   Kysely,

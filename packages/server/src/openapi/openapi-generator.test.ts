@@ -284,13 +284,13 @@ describe('generateOpenApiDocument', () => {
   it('produces an OpenAPI 3.1.0 specification with custom info and platform endpoints', () => {
     const registry = createFixtureRegistry();
     const doc = generateOpenApiDocument(registry, {
-      title: 'Test BaaS API',
+      title: 'Test Freebase API',
       version: '1.2.3',
     });
 
     expect(doc.openapi).toBe('3.1.0');
     expect(doc.info).toMatchObject({
-      title: 'Test BaaS API',
+      title: 'Test Freebase API',
       version: '1.2.3',
     });
 
@@ -315,7 +315,7 @@ describe('generateOpenApiDocument', () => {
       }
     ).securitySchemes;
     expect(securitySchemes.bearerAuth.description).toContain('AUTH_EXTERNAL_ISSUERS');
-    expect(securitySchemes.bearerAuth.description).toContain('baas_...');
+    expect(securitySchemes.bearerAuth.description).toContain('freebase_...');
   });
 
   it('generates full CRUD routes and query parameters for user tables (/posts)', () => {
@@ -1962,15 +1962,15 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
     const html = buildScalarDocsHtml();
 
     expect(html.startsWith('<!doctype html>')).toBe(true);
-    expect(html).toContain('id="baas-api-reference"');
-    expect(html).toContain('id="baas-docs-auth-form"');
-    expect(html).toContain('id="baas-docs-token"');
-    expect(html).toContain('id="baas-docs-clear"');
+    expect(html).toContain('id="freebase-api-reference"');
+    expect(html).toContain('id="freebase-docs-auth-form"');
+    expect(html).toContain('id="freebase-docs-token"');
+    expect(html).toContain('id="freebase-docs-clear"');
     expect(html).toContain('data-url="/system/openapi.json"');
     expect(html).toContain('<script src="/system/docs/scalar.js"></script>');
     expect(html).toContain('headers.Authorization = "Bearer " + token');
     expect(html).toContain(
-      'placeholder="Paste Bearer token (JWT or baas_...) to load your tables & routes"',
+      'placeholder="Paste Bearer token (JWT or freebase_...) to load your tables & routes"',
     );
     expect(html).toContain('window.Scalar.createApiReference');
     expect(html).toContain('window.sessionStorage');
@@ -2058,7 +2058,7 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
   it('serves GET /system/docs and GET /system/docs/scalar.js when authorized and conceals both with 404 when openapi action is denied', async () => {
     const registry = createFixtureRegistry();
     const config = loadServerConfig({
-      DATABASE_URL: 'postgres://localhost:5432/baas_test',
+      DATABASE_URL: 'postgres://localhost:5432/freebase_test',
     });
 
     const stubDbClient = {
@@ -2100,8 +2100,8 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
     const docsRes = await request(allowedApp).get('/system/docs');
     expect(docsRes.status).toBe(200);
     expect(docsRes.headers['content-type']).toContain('text/html');
-    expect(docsRes.text).toContain('id="baas-api-reference"');
-    expect(docsRes.text).toContain('id="baas-docs-token"');
+    expect(docsRes.text).toContain('id="freebase-api-reference"');
+    expect(docsRes.text).toContain('id="freebase-docs-token"');
     expect(docsRes.text).toContain('src="/system/docs/scalar.js"');
 
     const bundleRes = await request(allowedApp).get('/system/docs/scalar.js');

@@ -1,4 +1,4 @@
-import { FilterParseError } from '@baas/filters';
+import { FilterParseError } from '@freebase-fun/filters';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { AppError, mapDatabaseError, type ApiErrorBody } from '../errors/app-error.js';
 

@@ -64,7 +64,7 @@ import {
   type McpToolDefinition,
 } from './mcp-types.js';
 
-const MCP_SERVER_NAME = 'baas-mcp';
+const MCP_SERVER_NAME = 'freebase-mcp';
 const MCP_SERVER_VERSION = '0.1.0';
 const MAX_NESTED_DELETE_SCAN_DEPTH = 10;
 

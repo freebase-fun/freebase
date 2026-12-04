@@ -1,6 +1,10 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { FilterParseError, parseFilterInput, type FilterNode } from '@baas/filters';
+import {
+  FilterParseError,
+  parseFilterInput,
+  type FilterNode,
+} from '@freebase-fun/filters';
 import { sql, type Expression, type SqlBool } from 'kysely';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { isWriteOnlyColumn, type AccessDecision } from '../access/access-gate.js';
@@ -1322,7 +1326,7 @@ export function createWebSocketHub(deps: WebSocketHubDependencies): WebSocketHub
 
   return {
     plugin: {
-      name: 'baas-websockets',
+      name: 'freebase-websockets',
       async onSchemaRefresh(nextSchema: SchemaRegistry): Promise<void> {
         await enqueueDispatch(async () => {
           await refreshSystemStateFromDb(nextSchema);

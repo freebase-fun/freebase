@@ -83,9 +83,9 @@ export const CORS_EXPOSED_HEADERS: readonly string[] = [
   'Mcp-Session-Id',
 ];
 
-export async function createBaasServer(
-  options: CreateBaasServerOptions = {},
-): Promise<BaasServerInstance> {
+export async function createFreebaseServer(
+  options: CreateFreebaseServerOptions = {},
+): Promise<FreebaseServerInstance> {
   const config = loadServerConfig(options.env ?? process.env, options.config);
   const dbClient = options.dbClient ?? (await createDatabaseClient(config));
   const hasCustomMailer = options.mailer !== undefined;
@@ -449,7 +449,7 @@ function logSchemaWarnings(
   }
 }
 
-export interface CreateBaasServerOptions {
+export interface CreateFreebaseServerOptions {
   env?: NodeJS.ProcessEnv;
   config?: Partial<ServerConfig>;
   dbClient?: DatabaseClient;
@@ -470,7 +470,7 @@ export interface CreateBaasServerOptions {
   onWarning?: (message: string) => void;
 }
 
-export interface BaasServerInstance {
+export interface FreebaseServerInstance {
   app: Express;
   config: ServerConfig;
   dbClient: DatabaseClient;

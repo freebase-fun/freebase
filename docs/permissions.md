@@ -2,7 +2,7 @@
 
 Which rows and columns each caller can read or write lives as plain data inside `system_*` tables in Postgres. Edit roles and policies live over HTTP — changes take effect on the very next request with zero redeploys, and unauthorized single-row calls look identical to `404 NOT_FOUND`.
 
-Looking for users, password login, magic links, Google/GitHub sign-in, sessions, or `baas_...` API tokens? See [`auth.md`](auth.md).
+Looking for users, password login, magic links, Google/GitHub sign-in, sessions, or `freebase_...` API tokens? See [`auth.md`](auth.md).
 
 ---
 
@@ -95,7 +95,7 @@ Listing `/employees?select=id,name,salary` returns `salary` on the caller's own 
 
 ## Caller-Scoped Docs & `404` Privacy
 
-- **Caller-scoped `GET /system/openapi.json` (and `/system/docs`):** Generates a live OpenAPI 3.1 spec filtered to the caller's permissions — hiding tables, endpoints, and columns they aren't allowed to touch. Paste a Bearer JWT or `baas_...` API token into the top bar of `/system/docs` to reload the browser explorer with that caller's allowed routes and Try-It credentials.
+- **Caller-scoped `GET /system/openapi.json` (and `/system/docs`):** Generates a live OpenAPI 3.1 spec filtered to the caller's permissions — hiding tables, endpoints, and columns they aren't allowed to touch. Paste a Bearer JWT or `freebase_...` API token into the top bar of `/system/docs` to reload the browser explorer with that caller's allowed routes and Try-It credentials.
 - **`404` privacy rail:** Unauthorized `GET`, `PATCH`, or `DELETE /:table/:id` calls return the exact same `404 NOT_FOUND` payload whether the row is forbidden or does not exist.
 
 ## Next Steps

@@ -1,5 +1,5 @@
 {
-  "name": "@baas/filters",
+  "name": "@freebase-fun/filters",
   "version": "0.1.0",
   "private": true,
   "type": "module",

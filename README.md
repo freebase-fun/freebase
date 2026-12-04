@@ -2,7 +2,7 @@
 
 > This app was vibe coded over Thanksgiving, without even _pretending_ to look at or review any of the actual code produced. We didn't even "kick the tires" with a solid performance test. Or do feature cleanup. So don't use it in Prod yet... That aside, good luck have fun! :)
 
-# Backend-in-a-Box
+# Freebase
 
 Point at an existing Postgres 14+ database. Get a working, access-controlled backend right away.
 
@@ -171,13 +171,13 @@ All config lives in environment variables: database URL, port, CORS origins, sec
 Build and run the production image (includes a built-in `/system/health` container check):
 
 ```bash
-docker build -t backend-in-a-box .
+docker build -t ghcr.io/freebase-fun/freebase .
 
 docker run --rm -p 3000:3000 \
   -e DATABASE_URL="postgres://user:pass@host:5432/dbname" \
   -e JWT_SECRET="replace-with-32-plus-char-secret" \
   -e CURSOR_SECRET="replace-with-32-plus-char-secret" \
-  backend-in-a-box
+  ghcr.io/freebase-fun/freebase
 ```
 
 ## License

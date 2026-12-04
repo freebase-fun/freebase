@@ -13,11 +13,11 @@ export function buildSignedWebhookHeaders(
 
   return {
     'Content-Type': 'application/json',
-    'X-Baas-Event-Id': params.jobId,
-    'X-Baas-Event': params.eventType,
-    'X-Baas-Timestamp': String(ts),
-    'X-Baas-Signature': `t=${ts},v1=${v1Sig}`,
-    'X-Baas-Signature-256': bodySig,
+    'X-Freebase-Event-Id': params.jobId,
+    'X-Freebase-Event': params.eventType,
+    'X-Freebase-Timestamp': String(ts),
+    'X-Freebase-Signature': `t=${ts},v1=${v1Sig}`,
+    'X-Freebase-Signature-256': bodySig,
   };
 }
 

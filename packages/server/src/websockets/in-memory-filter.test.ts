@@ -1,4 +1,4 @@
-import { parseFilterInput } from '@baas/filters';
+import { parseFilterInput } from '@freebase-fun/filters';
 import { describe, expect, it } from 'vitest';
 import { mergePolicyRules } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';

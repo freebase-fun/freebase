@@ -5,7 +5,7 @@ import {
   type FieldComparisonNode,
   type FilterNode,
   type RelationFilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import {
   sql,
   type Expression,

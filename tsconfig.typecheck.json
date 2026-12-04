@@ -4,9 +4,9 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@baas/filters": ["./packages/filters/src/index.ts"],
-      "@baas/mcp": ["./packages/mcp/src/index.ts"],
-      "@baas/test-harness": ["./testing/postgres/src/index.ts"]
+      "@freebase-fun/filters": ["./packages/filters/src/index.ts"],
+      "freebase-mcp": ["./packages/mcp/src/index.ts"],
+      "@freebase-fun/test-harness": ["./testing/postgres/src/index.ts"]
     }
   },
   "include": [

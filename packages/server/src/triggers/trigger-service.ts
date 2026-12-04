@@ -3,7 +3,7 @@ import {
   FilterParseError,
   parseFilterInput,
   type FilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely';
 import type { NormalizedPolicyRule } from '../access/access-gate.js';
 import { createAnonymousActor, type RequestActor } from '../auth/request-actor.js';
@@ -2643,15 +2643,15 @@ function buildCallbackAuthBlock(
   ).toISOString();
 
   return {
-    baas_url: resolveBaasPublicUrl(params.config),
+    freebase_url: resolveFreebasePublicUrl(params.config),
     user_id: params.targetUserId,
     token,
     expires_at: expiresAtIso,
   };
 }
 
-function resolveBaasPublicUrl(config: TriggerServiceConfig): string {
-  const raw = config.baasPublicUrl?.trim();
+function resolveFreebasePublicUrl(config: TriggerServiceConfig): string {
+  const raw = config.freebasePublicUrl?.trim();
   if (raw && raw.length > 0) {
     return raw.replace(/\/+$/, '');
   }

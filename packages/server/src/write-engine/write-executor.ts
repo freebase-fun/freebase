@@ -5,7 +5,7 @@ import {
   FilterParseError,
   parseFilterInput,
   type FilterNode,
-} from '@baas/filters';
+} from '@freebase-fun/filters';
 import {
   sql,
   type Expression,
@@ -38,7 +38,7 @@ import type { StorageAdapter } from '../storage/storage-types.js';
 import { hashPassword } from '../system-access/password-hash.js';
 
 const DEFAULT_MAX_NESTING_DEPTH = 5;
-const CTID_COLUMN_ALIAS = '__baas_ctid';
+const CTID_COLUMN_ALIAS = '__freebase_ctid';
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTE_LENGTH = 256;
 const MIN_WEBHOOK_SECRET_BYTES = 8;

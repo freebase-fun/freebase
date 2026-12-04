@@ -1,8 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
-import { createBaasServer, hashPassword, type BaasServerInstance } from '../index.js';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
+import {
+  createFreebaseServer,
+  hashPassword,
+  type FreebaseServerInstance,
+} from '../index.js';
 
 interface ApiItemResponse<T = Record<string, unknown>> {
   data: T;
@@ -74,7 +78,7 @@ function readBody<T>(res: { body: T }): T {
 
 describe('Access Control, Auth & Email End-to-End Integration', () => {
   let pg: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
 
   let adminAccessToken = '';
   let adminUserId = '';
@@ -119,7 +123,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
         ON article_comments (article_id);
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: pg.connectionString,
         enableSystemTables: true,
@@ -136,7 +140,7 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
 
   afterAll(async () => {
     try {
-      await (server as BaasServerInstance | undefined)?.stop();
+      await (server as FreebaseServerInstance | undefined)?.stop();
     } finally {
       await (pg as TestPostgresInstance | undefined)?.stop();
     }
@@ -1527,21 +1531,21 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
       const addr = webhookServer.address();
       const port = addr && typeof addr === 'object' ? addr.port : 0;
 
-      const webhookBaas = await createBaasServer({
+      const webhookFreebase = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           enableSystemTables: true,
           bootstrapOpenAccess: false,
           emailTransport: 'webhook',
-          emailFrom: 'security@baas.example',
+          emailFrom: 'security@freebase.example',
           emailWebhookUrl: `http://127.0.0.1:${port}/hooks/email`,
-          passwordResetUrlBase: 'https://app.baas.example/reset',
+          passwordResetUrlBase: 'https://app.freebase.example/reset',
           logRequests: false,
         },
       });
 
       try {
-        const resetRes = await request(webhookBaas.app)
+        const resetRes = await request(webhookFreebase.app)
           .post('/system/password_reset/request')
           .send({ email: 'bob@example.com' });
 
@@ -1552,14 +1556,14 @@ describe('Access Control, Auth & Email End-to-End Integration', () => {
         expect(receivedPayloads).toHaveLength(1);
         const firstPayload = receivedPayloads[0];
         expect(firstPayload).toMatchObject({
-          from: 'security@baas.example',
+          from: 'security@freebase.example',
           to: 'bob@example.com',
           subject: 'Reset your password',
         });
         expect(typeof firstPayload?.text).toBe('string');
-        expect(firstPayload?.text).toContain('https://app.baas.example/reset?token=');
+        expect(firstPayload?.text).toContain('https://app.freebase.example/reset?token=');
       } finally {
-        await webhookBaas.stop();
+        await webhookFreebase.stop();
         await new Promise<void>((resolve, reject) => {
           webhookServer.close((err) => {
             if (err) {

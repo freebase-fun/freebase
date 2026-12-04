@@ -54,7 +54,7 @@ importers:
 
   packages/server:
     dependencies:
-      '@baas/filters':
+      '@freebase-fun/filters':
         specifier: workspace:*
         version: link:../filters
       cors:
@@ -76,10 +76,7 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@baas/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-      '@baas/test-harness':
+      '@freebase-fun/test-harness':
         specifier: workspace:*
         version: link:../../testing/postgres
       '@scalar/api-reference':
@@ -91,6 +88,9 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+      freebase-mcp:
+        specifier: workspace:*
+        version: link:../mcp
 
   testing/postgres:
     dependencies:

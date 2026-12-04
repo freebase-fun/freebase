@@ -8,13 +8,13 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   MAX_UPSTREAM_RESPONSE_BYTES,
   signAccessToken,
   verifySignedWebhookSignature,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type EmailMessage,
   type Mailer,
   type ManagedSchemaSnapshot,
@@ -303,7 +303,7 @@ class LocalWebhookReceiver {
 
 describe('Triggers & Automations Real-Postgres Integration Suite', () => {
   let pg: TestPostgresInstance | undefined;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let receiver: LocalWebhookReceiver | undefined;
   let tempStorageDir = '';
 
@@ -344,7 +344,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
 
   async function runServerTickNow(
     now?: Date,
-    targetServer: BaasServerInstance = server,
+    targetServer: FreebaseServerInstance = server,
   ): Promise<void> {
     if (!targetServer.triggerService) {
       throw new Error('Expected triggerService to be initialized');
@@ -378,7 +378,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
   beforeAll(async () => {
     const startedPg = await startTestPostgres();
     pg = startedPg;
-    tempStorageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-triggers-int-'));
+    tempStorageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-triggers-int-'));
     const startedReceiver = new LocalWebhookReceiver();
     await startedReceiver.start();
     receiver = startedReceiver;
@@ -391,7 +391,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       },
     };
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       config: {
         databaseUrl: startedPg.connectionString,
         jwtSecret: 'triggers-integration-jwt-secret-key-32chars!!',
@@ -550,7 +550,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await (server as BaasServerInstance | undefined)?.stop();
+    await (server as FreebaseServerInstance | undefined)?.stop();
     await (receiver as { stop: () => Promise<void> } | undefined)?.stop();
     await pg?.stop();
     if (tempStorageDir) {
@@ -1069,7 +1069,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
   });
 
   describe('2. data Triggers, Rollback Safety, watch_columns, Dynamic Permissions & Callback Tokens', () => {
-    it('delivers signed webhooks on create, update, and delete with valid X-Baas-Signature and X-Baas-Signature-256', async () => {
+    it('delivers signed webhooks on create, update, and delete with valid X-Freebase-Signature and X-Freebase-Signature-256', async () => {
       const trigRes = await request(server.app)
         .post('/system/triggers')
         .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -1104,16 +1104,18 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(
         verifySignedWebhookSignature({
           rawBody: createDelivery.rawBody,
-          signatureHeader: createDelivery.headers['x-baas-signature'] ?? '',
+          signatureHeader: createDelivery.headers['x-freebase-signature'] ?? '',
           signingSecret: SIGNING_SECRET,
         }),
       ).toBe(true);
       const expectedSha256 = createHmac('sha256', SIGNING_SECRET)
         .update(createDelivery.rawBody, 'utf8')
         .digest('hex');
-      expect(createDelivery.headers['x-baas-signature-256']).toBe(expectedSha256);
-      expect(createDelivery.headers['x-baas-event']).toBe('data.create');
-      expect(createDelivery.headers['x-baas-event-id']).toBe(createDelivery.envelope.id);
+      expect(createDelivery.headers['x-freebase-signature-256']).toBe(expectedSha256);
+      expect(createDelivery.headers['x-freebase-event']).toBe('data.create');
+      expect(createDelivery.headers['x-freebase-event-id']).toBe(
+        createDelivery.envelope.id,
+      );
       expect(createDelivery.envelope.auth).toBeNull();
       expect(createDelivery.envelope.data).toMatchObject({
         table: 'orders',
@@ -1143,11 +1145,11 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(
         verifySignedWebhookSignature({
           rawBody: updateDelivery.rawBody,
-          signatureHeader: updateDelivery.headers['x-baas-signature'] ?? '',
+          signatureHeader: updateDelivery.headers['x-freebase-signature'] ?? '',
           signingSecret: SIGNING_SECRET,
         }),
       ).toBe(true);
-      expect(updateDelivery.headers['x-baas-signature-256']).toBe(
+      expect(updateDelivery.headers['x-freebase-signature-256']).toBe(
         createHmac('sha256', SIGNING_SECRET)
           .update(updateDelivery.rawBody, 'utf8')
           .digest('hex'),
@@ -1174,7 +1176,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(
         verifySignedWebhookSignature({
           rawBody: deleteDelivery.rawBody,
-          signatureHeader: deleteDelivery.headers['x-baas-signature'] ?? '',
+          signatureHeader: deleteDelivery.headers['x-freebase-signature'] ?? '',
           signingSecret: SIGNING_SECRET,
         }),
       ).toBe(true);
@@ -1539,7 +1541,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         const taskId = String(readRecordField(captured.envelope, 'id'));
 
         // 1. Permitted MCP update_record call using callback JWT
-        const okResp = await fetch(`${auth.baas_url}/system/mcp`, {
+        const okResp = await fetch(`${auth.freebase_url}/system/mcp`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1564,7 +1566,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         const okParsed = parseToolText(okJson);
 
         // 2. Unpermitted field update via MCP must fail live policy check
-        const deniedResp = await fetch(`${auth.baas_url}/system/mcp`, {
+        const deniedResp = await fetch(`${auth.freebase_url}/system/mcp`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1607,7 +1609,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         }
         const taskId = String(readRecordField(captured.envelope, 'id'));
 
-        const okResp = await fetch(`${auth.baas_url}/tasks/${taskId}`, {
+        const okResp = await fetch(`${auth.freebase_url}/tasks/${taskId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -1616,7 +1618,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           body: JSON.stringify({ notes: 'updated-via-rest-actor-callback' }),
         });
 
-        const deniedResp = await fetch(`${auth.baas_url}/tasks/${taskId}`, {
+        const deniedResp = await fetch(`${auth.freebase_url}/tasks/${taskId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -1842,7 +1844,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           throw new Error('Expected callback auth token');
         }
         const recId = String(readRecordField(captured.envelope, 'id'));
-        const patchResp = await fetch(`${auth.baas_url}/orders/${recId}`, {
+        const patchResp = await fetch(`${auth.freebase_url}/orders/${recId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -1899,9 +1901,9 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       await sql`CREATE SCHEMA IF NOT EXISTS chain_depth_test`.execute(server.dbClient.db);
 
       const chainStorageDir = await mkdtemp(
-        path.join(os.tmpdir(), 'baas-triggers-chain-'),
+        path.join(os.tmpdir(), 'freebase-triggers-chain-'),
       );
-      const chainServer = await createBaasServer({
+      const chainServer = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
           databaseSchema: 'chain_depth_test',
@@ -1995,7 +1997,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           if (!auth) {
             throw new Error('Expected auth block on Chain A');
           }
-          await fetch(`${auth.baas_url}/chain_b`, {
+          await fetch(`${auth.freebase_url}/chain_b`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2011,7 +2013,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           if (!auth) {
             throw new Error('Expected auth block on Chain B');
           }
-          const resp = await fetch(`${auth.baas_url}/chain_c`, {
+          const resp = await fetch(`${auth.freebase_url}/chain_c`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2661,7 +2663,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
   });
 
   describe('6. Retries, Crash Recovery, Suspended User Cutoff & /system/jobs Lifecycle', () => {
-    it('retries 503 -> 200 with the exact same X-Baas-Event-Id and completes', async () => {
+    it('retries 503 -> 200 with the exact same X-Freebase-Event-Id and completes', async () => {
       let flakyCalls = 0;
       getReceiver().setHandler('/hooks/flaky-503', () => {
         flakyCalls += 1;
@@ -2728,9 +2730,9 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
 
       const flakyDeliveries = getReceiver().deliveriesForPath('/hooks/flaky-503');
       expect(flakyDeliveries).toHaveLength(2);
-      expect(flakyDeliveries[0]?.headers['x-baas-event-id']).toBe(jobId);
-      expect(flakyDeliveries[1]?.headers['x-baas-event-id']).toBe(
-        firstAttemptReq.headers['x-baas-event-id'],
+      expect(flakyDeliveries[0]?.headers['x-freebase-event-id']).toBe(jobId);
+      expect(flakyDeliveries[1]?.headers['x-freebase-event-id']).toBe(
+        firstAttemptReq.headers['x-freebase-event-id'],
       );
       expect(flakyDeliveries[1]?.envelope.id).toBe(jobId);
 

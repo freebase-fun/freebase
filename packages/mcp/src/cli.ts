@@ -8,13 +8,13 @@ import {
 async function main(): Promise<void> {
   const resolved = resolveMcpCliConfig(process.env);
   if (!resolved.ok) {
-    process.stderr.write(`[baas-mcp] ${resolved.errorMessage}\n`);
+    process.stderr.write(`[freebase-mcp] ${resolved.errorMessage}\n`);
     process.exitCode = 1;
     return;
   }
 
   const server = startMcpStdioServer({
-    baasUrl: resolved.config.baasUrl,
+    freebaseUrl: resolved.config.freebaseUrl,
     apiToken: resolved.config.apiToken,
     input: process.stdin,
     output: process.stdout,
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   const rawDetail = err instanceof Error ? err.message : String(err);
-  const detail = redactSecret(rawDetail, process.env['BAAS_API_TOKEN'] ?? '');
-  process.stderr.write(`[baas-mcp] Fatal error: ${detail}\n`);
+  const detail = redactSecret(rawDetail, process.env['FREEBASE_TOKEN'] ?? '');
+  process.stderr.write(`[freebase-mcp] Fatal error: ${detail}\n`);
   process.exit(1);
 });

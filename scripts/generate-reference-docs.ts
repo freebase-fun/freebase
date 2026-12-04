@@ -631,7 +631,7 @@ function extractOpenApiReferenceData(): {
 }
 
 function verifySourceContracts(): void {
-  // 1. Verify logical operators parse cleanly against @baas/filters AST parser
+  // 1. Verify logical operators parse cleanly against @freebase-fun/filters AST parser
   const andAst = parseFilterInput({
     _and: [{ id: { _equals: 1 } }, { id: { _notEquals: 2 } }],
   });
@@ -642,22 +642,24 @@ function verifySourceContracts(): void {
     _not: { id: { _equals: 1 } },
   });
   if (andAst?.kind !== 'logical' || orAst?.kind !== 'logical' || notAst?.kind !== 'not') {
-    throw new Error('Logical operator contract mismatch with @baas/filters');
+    throw new Error('Logical operator contract mismatch with @freebase-fun/filters');
   }
 
-  // 2. Verify every ComparisonOperator in @baas/filters has a non-empty documentation entry
+  // 2. Verify every ComparisonOperator in @freebase-fun/filters has a non-empty documentation entry
   const comparisonMap = new Map<string, ComparisonOperatorDoc>(
     Object.entries(COMPARISON_OPERATOR_DOCS),
   );
   if (comparisonMap.size !== COMPARISON_OPERATORS.size) {
     throw new Error(
-      `Comparison operator count mismatch: @baas/filters exports ${COMPARISON_OPERATORS.size}, docs script defines ${comparisonMap.size}`,
+      `Comparison operator count mismatch: @freebase-fun/filters exports ${COMPARISON_OPERATORS.size}, docs script defines ${comparisonMap.size}`,
     );
   }
   for (const op of COMPARISON_OPERATORS) {
     const docEntry = comparisonMap.get(op);
     if (!docEntry || docEntry.description.trim().length === 0) {
-      throw new Error(`Missing documentation entry for @baas/filters operator "${op}"`);
+      throw new Error(
+        `Missing documentation entry for @freebase-fun/filters operator "${op}"`,
+      );
     }
   }
 
@@ -696,7 +698,7 @@ export function buildReferenceMarkdown(): string {
     '',
     '# API & Configuration Reference',
     '',
-    'Complete technical reference for **Backend-in-a-Box**, generated directly from the live TypeScript source code (`@baas/server` and `@baas/filters`).',
+    'Complete technical reference for **Freebase**, generated directly from the live TypeScript source code (`@freebase-fun/server` and `@freebase-fun/filters`).',
     '',
     '## Table of Contents',
     '',
@@ -712,7 +714,7 @@ export function buildReferenceMarkdown(): string {
     '',
     'Every running server instance exposes both a live, permission-scoped OpenAPI 3.1.0 specification and a self-hosted MIT Scalar interactive API explorer:',
     '',
-    '- **`GET /system/docs`** — Self-hosted Scalar interactive API UI (`text/html; charset=utf-8`). Serves the local `@scalar/api-reference` standalone bundle from **`GET /system/docs/scalar.js`** with **zero** external CDN links, **zero** external proxy URLs (`proxyUrl` omitted so browser requests execute directly against your server), and telemetry disabled (`telemetry: false`). Includes a built-in Bearer token bar (accepting short-lived JWTs, `baas_...` API tokens, or external OIDC / SSO tokens) that re-fetches `/system/openapi.json` with `Authorization: Bearer <token>` (revealing caller-scoped tables and admin routes) and pre-populates `bearerAuth` for interactive Try-It requests.',
+    '- **`GET /system/docs`** — Self-hosted Scalar interactive API UI (`text/html; charset=utf-8`). Serves the local `@scalar/api-reference` standalone bundle from **`GET /system/docs/scalar.js`** with **zero** external CDN links, **zero** external proxy URLs (`proxyUrl` omitted so browser requests execute directly against your server), and telemetry disabled (`telemetry: false`). Includes a built-in Bearer token bar (accepting short-lived JWTs, `freebase_...` API tokens, or external OIDC / SSO tokens) that re-fetches `/system/openapi.json` with `Authorization: Bearer <token>` (revealing caller-scoped tables and admin routes) and pre-populates `bearerAuth` for interactive Try-It requests.',
     '- **`GET /system/openapi.json`** — Live OpenAPI 3.1.0 JSON document (`application/json`) generated from the introspected PostgreSQL catalog and filtered through `AccessGate` for the requesting caller. Unpermitted tables, views, columns, nested write relations, and administrative system routes are omitted automatically.',
     '- Both endpoints are gated by the `openapi` system action (`AccessGate.authorizeSystemAction(actor, "openapi")`) and return `404 NOT_FOUND` when concealed by policy.',
     '',
@@ -765,7 +767,7 @@ export function buildReferenceMarkdown(): string {
     '',
     '## 2. Filter Operators & Server Placeholders',
     '',
-    'The JSON filter AST (`@baas/filters`) is shared identically across REST `filter` / `include.<rel>.filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.',
+    'The JSON filter AST (`@freebase-fun/filters`) is shared identically across REST `filter` / `include.<rel>.filter` query parameters, collection `DELETE ?filter=...` guards, `/system/batch` filter deletes, and `system_policies` row/check rules.',
     '',
     '### Logical Operators',
     '',

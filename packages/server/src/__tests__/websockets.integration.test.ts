@@ -4,13 +4,13 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { startTestPostgres, type TestPostgresInstance } from '@baas/test-harness';
+import { startTestPostgres, type TestPostgresInstance } from '@freebase-fun/test-harness';
 import {
-  createBaasServer,
+  createFreebaseServer,
   loadServerConfig,
   signAccessToken,
   WEBSOCKET_CLOSE_UNAUTHORIZED,
-  type BaasServerInstance,
+  type FreebaseServerInstance,
   type ManagedSchemaSnapshot,
   type WebSocketServerMessage,
 } from '../index.js';
@@ -239,7 +239,7 @@ const CURSOR_SECRET = 'ws-integration-cursor-secret-min-32-characters-long';
 
 describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/system/websockets Integration', () => {
   let pgInstance: TestPostgresInstance;
-  let server: BaasServerInstance;
+  let server: FreebaseServerInstance;
   let port: number;
   let wsUrl: string;
   let storageDir = '';
@@ -247,7 +247,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
 
   beforeAll(async () => {
     pgInstance = await startTestPostgres();
-    storageDir = await mkdtemp(path.join(os.tmpdir(), 'baas-ws-storage-'));
+    storageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-ws-storage-'));
 
     // Pre-create one user table and one read-only view before server boot to verify boot-time sync
     await pgInstance.pool.query(`
@@ -259,7 +259,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
         SELECT id, label FROM boot_items;
     `);
 
-    server = await createBaasServer({
+    server = await createFreebaseServer({
       env: {
         DATABASE_URL: pgInstance.connectionString,
         JWT_SECRET,
@@ -725,7 +725,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     await adminWs.close();
   });
 
-  it('4. enforces two-gate NOT_FOUND privacy, anonymous "public" role subscriptions, pipelined JWT + baas_... API token auth, and protocol commands', async () => {
+  it('4. enforces two-gate NOT_FOUND privacy, anonymous "public" role subscriptions, pipelined JWT + freebase_... API token auth, and protocol commands', async () => {
     // Reject non-/system/websockets upgrade path with 404
     const wrongPathStatus = await WsTestClient.expectUpgradeRejection(
       `ws://127.0.0.1:${port}/wrong-ws-path`,
@@ -1084,7 +1084,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       .send({ email: 'bob@ws.test', password: 'bob-password-123' });
     const bobJwt = readBody<ApiItemResponse<LoginPayload>>(bobLogin).data.access_token;
 
-    // Connect Alice (pipelining auth + subscribe), Bob (relation-filtered), and Bot (baas_... API token)
+    // Connect Alice (pipelining auth + subscribe), Bob (relation-filtered), and Bot (freebase_... API token)
     const aliceWs = await WsTestClient.connect(wsUrl);
     aliceWs.send({ type: 'auth', token: aliceJwt });
     aliceWs.send({ type: 'subscribe', id: 'alice-tasks', table: 'tasks' });
@@ -1151,7 +1151,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       (m) => m.type === 'subscribed' && m.id === 'bob-proj-tasks',
     );
 
-    // AI Bot connects and authenticates with `baas_...` API token
+    // AI Bot connects and authenticates with `freebase_...` API token
     const botWs = await WsTestClient.connect(wsUrl);
     botWs.send({ type: 'auth', token: botToken });
     botWs.send({
@@ -1573,7 +1573,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
   });
 
   it('7. enforces CORS_ORIGINS (403), WEBSOCKETS_MAX_CONNECTIONS (503), WEBSOCKETS_MAX_SUBSCRIPTIONS_PER_CONNECTION (LIMIT_EXCEEDED), MAX_COLUMNS_PER_REQUEST (LIMIT_EXCEEDED), heartbeat dead-peer cleanup, and ENABLE_SYSTEM_TABLES=false (404)', async () => {
-    const cappedServer = await createBaasServer({
+    const cappedServer = await createFreebaseServer({
       dbClient: server.dbClient,
       env: {
         DATABASE_URL: pgInstance.connectionString,
@@ -1683,7 +1683,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
     }
 
     // ENABLE_SYSTEM_TABLES=false -> rejects upgrade with 404
-    const noSysServer = await createBaasServer({
+    const noSysServer = await createFreebaseServer({
       dbClient: server.dbClient,
       env: {
         DATABASE_URL: pgInstance.connectionString,

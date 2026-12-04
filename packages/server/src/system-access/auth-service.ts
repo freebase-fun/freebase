@@ -21,7 +21,7 @@ import {
 import { signAccessToken } from './jwt.js';
 import { hashPassword, MAX_PASSWORD_BYTES, verifyPassword } from './password-hash.js';
 
-export const API_TOKEN_PREFIX = 'baas_';
+export const API_TOKEN_PREFIX = 'freebase_';
 const TOKEN_RANDOM_BYTES = 32;
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_AUTH_TOKEN_LENGTH = 512;
