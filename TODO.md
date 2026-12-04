@@ -1,36 +1,26 @@
 ---
-AI Instructions: Always use the same short, punchy - plain English writing style you see in the doc.
+AI Instructions: Always use the same short, punchy - plain English. Match the writing style you see in the doc.
 ---
 
 # TODO
 
 > Session rules: `.cursor/rules/todo/RULE.md` · Vision & specs: `docs/architecture.md` · Done: `TODO-DONE.md`
 
-# Beta Release
+# Beta Release (Experimental Open-Source Launch)
 
-### Brand Rename & Repo Setup
-
-> goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
-
-- [x] Buy `freebase.fun` and create `freebase-fun` GitHub org
-- [x] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
-- [ ] Point `freebase.fun` DNS to AWS Route 53
-- [x] Rename codebase, packages, and docs to Freebase
-  - [x] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
-  - [x] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
-  - [x] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
-  - [x] Docker image: `ghcr.io/freebase-fun/freebase`
-        Definition of Done: Repo lives at `freebase-fun/freebase`, every prefix and doc says Freebase, and CI is green on Postgres 14 + 17.
-
-### Beta Publishing & 60-Second Setup
+### 60-Second Docker Setup
 
 > goal: Give strangers a one-command way to run Freebase without cloning or building from source.
 
 - [x] Connect GitHub remote and verify CI on Postgres 14 + 17
-- [ ] Publish tagged beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
-- [ ] Add copy-paste Docker Compose file (Freebase + Postgres together)
-- [ ] Publish `freebase-mcp` CLI to npm (run via `npx` in Cursor)
-      Definition of Done: Anyone can boot Freebase in 60 seconds via Docker Compose and connect MCP via `npx freebase-mcp`.
+- [ ] Publish multi-arch beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
+- [ ] Ship 3-mode `docker-compose.yml` (move dev-only Postgres to `docker-compose.dev.yml`)
+  - [ ] bundled database (default): Freebase + fresh Postgres + persistent volumes
+  - [ ] existing database (`--profile external`): Freebase pointed at user's `DATABASE_URL`
+  - [ ] Northwind demo (`--profile demo`): Freebase + Postgres auto-seeded via `seeds/northwind.sql`
+- [ ] Add lightweight interactive setup wizard (picks mode, prompts for DB/admin, auto-generates strong secrets, writes `.env`)
+- [ ] Update README and Quickstart to lead with the published Docker image, not `git clone`
+      Definition of Done: Anyone can boot Freebase in 60 seconds — bundled, existing Postgres, or Northwind demo — with zero manual secret editing.
 
 ### Admin UI (Beta)
 
@@ -46,24 +36,24 @@ AI Instructions: Always use the same short, punchy - plain English writing style
   - [ ] System settings
         Definition of Done: Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
-### Hosted Docs Site (`freebase.fun`)
+### Blank-Machine Dogfood Run & Public Launch
 
-> goal: Turn our 14 Markdown guides into a live site at `freebase.fun`.
-
-- [ ] Wrap our `docs/` Markdown + landing page in a simple static site
-- [ ] Update Quickstart to use the published Docker image, not `git clone`
-- [ ] Add clear Experimental Beta banner (single instance, expect breaking changes)
-- [ ] Deploy live to `freebase.fun`
-      Definition of Done: `freebase.fun` is live with clean docs, Docker quickstart, and zero placeholder names.
-
-### Blank-Machine Dogfood Run
-
-> goal: Test the published Beta like a brand-new user and fix every snag before announcing.
+> goal: Test the published Beta like a brand-new user and fix every snag before going public.
 
 - [ ] Boot the published beta image on a clean setup and click every Admin UI screen
-- [ ] Connect Cursor via `npx freebase-mcp` and build a tiny demo app
+- [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
 - [ ] Fix every rough edge that trips you up
+- [ ] Flip `freebase-fun/freebase` to Public
       Definition of Done: A stranger can go from zero to a working app in under 5 minutes without reading source code.
+
+### Hosted Docs Site (`freebase.fun`) — Optional Fast Follow
+
+> goal: Host our `docs/` Markdown on GitHub Pages at `freebase.fun` (free, zero infra).
+
+- [ ] Turn `docs/` + landing page into a simple GitHub Pages site
+- [ ] Add clear Experimental Beta banner (single instance, expect breaking changes)
+- [ ] Point `freebase.fun` to GitHub Pages
+      Definition of Done: `freebase.fun` is live with clean docs and Docker quickstart.
 
 # V1: Production Release
 
@@ -89,15 +79,17 @@ AI Instructions: Always use the same short, punchy - plain English writing style
   - [ ] **Snapshot:** export ID-free JSON of tables, links, indexes, enums, custom columns/links on core `system_` tables, roles, policies, realtime switches, and triggers (no users, bots, tokens, row data, or views)
   - [ ] **Plan:** diff snapshot against live Prod without writing — list adds, updates, drops, and missing `$ENV` vars
   - [ ] **Apply:** ship diff all-or-nothing behind a deploy lock, requiring confirm before dropping tables, columns, or roles
-- [ ] Add thin CLI (`pull`, `plan`, `apply`) + GitHub Actions recipe (plan on PR, apply on merge)
+- [ ] Add unified `freebase` CLI (`pull`, `plan`, `apply`, plus `mcp` stdio bridge) + GitHub Actions recipe (plan on PR, apply on merge)
       Definition of Done: Teams can pull Dev's blueprint into Git, preview diffs on PRs, and ship schema + config atomically on merge with zero replica drift.
 
-### V1 Registry Push
+### V1 Registry Push & Site Launch
 
 > goal: Cut a stable V1 release once Beta feedback and Dev-to-Prod are solid.
 
 - [ ] Publish tagged V1 Docker image (GHCR / Docker Hub)
       Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
+- [ ] Point `freebase.fun` DNS to AWS Route 53
+- [ ] Launch Mktg + Docs Site
 
 --- ## Backlog ## ---
 
