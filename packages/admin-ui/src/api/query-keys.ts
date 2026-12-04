@@ -14,4 +14,5 @@ export const queryKeys = {
   settings: ['system-settings'] as const,
   tableSwitches: ['system-tables'] as const,
   health: ['system-health'] as const,
+  authConfig: ['system-auth-config'] as const,
 };

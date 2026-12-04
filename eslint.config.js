@@ -51,7 +51,7 @@ export default tseslint.config(
       },
       'boundaries/include': [
         'packages/admin-ui/src/components/**/*.{ts,tsx}',
-        'packages/admin-ui/vendor/freetalk-design-system/src/components/**/*.{ts,tsx}',
+        'packages/admin-ui/vendor/freebase-design-system/src/components/**/*.{ts,tsx}',
       ],
       'boundaries/elements': [
         {
@@ -59,7 +59,7 @@ export default tseslint.config(
           mode: 'file',
           pattern: [
             'packages/admin-ui/src/components/shells/**/*',
-            'packages/admin-ui/vendor/freetalk-design-system/src/components/shells/**/*',
+            'packages/admin-ui/vendor/freebase-design-system/src/components/shells/**/*',
           ],
         },
         {
@@ -67,7 +67,7 @@ export default tseslint.config(
           mode: 'file',
           pattern: [
             'packages/admin-ui/src/components/containers/**/*',
-            'packages/admin-ui/vendor/freetalk-design-system/src/components/containers/**/*',
+            'packages/admin-ui/vendor/freebase-design-system/src/components/containers/**/*',
           ],
         },
         {
@@ -75,7 +75,7 @@ export default tseslint.config(
           mode: 'file',
           pattern: [
             'packages/admin-ui/src/components/widgets/**/*',
-            'packages/admin-ui/vendor/freetalk-design-system/src/components/widgets/**/*',
+            'packages/admin-ui/vendor/freebase-design-system/src/components/widgets/**/*',
           ],
         },
         {
@@ -83,7 +83,7 @@ export default tseslint.config(
           mode: 'file',
           pattern: [
             'packages/admin-ui/src/components/+(displays|inputs)/**/*',
-            'packages/admin-ui/vendor/freetalk-design-system/src/components/+(displays|inputs)/**/*',
+            'packages/admin-ui/vendor/freebase-design-system/src/components/+(displays|inputs)/**/*',
           ],
         },
         {
@@ -91,7 +91,7 @@ export default tseslint.config(
           mode: 'file',
           pattern: [
             'packages/admin-ui/src/components/primitives/**/*',
-            'packages/admin-ui/vendor/freetalk-design-system/src/components/primitives/**/*',
+            'packages/admin-ui/vendor/freebase-design-system/src/components/primitives/**/*',
           ],
         },
       ],

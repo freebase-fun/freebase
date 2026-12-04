@@ -412,7 +412,7 @@ export function DataExplorerWidget({
             >
               <span className={styles.btnContent}>
                 <Icon name="plus" size={14} />
-                <span>Add Column</span>
+                <span>Column</span>
               </span>
             </Button>
           ) : null}
@@ -421,7 +421,7 @@ export function DataExplorerWidget({
             <Button kind="primary" small onClick={onOpenCreateRow}>
               <span className={styles.btnContent}>
                 <Icon name="plus" size={14} />
-                <span>Add Row</span>
+                <span>Row</span>
               </span>
             </Button>
           ) : null}
@@ -620,7 +620,7 @@ export function DataExplorerWidget({
                         {filter
                           ? 'No rows matched the active filter criteria.'
                           : canCreateRow
-                            ? 'Click "Add Row" to insert the first record.'
+                            ? 'Click "+ Row" to insert the first record.'
                             : 'This table currently has zero rows.'}
                       </p>
                       {filter ? (

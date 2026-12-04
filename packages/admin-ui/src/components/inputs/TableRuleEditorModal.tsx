@@ -208,7 +208,9 @@ export function evaluateRoleTableActionState(
 
   const parts: string[] = [];
   if (!hasAllFields) {
-    parts.push(`${grantedFields.size} ${grantedFields.size === 1 ? 'field' : 'fields'}`);
+    parts.push(
+      `${grantedFields.size} ${grantedFields.size === 1 ? 'column' : 'columns'}`,
+    );
   }
   if (hasItemFilter) {
     parts.push('Item filter');
@@ -972,7 +974,7 @@ function FilterStepEditor({
                           small
                           value={rule.field}
                           options={fieldOptions}
-                          ariaLabel="Condition field"
+                          ariaLabel="Condition column"
                           onChange={(nextField) => {
                             const nextMeta = table.columns.find(
                               (c) => c.name === nextField,
@@ -1501,19 +1503,19 @@ export function TableRuleEditorModal({
 
   if (supportsFieldPermissions) {
     stepTabs.push({
-      label: 'Field Permissions',
+      label: 'Column Permissions',
       content: (
         <div className={styles.stepPane}>
           <div className={styles.fieldsToolbar}>
             <div className={styles.fieldsSummary}>
               {columnMode === 'all' ? (
                 <>
-                  <span>All fields allowed</span>
+                  <span>All columns allowed</span>
                   <span className={styles.wildcardBadge}>*</span>
                 </>
               ) : (
                 <span>
-                  {`${checkedOrderedColumns.length} of ${allColumnNames.length} fields allowed`}
+                  {`${checkedOrderedColumns.length} of ${allColumnNames.length} columns allowed`}
                 </span>
               )}
             </div>
@@ -1571,7 +1573,7 @@ export function TableRuleEditorModal({
           <Reveal open={noColumnsSelected} duration={500}>
             {noColumnsSelected ? (
               <div className={styles.errorText}>
-                Select at least one field, or click Select All (*) to allow all fields.
+                Select at least one column, or click Select All (*) to allow all columns.
               </div>
             ) : null}
           </Reveal>
@@ -1579,13 +1581,13 @@ export function TableRuleEditorModal({
           <span className={styles.hint}>
             {columnMode === 'all' ? (
               <>
-                Grants access to every field on{' '}
+                Grants access to every column on{' '}
                 <code className={styles.codeInline}>{table.name}</code>, including columns
                 added in the future (<code className={styles.codeInline}>*</code>).
               </>
             ) : (
               <>
-                Unchecking fields restricts{' '}
+                Unchecking columns restricts{' '}
                 <code className={styles.codeInline}>{action}</code> to the explicitly
                 checked column list.
               </>
@@ -1598,12 +1600,12 @@ export function TableRuleEditorModal({
 
   if (supportsCheckFilter) {
     stepTabs.push({
-      label: 'Field Validation',
+      label: 'Column Validation',
       content: (
         <FilterStepEditor
-          title="Field Validation (checkFilter)"
+          title="Column Validation (checkFilter)"
           subtitle={`Submitted values must satisfy these rules after ${action} before the write commits.`}
-          emptyMessage="No field validation — any submitted values allowed"
+          emptyMessage="No column validation — any submitted values allowed"
           jsonHint='Verified against the resulting row on save. Example: { "author_id": { "_equals": "$USER_ID" } }'
           table={table}
           jsonText={checkFilterText}

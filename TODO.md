@@ -17,7 +17,7 @@ AI Instructions:
 > goal: Before open sourcing, test the published Beta like a brand-new user. Fix critical snags, backlog the rest.
 
 - [x] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
-- [ ] Move vendored design system into the repo and rename off Freetalk
+- [x] Move vendored design system into the repo and rename off Freetalk
 - [ ] Boot the published beta image on a clean setup and click every Admin UI screen
 - [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
 - [ ] Fix every rough edge that trips you up
@@ -47,6 +47,9 @@ AI Instructions:
 - [ ] Wireframe Admin UI (use AI Canvas)
 - [ ] Build core Beta screens
   - [ ] Login
+    - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
+    - [ ] "Request access" flow on invite-only login (emails an admin)
+    - [ ] Full login card redesign polish
   - [ ] Tables, columns, and links (skip ERD polish for beta)
   - [ ] Content — table-style data browsing & editing
   - [ ] Users, roles, and policies

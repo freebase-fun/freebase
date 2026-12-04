@@ -23,7 +23,7 @@ export function BetaWarningModal({
   defaultConfirmed = false,
   onAcknowledge,
   title = "Experimental Beta",
-  body = "You're using an early experimental version of FreeTalk. Expect major bugs, crashes, and even data loss. Your feedback helps us improve — but please don't rely on this for anything critical yet.",
+  body = "You're using an early experimental version of Freebase. Expect major bugs, crashes, and even data loss. Your feedback helps us improve — but please don't rely on this for anything critical yet.",
   confirmLabel = "I understand this is experimental and my data may be lost.",
   cta = "I understand",
   termsLabel = "Terms of Service",

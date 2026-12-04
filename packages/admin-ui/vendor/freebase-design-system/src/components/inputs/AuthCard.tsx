@@ -23,7 +23,7 @@ export interface AuthCardProps {
   onFooterAction?: () => void;
 }
 
-/** Card styled like the Clerk components FreeTalk uses for auth (waitlist, sign-in, auth messages). */
+/** Card styled like the Clerk components Freebase uses for auth (waitlist, sign-in, auth messages). */
 export function AuthCard({
   title,
   subtitle,

@@ -106,7 +106,7 @@ export function CreateUserModal({ open, onOpenChange, onCreated }: CreateUserMod
       maxWidth="460px"
       portal
     >
-      <form className={`ft-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
+      <form className={`fb-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
         <div className={styles.field}>
           <span className={styles.label}>Account kind</span>
           <Select

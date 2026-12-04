@@ -278,6 +278,28 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     res.status(200).json({ data: results });
   });
 
+  router.get('/auth/config', (_req, res) => {
+    if (!deps.config.enableSystemTables || !deps.authService) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const oauthProviders: Array<'google' | 'github'> = [];
+    if (deps.config.googleClientId && deps.config.googleClientSecret) {
+      oauthProviders.push('google');
+    }
+    if (deps.config.githubClientId && deps.config.githubClientSecret) {
+      oauthProviders.push('github');
+    }
+
+    res.status(200).json({
+      data: {
+        signup_mode: deps.config.authSignupMode,
+        signup_enabled: deps.config.authSignupMode === 'open',
+        oauth_providers: oauthProviders,
+      },
+    });
+  });
+
   router.post('/login', async (req, res) => {
     if (!deps.config.enableSystemTables || !deps.authService) {
       throw new AppError('NOT_FOUND');

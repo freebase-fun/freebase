@@ -9,7 +9,7 @@ import styles from "./InputRichTextMd.module.css";
 
 const DEFAULT_CONTENT = `# Getting Started
 
-Welcome to **FreeTalk**. This is a _markdown_ editor.
+Welcome to **Freebase**. This is a _markdown_ editor.
 
 ## Features
 

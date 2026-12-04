@@ -34,7 +34,7 @@ export function AuthCodeErrorView({
   description,
   loading = false,
   homeHref = "/",
-  supportEmail = "eron@freetalk.fun",
+  supportEmail = "eron@freebase.fun",
 }: AuthCodeErrorViewProps) {
   const copy = COPY[variant];
   return (

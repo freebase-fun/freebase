@@ -31,7 +31,7 @@ export function LegalDocument({
     <main className={styles.root}>
       <article className={styles.doc}>
         <a href={homeHref} className={styles.back}>
-          &larr; Back to FreeTalk
+          &larr; Back to Freebase
         </a>
         <h1 className={styles.title}>{doc.title}</h1>
         <p className={styles.lastUpdated}>Last updated: {doc.lastUpdated}</p>

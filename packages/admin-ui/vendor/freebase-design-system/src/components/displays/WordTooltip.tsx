@@ -134,7 +134,7 @@ export function WordTooltip({
       <span
         id={tipId}
         role="tooltip"
-        data-ft-tooltip=""
+        data-fb-tooltip=""
         className={tipCls}
         style={tipStyle}
         onMouseEnter={onTooltipEnter}

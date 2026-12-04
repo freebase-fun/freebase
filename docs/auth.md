@@ -195,6 +195,8 @@ Every passwordless and social login runs one transactional check so duplicate ac
 
 ### Routes & Flows
 
+- **`GET /system/auth/config`** — Public discovery endpoint returning `{ signup_mode, signup_enabled, oauth_providers }` so frontends and Admin Studio only render sign-up and OAuth buttons that are configured in `.env`.
+
 #### 1. Magic Links
 
 - **`POST /system/magic_link/request`** — Accepts `{ "email": "sam@example.com", "redirect_to"?: "https://app.example.com/login" }`.
