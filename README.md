@@ -105,7 +105,7 @@ Then open [`http://localhost:3000/system/docs`](http://localhost:3000/system/doc
 
 ### Option B: Manual Docker Compose
 
-Download [`docker-compose.yml`](docker-compose.yml) (and [`seeds/northwind.sql`](seeds/northwind.sql) for demo mode), set `JWT_SECRET`, `CURSOR_SECRET`, and `POSTGRES_PASSWORD` (or `DATABASE_URL`) in `.env`, and boot any mode directly:
+Download [`docker-compose.yml`](docker-compose.yml), set `JWT_SECRET`, `CURSOR_SECRET`, and `POSTGRES_PASSWORD` (or `DATABASE_URL`) in `.env`, and boot any mode directly:
 
 ```bash
 # Bundled Postgres

@@ -89,7 +89,7 @@ services:
   # Mode 3: Northwind Demo (--profile demo)
   # ---------------------------------------------------------------------------
   postgres-demo:
-    image: postgres:16-alpine
+    image: ${NORTHWIND_DB_IMAGE:-ghcr.io/freebase-fun/northwind-db:16}
     profiles: ['demo']
     restart: unless-stopped
     environment:
@@ -98,7 +98,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-northwind}
     volumes:
       - freebase_demo_pgdata:/var/lib/postgresql/data
-      - ./seeds/northwind.sql:/docker-entrypoint-initdb.d/01-northwind.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-northwind}']
       interval: 3s

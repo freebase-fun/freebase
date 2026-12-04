@@ -199,11 +199,6 @@ if [[ ! -f "docker-compose.yml" ]]; then
   download_file "docker-compose.yml" "docker-compose.yml"
 fi
 
-if [[ "$COMPOSE_PROFILES" == "demo" && ! -f "seeds/northwind.sql" ]]; then
-  echo "Downloading seeds/northwind.sql..."
-  download_file "seeds/northwind.sql" "seeds/northwind.sql"
-fi
-
 # ---------------------------------------------------------------------------
 # Step 5: Write .env
 # ---------------------------------------------------------------------------
