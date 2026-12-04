@@ -145,5 +145,11 @@ AI Instructions: Always use the same short, punchy - plain English writing style
   - weigh against keeping our single-query engine fast and simple
 - [ ] **Analytics & read replicas**
   - point heavy analytics or read traffic at a read-only Postgres replica without slowing down writes
+- [ ] **Post-quantum encryption spike** — audit what it takes to stay safe against future quantum decryption
+  - lock down every network hop with post-quantum TLS (browser, Postgres, S3, email, and webhooks)
+  - harden tokens, cursors, webhooks, and secrets for full post-quantum safety margins
+  - weigh server-managed encryption for sensitive columns and uploaded files (plus key rotation)
+  - weigh an opt-in zero-knowledge client SDK for true end-to-end encryption vs keeping queries, triggers, and AI working
+  - track post-quantum SSO signature support once external login providers start issuing them
 
 Definition of Done: Every idea gets a call (build, park, or cut), and keepers get their own scoped TODO + spec.
