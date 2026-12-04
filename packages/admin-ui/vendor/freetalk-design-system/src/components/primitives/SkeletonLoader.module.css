@@ -1,0 +1,54 @@
+@keyframes dx-skeleton-pulse {
+  0%   { opacity: 1; }
+  50%  { opacity: 0.4; }
+  100% { opacity: 1; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.skeleton {
+  display: block;
+  background-color: var(--bg-normal);
+  flex-shrink: 0;
+}
+
+.pulse {
+  animation: dx-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-muted) 25%,
+    var(--bg-subtle) 50%,
+    var(--bg-muted) 75%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.6s infinite ease-in-out;
+}
+
+.text {
+  border-radius: var(--radius-sm);
+  height: 12px;
+  width: 100%;
+}
+
+.circular {
+  border-radius: 50%;
+}
+
+.rectangular {
+  border-radius: var(--radius-md);
+}
+
+.pill {
+  border-radius: var(--radius-pill);
+}
+
+.image {
+  border-radius: var(--radius-lg);
+  width: 100%;
+}

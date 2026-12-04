@@ -1,0 +1,81 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-family: var(--font-sans);
+}
+
+.imageWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.image {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+  background: var(--bg-accent);
+}
+
+.imageSkeleton {
+  composes: shimmer from "../primitives/SkeletonLoader.module.css";
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imageSkeletonText {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  opacity: 0.7;
+  font-style: italic;
+  user-select: none;
+}
+
+.imageCaption {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  font-style: italic;
+  text-align: center;
+  max-width: 280px;
+  line-height: 1.35;
+}
+
+/* All content rows share the same layout: [speaker] [text] */
+.contentRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.textCol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Background callout wraps text only, not the speaker */
+.textColAccent {
+  composes: textCol;
+  background: var(--bg-accent);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+
+.l1Line {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-muted);
+  line-height: var(--line-height-normal);
+}

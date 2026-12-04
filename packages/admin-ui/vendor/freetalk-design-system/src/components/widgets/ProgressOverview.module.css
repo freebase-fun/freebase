@@ -1,0 +1,53 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 0.5rem;
+}
+
+.card {
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+}
+
+.metric {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.metric[data-variant='due'] {
+  color: var(--progress-hard);
+}
+
+.label {
+  font-size: 0.625rem;
+  color: var(--fg-subdued);
+  margin-top: 0.125rem;
+}
+
+.sub {
+  font-size: 0.625rem;
+  color: var(--fg-subdued);
+  margin-top: 0.25rem;
+  line-height: 1.4;
+}
+
+.cta {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--fg-default);
+  color: var(--fg-inverted);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 0.625rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.cta:hover {
+  opacity: 0.85;
+}

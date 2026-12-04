@@ -1,0 +1,34 @@
+{
+  "name": "@freebase-fun/admin-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --port 5173",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint:css": "stylelint \"src/**/*.css\""
+  },
+  "dependencies": {
+    "@freebase-fun/filters": "workspace:*",
+    "@dagrejs/dagre": "^1.1.4",
+    "@tanstack/react-query": "^5.66.0",
+    "@tanstack/react-router": "^1.114.0",
+    "@xyflow/react": "^12.4.2",
+    "lucide-react": "^0.562.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint-import-resolver-typescript": "^3.8.3",
+    "eslint-plugin-boundaries": "^5.0.1",
+    "stylelint": "^16.14.1",
+    "vite": "^6.2.0"
+  }
+}

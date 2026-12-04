@@ -1,0 +1,82 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md), var(--shadow-ring);
+  font-family: var(--font-sans);
+}
+
+.logo {
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  flex: 1;
+  justify-content: center;
+  padding-top: 50%;
+  min-height: 0;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  color: var(--fg-subdued);
+  border: none;
+  background: none;
+  margin: 2px auto;
+  transition: background 100ms ease;
+}
+
+.btn:hover {
+  background: var(--bg-highlight);
+}
+
+.active {
+  background: var(--bg-accent);
+  color: var(--fg-accent);
+}
+
+.active:hover {
+  background: var(--bg-accent);
+}
+
+.sep {
+  width: 28px;
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 6px 0;
+}
+
+.userSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: auto;
+}
+
+.footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}

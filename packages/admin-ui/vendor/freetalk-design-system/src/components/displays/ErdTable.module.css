@@ -1,0 +1,127 @@
+.root {
+  font-family: var(--font-mono, "SF Mono", "Fira Code", monospace);
+  font-size: 11px;
+  line-height: 1.4;
+  min-width: 260px;
+  max-width: 380px;
+  color: var(--fg-default);
+}
+
+.section {
+  padding: 6px 10px;
+}
+
+.section + .section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sectionLabel {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fg-muted);
+  margin-bottom: 4px;
+}
+
+.fieldRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.fieldName {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--fg-default);
+}
+
+.fieldType {
+  flex: 1;
+  text-align: right;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldBadge {
+  flex-shrink: 0;
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 4px;
+  border-radius: 3px;
+  line-height: 1.6;
+}
+
+.badgePk {
+  background: var(--semantic-primary);
+  color: var(--on-primary);
+}
+
+.badgeFk {
+  background: var(--semantic-warning);
+  color: var(--on-warning);
+}
+
+.badgeOpt {
+  background: var(--bg-normal);
+  color: var(--fg-muted);
+}
+
+.indexRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.indexName {
+  font-weight: 600;
+  color: var(--fg-default);
+}
+
+.indexFields {
+  flex: 1;
+  text-align: right;
+  color: var(--fg-muted);
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.tag {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-normal);
+  color: var(--fg-muted);
+}
+
+.tagNew {
+  background: var(--tint-success);
+  color: var(--tint-success-fg);
+}
+
+.tagDeleted {
+  background: var(--tint-danger);
+  color: var(--tint-danger-fg);
+}
+
+.tagUpdated {
+  background: var(--tint-warning);
+  color: var(--tint-warning-fg);
+}
+
+.tagStays {
+  background: var(--tint-info);
+  color: var(--tint-info-fg);
+}

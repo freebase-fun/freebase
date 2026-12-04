@@ -1,0 +1,78 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: var(--font-sans);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wordRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.wordInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headword {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  line-height: var(--line-height-tight);
+}
+
+.wordL1 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+  line-height: 1.2;
+}
+
+.ipa {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-family: var(--font-mono);
+}
+
+/* ── Meaning layout bar ── */
+
+.meaningBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.meaningBarLeft {
+  display: flex;
+  align-items: center;
+  min-height: 10px;
+}
+
+.allMeaningsLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+
+/* ── Expanded meanings ── */
+
+.expandedMeanings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

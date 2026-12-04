@@ -1,0 +1,97 @@
+.root {
+  display: flex;
+  align-items: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-default);
+  font-family: var(--font-sans);
+}
+
+.center {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  color: var(--fg-default);
+  background: var(--bg-accent);
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--semantic-primary);
+  outline-offset: 2px;
+}
+
+.primary {
+  color: var(--fg-default);
+  font-weight: var(--font-weight-semibold);
+}
+
+.label {
+  /* Hidden on narrow containers via future media query if needed */
+}
+
+/* ── L1 translation toggle ── */
+
+.l1Toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.l1ToggleActive {
+  color: var(--semantic-primary);
+  background: color-mix(in srgb, var(--semantic-primary) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--semantic-primary) 25%, transparent);
+}
+
+.l1ToggleInactive {
+  color: var(--fg-subdued);
+  background: transparent;
+  opacity: 0.5;
+}
+
+.l1ToggleInactive:hover {
+  opacity: 0.8;
+  background: var(--bg-accent);
+}
+
+.l1ToggleDisabled {
+  color: var(--fg-subdued);
+  background: transparent;
+  opacity: 0.25;
+  cursor: not-allowed;
+}

@@ -1,0 +1,262 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--font-sans);
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Header ── */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-accent);
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.newBtnWrap {
+  position: relative;
+}
+
+.newBtnInner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.newMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+}
+
+.newMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.newMenuItem:hover {
+  background: var(--bg-highlight);
+}
+
+/* ── Toolbar ── */
+
+.toolbar {
+  position: relative;
+  z-index: 10;
+}
+
+.searchWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-normal);
+  color: var(--fg-subdued);
+  flex: 1;
+  max-width: 280px;
+}
+
+.searchInput {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  width: 100%;
+}
+
+.searchInput::placeholder {
+  color: var(--fg-subdued);
+}
+
+/* ── Document list ── */
+
+.list {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-page);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background 100ms ease;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background: var(--bg-highlight);
+}
+
+.rowIcon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--bg-highlight);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-subdued);
+}
+
+.rowContent {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--fg-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.statusBadge {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.statusDraft {
+  background: var(--bg-highlight);
+  color: var(--fg-subdued);
+}
+
+.statusReview {
+  background: var(--tint-warning);
+  color: var(--tint-warning-fg);
+}
+
+.statusScheduled {
+  background: var(--tint-info);
+  color: var(--tint-info-fg);
+}
+
+.statusPublished {
+  background: var(--tint-success);
+  color: var(--tint-success-fg);
+}
+
+.statusArchived {
+  background: var(--bg-highlight);
+  color: var(--fg-subdued);
+}
+
+.rowType,
+.typeBadge {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: capitalize;
+  background: var(--bg-normal);
+  color: var(--fg-muted);
+}
+
+.rowTag {
+  font-size: 10px;
+  color: var(--fg-subdued);
+}
+
+.rowDate {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.rowMenu {
+  flex-shrink: 0;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-md);
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.rowMenu:hover {
+  background: var(--bg-highlight);
+}
+
+/* ── Empty state ── */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  color: var(--fg-subdued);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--fg-subdued);
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}

@@ -1,0 +1,167 @@
+.root {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+
+.header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.journeyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+  letter-spacing: 0.02em;
+}
+
+.courseTitle {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+/* ── Lesson list ── */
+
+.lessonList {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lessonGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Lesson row ── */
+
+.lessonRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+}
+
+.lessonRowClickable {
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.lessonRowClickable:hover {
+  background: var(--bg-highlight);
+}
+
+.lessonRowActive {
+  background: var(--bg-highlight);
+}
+
+.lessonIndicator {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+
+.lessonRowActive .lessonIndicator {
+  color: var(--fg-default);
+}
+
+.lessonIndex {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-muted);
+  min-width: 14px;
+  text-align: right;
+}
+
+.lessonTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  line-height: var(--line-height-normal);
+}
+
+.lessonRowActive .lessonTitle {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Step list (under active lesson) ── */
+
+.stepList {
+  margin: 0 0 4px 0;
+  padding: 4px 0 4px 20px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 2px solid var(--border-subtle);
+  margin-left: 18px;
+}
+
+.stepRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+}
+
+.stepRowClickable {
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.stepRowClickable:hover {
+  background: var(--bg-highlight);
+}
+
+.stepRowActive {
+  background: var(--bg-highlight);
+}
+
+.stepTypeIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+}
+
+.stepRowActive .stepTypeIcon {
+  color: var(--fg-default);
+}
+
+.stepLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  line-height: var(--line-height-normal);
+}
+
+.stepRowActive .stepLabel {
+  font-weight: var(--font-weight-semibold);
+}

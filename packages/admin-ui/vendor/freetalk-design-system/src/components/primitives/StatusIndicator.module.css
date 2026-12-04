@@ -1,0 +1,66 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dot {
+  display: inline-block;
+  border-radius: 50%;
+}
+
+.ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  opacity: 0.75;
+}
+
+/* Sizes */
+.sm .dot,
+.sm .ping {
+  width: 8px;
+  height: 8px;
+}
+
+.md .dot,
+.md .ping {
+  width: 10px;
+  height: 10px;
+}
+
+/* Variants */
+.recording .dot {
+  background: var(--semantic-danger);
+}
+
+.recording .ping {
+  background: var(--semantic-danger);
+}
+
+.live .dot {
+  background: var(--semantic-success);
+}
+
+.live .ping {
+  background: var(--semantic-success);
+}
+
+.active .dot {
+  background: var(--interactive-solid);
+}
+
+.active .ping {
+  background: var(--interactive-solid);
+}
+
+@keyframes ping {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}

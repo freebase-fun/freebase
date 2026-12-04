@@ -1,0 +1,37 @@
+.editor {
+  position: relative;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+}
+
+.editor :global(.bn-side-menu) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.editor :global(.bn-side-menu .mantine-ActionIcon-root),
+.editor :global(.bn-side-menu .bn-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.editor :global(.bn-side-menu .mantine-ActionIcon-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.editor :global(.bn-suggestion-menu) {
+  z-index: 200;
+}

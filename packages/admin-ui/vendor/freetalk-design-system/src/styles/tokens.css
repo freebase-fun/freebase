@@ -1,0 +1,272 @@
+@font-face {
+  font-family: "Norwester";
+  src: url("../fonts/norwester.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sensei-Medium";
+  src: url("../fonts/Sensei-Medium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── Design tokens as CSS custom properties ── */
+
+:root {
+  /* Palette (strict WCAG AA grayscale defaults) */
+  --color-purple: #374151;
+  --color-pink: #6b7280;
+  --color-blue: #374151;
+  --color-cyan: #4b5563;
+  --color-green: #374151;
+  --color-red: #1f2937;
+  --color-white: #ffffff;
+  --color-black: #111827;
+
+  /* Semantic */
+  --semantic-primary: #1f2937;
+  --semantic-primary-accent: #374151;
+  --semantic-info: #374151;
+  --semantic-success: #374151;
+  --semantic-warning: #4b5563;
+  --semantic-danger: #111827;
+
+  /* Foreground */
+  --fg-default: #1f2937;
+  --fg-accent: #111827;
+  --fg-subdued: #6b7280;
+  --fg-muted: #4b5563;
+  --fg-inverted: #ffffff;
+
+  /* Background */
+  --bg-page: #ffffff;
+  --bg-normal: #f3f4f6;
+  --bg-secondary: #f3f4f6; /* alias of --bg-normal */
+  --bg-accent: #e5e7eb;
+  --bg-accent-hover: #d1d5db;
+  --bg-tertiary: #e5e7eb; /* alias of --bg-accent */
+  --bg-highlight: #f9fafb;
+  --bg-input: #ffffff;
+  --bg-inverted: #1f2937;
+  --bg-sidebar: #f9fafb;
+  --bg-surface: #ffffff;
+  --bg-hover: #f3f4f6;
+  --bg-subtle: rgba(0, 0, 0, 0.04);
+  --bg-video: #0f0f0f;
+  --bg-video-strong: #000000;
+
+  /* Scrim / Overlay */
+  --bg-scrim-soft: rgba(0, 0, 0, 0.30);
+  --bg-scrim: rgba(0, 0, 0, 0.45);
+  --bg-scrim-strong: rgba(0, 0, 0, 0.55);
+  --bg-scrim-darker: rgba(0, 0, 0, 0.75);
+  --bg-scrim-image: rgba(0, 0, 0, 0.40);
+  --bg-translucent-light: rgba(255, 255, 255, 0.92);
+  --bg-translucent-light-soft: rgba(255, 255, 255, 0.28);
+  --bg-translucent-icon-bg: rgba(255, 255, 255, 0.12);
+  --bg-translucent-icon-bg-hover: rgba(255, 255, 255, 0.22);
+  --border-translucent-light: rgba(255, 255, 255, 0.35);
+
+  /* Tints */
+  --tint-primary: #f3f4f6;
+  --tint-success: #f3f4f6;
+  --tint-success-fg: #1f2937;
+  --tint-warning: #f3f4f6;
+  --tint-warning-fg: #374151;
+  --tint-danger: #f3f4f6;
+  --tint-danger-fg: #111827;
+  --tint-info: #f3f4f6;
+  --tint-info-fg: #374151;
+  --tint-cyan: #f3f4f6;
+  --tint-cyan-fg: #374151;
+  --tint-error-fg: #1f2937;
+  --tint-purple-scrim: rgba(0, 0, 0, 0.04);
+  --tint-purple-border: rgba(0, 0, 0, 0.16);
+  --tint-purple-border-hover: rgba(0, 0, 0, 0.30);
+  --tint-purple-soft: #f3f4f6;
+
+  /* Progress visualization */
+  --progress-not-started: var(--bg-accent);
+  --progress-locked: var(--bg-normal);
+  --progress-again: var(--semantic-danger);
+  --progress-hard: var(--semantic-warning);
+  --progress-good: var(--semantic-info);
+  --progress-easy: var(--semantic-success);
+  --progress-mastered: var(--semantic-primary);
+
+  /* Interactive (neutral chrome) */
+  --interactive-bg: #e5e7eb;
+  --interactive-fg: #1f2937;
+  --interactive-border: #6b7280;
+  --interactive-focus: #374151;
+  --interactive-solid: #374151;
+
+  /* On-token foregrounds (use when bg is a colored semantic var) */
+  --on-primary: #ffffff;
+  --on-success: #ffffff;
+  --on-danger: #ffffff;
+  --on-warning: #ffffff;
+  --color-primary: var(--semantic-primary); /* legacy alias */
+
+  /* Border */
+  --border-default: #d1d5db;
+  --border-subtle: #e5e7eb;
+  --border-accent: #6b7280; /* alias of interactive-border */
+  --border-muted: #d1d5db;
+
+  /* Shadow scale */
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-xl: 0 8px 32px rgba(0, 0, 0, 0.18);
+  --shadow-overlay: 0 4px 12px rgba(0, 0, 0, 0.10);
+  --shadow-ring: 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-popover: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-menu-ringed: 0 8px 24px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-tooltip: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --shadow-tooltip-strong: 0 6px 20px rgba(0, 0, 0, 0.14);
+  --shadow-container: 0 2px 10px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-row: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-row-md: 0 1px 3px rgba(0, 0, 0, 0.10);
+  --shadow-row-strong: 0 1px 3px rgba(0, 0, 0, 0.15);
+  --shadow-pressed: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-pressed-strong: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --shadow-top-elevation: 0 -4px 24px rgba(0, 0, 0, 0.12);
+  --shadow-auth-card: 0 4px 6px -1px rgba(0, 0, 0, 0.10), 0 2px 4px -2px rgba(0, 0, 0, 0.10);
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-pill: 22px;
+  --radius-full: 9999px;
+
+  /* Spacing scale */
+  --space-2xs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 48px;
+
+  /* Input dimensions */
+  --input-height: 44px;
+  --input-border-width: 2px;
+
+  /* Transitions & Reveal */
+  --transition-fast: 125ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-medium: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-toggle: 500ms cubic-bezier(0.4, 0, 0.2, 1);
+  --reveal-duration: 500ms;
+
+  /* Font Family */
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: Fira Mono, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-serif: Merriweather, Georgia, "Times New Roman", serif;
+  --font-brand: Inter, system-ui, sans-serif;
+
+  /* Font Size */
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 13px;
+  --font-size-base: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --font-size-2xl: 24px;
+  --font-size-3xl: 32px;
+
+  /* Font Weight */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Line Height */
+  --line-height-tight: 1.2143;
+  --line-height-normal: 1.4286;
+  --line-height-relaxed: 1.5385;
+}
+
+/* ── App base (opt-in) ──
+   Element reset the FreeTalk app applies globally. Wrap a full page in
+   `.ft-base` to render components exactly as they appear in the app.
+   `:where()` keeps specificity equal to the app's bare element selectors. */
+
+:where(.ft-base) *,
+:where(.ft-base) *::before,
+:where(.ft-base) *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:where(.ft-base) {
+  background: var(--bg-page);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(.ft-base) img,
+:where(.ft-base) picture,
+:where(.ft-base) video,
+:where(.ft-base) canvas {
+  display: block;
+  max-width: 100%;
+}
+
+:where(.ft-base) svg {
+  display: block;
+}
+
+:where(.ft-base) input,
+:where(.ft-base) button,
+:where(.ft-base) textarea,
+:where(.ft-base) select {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.ft-base) p,
+:where(.ft-base) h1,
+:where(.ft-base) h2,
+:where(.ft-base) h3,
+:where(.ft-base) h4,
+:where(.ft-base) h5,
+:where(.ft-base) h6 {
+  overflow-wrap: break-word;
+}
+
+:where(.ft-base) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(.ft-base) button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+:where(.ft-base) ul,
+:where(.ft-base) ol {
+  list-style: none;
+}
+
+:where(.ft-base) table {
+  border-collapse: collapse;
+}

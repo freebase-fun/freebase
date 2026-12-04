@@ -1,0 +1,74 @@
+.notice {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-left: 3px solid transparent;
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+}
+
+/* ── Type variants ── */
+
+.info {
+  background: var(--bg-normal);
+  border-left-color: var(--semantic-info);
+}
+
+.success {
+  background: var(--tint-success);
+  border-left-color: var(--semantic-success);
+}
+
+.warning {
+  background: var(--tint-warning);
+  border-left-color: var(--semantic-warning);
+}
+
+.danger {
+  background: var(--tint-danger);
+  border-left-color: var(--semantic-danger);
+}
+
+/* ── Inner elements ── */
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-md);
+  line-height: 1;
+}
+
+.danger .icon {
+  color: var(--semantic-danger);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2143;
+}
+
+.danger .title {
+  color: var(--semantic-danger);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.body p {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4286;
+}

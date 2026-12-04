@@ -1,0 +1,19 @@
+.root {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.description {
+  color: var(--fg-subdued);
+  margin-top: 0.5rem;
+}

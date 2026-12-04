@@ -1,0 +1,151 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.heading {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.resultItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 100ms ease;
+  border: none;
+  background: transparent;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  font-family: inherit;
+}
+
+.resultItem:hover {
+  background: var(--bg-hover);
+}
+
+.resultItem:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.resultInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.resultName {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultHandle {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.noResults {
+  text-align: center;
+  padding: 20px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Compose step ── */
+
+.composeHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.composeRecipient {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.composeName {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.composeHandle {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.composeTextarea {
+  width: 100%;
+  min-height: 100px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  font-size: var(--font-size-base);
+  font-family: var(--font-sans);
+  line-height: 1.4286;
+  color: var(--fg-default);
+  background: var(--bg-input);
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 125ms ease;
+}
+
+.composeTextarea::placeholder {
+  color: var(--fg-muted);
+}
+
+.composeTextarea:focus {
+  border-color: var(--interactive-border);
+}
+
+.composeActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color 125ms ease;
+}
+
+.backLink:hover {
+  color: var(--fg-default);
+}

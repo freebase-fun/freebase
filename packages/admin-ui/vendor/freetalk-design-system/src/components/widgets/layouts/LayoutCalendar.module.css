@@ -1,0 +1,118 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--font-sans);
+}
+
+.toolbar {
+  position: relative;
+  z-index: 10;
+}
+
+.root {
+  font-family: var(--font-sans);
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.monthLabel {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.navGroup {
+  display: flex;
+  gap: 4px;
+}
+
+.navButton {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: background 125ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.navButton:hover {
+  background: var(--bg-normal);
+  color: var(--fg-default);
+}
+
+.navButton:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.weekday {
+  padding: 8px 0;
+  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-subdued);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.day {
+  position: relative;
+  padding: 6px 4px;
+  min-height: 48px;
+  text-align: center;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  border-top: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.day:hover {
+  background: var(--bg-normal);
+}
+
+.outside {
+  color: var(--fg-subdued);
+  opacity: 0.4;
+}
+
+.today {
+  font-weight: var(--font-weight-bold);
+  color: var(--interactive-fg);
+}
+
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}

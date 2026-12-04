@@ -1,0 +1,48 @@
+.segment {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.segment:hover {
+  background: var(--bg-highlight);
+}
+
+.active {
+  background: var(--bg-highlight);
+  border-color: var(--border-default);
+}
+
+.timestamp {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+  min-width: 2.5rem;
+}
+
+.copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.text {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.45;
+}
+
+.translation {
+  margin: 4px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  line-height: 1.4;
+}

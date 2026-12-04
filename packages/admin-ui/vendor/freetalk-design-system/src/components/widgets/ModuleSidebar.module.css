@@ -1,0 +1,361 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+}
+
+/* ── Header ── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.headerTitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+/* ── Tabs ── */
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tab {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--fg-subdued);
+  border-bottom: 2px solid transparent;
+}
+
+.tabActive {
+  composes: tab;
+  color: var(--semantic-primary);
+  border-bottom-color: var(--semantic-primary);
+}
+
+/* ── Search ── */
+
+.filterBar {
+  position: relative;
+  z-index: 10;
+  margin: 8px 8px 4px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 8px 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  color: var(--fg-muted);
+}
+
+.searchInput {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--fg-subdued);
+}
+
+.searchClear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: color 80ms ease;
+}
+
+.searchClear:hover {
+  color: var(--fg-default);
+}
+
+/* ── Row list ── */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+}
+
+.empty {
+  padding: 10px 8px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+/* ── PageRow — single component for every level ── */
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  margin: 0 4px;
+  min-height: 30px;
+  transition: background 60ms ease;
+}
+
+.row:hover {
+  background: var(--bg-normal);
+  cursor: pointer;
+}
+
+.rowActive {
+  composes: row;
+  background: var(--bg-highlight);
+}
+
+.rowActive:hover {
+  background: var(--bg-highlight);
+}
+
+/* ── Chevron (toggle) ── */
+
+.chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 80ms ease, color 80ms ease, transform 120ms ease;
+}
+
+.row:hover .chevron {
+  opacity: 1;
+}
+
+.chevronOpen {
+  opacity: 1;
+}
+
+.chevronOpen svg,
+.chevronOpen > * {
+  transform: rotate(90deg);
+}
+
+.chevron:hover {
+  color: var(--fg-default);
+}
+
+.chevronSpacer {
+  width: 20px;
+  flex-shrink: 0;
+}
+
+/* ── Row label (clickable area for navigation) ── */
+
+.rowBody {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.rowLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 4px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+}
+
+.rowIcon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.renameInput {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  background: var(--bg-page);
+  border: 1px solid var(--semantic-primary);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+/* ── Inline action (e.g. "..." or delete) — shown on hover ── */
+
+.rowAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.row:hover .rowAction {
+  opacity: 1;
+}
+
+.rowAction button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  transition: color 80ms ease, background 80ms ease;
+}
+
+.rowAction button:hover {
+  color: var(--fg-default);
+  background: var(--bg-normal);
+}
+
+/* ── Drop indicators ── */
+
+.rowNestTarget {
+  background: var(--bg-highlight);
+  outline: 2px solid var(--semantic-primary);
+  outline-offset: -2px;
+}
+
+.rowInsertBefore::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--semantic-primary);
+  border-radius: 1px;
+  z-index: 1;
+}
+
+.rowInsertAfter::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--semantic-primary);
+  border-radius: 1px;
+  z-index: 1;
+}
+
+/* ── Badge ── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--semantic-primary);
+  color: var(--fg-inverted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* ── Drag overlay (floating card while dragging) ── */
+
+.dragOverlay {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dragOverlayLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}

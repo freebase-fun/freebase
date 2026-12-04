@@ -1,0 +1,153 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 672px;
+  margin: 0 auto;
+  font-family: var(--font-sans);
+}
+
+/* ── Hero card ── */
+
+.heroCard {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+.cover {
+  width: 100%;
+  height: 160px;
+  overflow: hidden;
+}
+
+.coverImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.coverFallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, var(--bg-normal) 0%, var(--bg-accent) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-subdued);
+  opacity: 0.5;
+}
+
+.heroBody {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-accent);
+  line-height: 1.25;
+}
+
+.description {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  line-height: 1.5;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.metaItem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.ctaRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btnInner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Progress ── */
+
+.progressWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.progressLabel {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+/* ── Syllabus ── */
+
+.syllabusSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.syllabusTitle {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-subdued);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.lessonList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── Bottom CTA ── */
+
+.bottomCta {
+  padding: 20px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-normal);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.bottomCtaTitle {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+}
+
+.bottomCtaText {
+  margin: 0 0 4px;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}

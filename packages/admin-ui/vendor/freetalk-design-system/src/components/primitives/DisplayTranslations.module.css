@@ -1,0 +1,37 @@
+.wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badges {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.complete {
+  background-color: var(--tint-success);
+  color: var(--tint-success-fg);
+}
+
+.incomplete {
+  background-color: var(--bg-normal);
+  color: var(--fg-subdued);
+}
+
+.count {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}

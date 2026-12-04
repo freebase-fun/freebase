@@ -1,0 +1,146 @@
+.root {
+  position: relative;
+  display: inline-flex;
+}
+
+.rootRight {
+  position: static;
+}
+
+/* ── Pill trigger (swatch + label) ── */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 9999px;
+  background: var(--bg-page);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  transition: border-color 125ms ease, box-shadow 125ms ease;
+}
+
+.trigger:hover {
+  border-color: var(--fg-subdued);
+}
+
+/* ── Icon trigger (Navigator rail) ── */
+
+.triggerIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  color: var(--fg-subdued);
+  border: none;
+  background: none;
+  transition: background 100ms ease;
+}
+
+.triggerIcon:hover {
+  background: var(--bg-highlight);
+}
+
+.triggerOpen.triggerIcon {
+  background: var(--bg-accent);
+  color: var(--fg-accent);
+}
+
+.triggerOpen.trigger {
+  border-color: var(--interactive-border);
+  box-shadow: 0 0 0 1px var(--interactive-border);
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-default);
+  flex-shrink: 0;
+}
+
+/* ── Panel ── */
+
+.panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 180px;
+  max-height: 400px;
+  overflow-y: auto;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md), var(--shadow-ring);
+  padding: 6px;
+  z-index: 100;
+}
+
+/* ── Options ── */
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  transition: background-color 100ms ease;
+  border: none;
+  background: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.option:hover {
+  background: var(--bg-highlight);
+}
+
+.optionSwatch {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-default);
+  flex-shrink: 0;
+}
+
+.optionLabel {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.check {
+  flex-shrink: 0;
+  color: var(--interactive-fg);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.rootAnchored {
+  position: relative;
+  z-index: 20;
+}
+
+.rootAnchored .panel {
+  position: absolute;
+  top: auto;
+  right: auto;
+  left: calc(100% + 10px);
+  bottom: 0;
+}

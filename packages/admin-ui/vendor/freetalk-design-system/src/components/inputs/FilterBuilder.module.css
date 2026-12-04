@@ -1,0 +1,239 @@
+.root,
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-sans);
+}
+
+.root {
+  padding: 10px;
+}
+
+.groupNested {
+  margin-left: 8px;
+  padding: 6px 0 0 12px;
+  border-left: 1px solid var(--border-accent);
+}
+
+.groupHeader,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.groupHeader {
+  justify-content: space-between;
+}
+
+.actions {
+  justify-content: flex-end;
+}
+
+.logic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.logicSelect {
+  width: 78px;
+}
+
+.ruleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rule {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.3fr)
+    minmax(0, 0.7fr)
+    minmax(0, 1.1fr)
+    28px;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 2px 0;
+}
+
+.ruleActions {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.ruleError {
+  color: var(--semantic-danger);
+  font-size: var(--font-size-xs);
+}
+
+.emptyValue {
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+}
+
+.fieldTrigger,
+.multiTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.fieldTrigger > span:first-child,
+.multiTrigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldTrigger:focus-visible,
+.multiTrigger:focus-visible {
+  outline: 2px solid var(--interactive-border);
+  outline-offset: 1px;
+}
+
+.fieldPanel,
+.multiPanel {
+  padding: 6px;
+}
+
+.fieldSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--fg-subdued);
+  background: var(--bg-input);
+}
+
+.fieldSearch input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.fieldOptions {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  margin-top: 4px;
+  overflow: auto;
+}
+
+.fieldOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fieldOption:hover,
+.fieldOption:focus-visible {
+  background: var(--bg-highlight);
+  outline: 0;
+}
+
+.fieldEmpty {
+  padding: 12px 8px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+}
+
+.multiPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.range {
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) auto minmax(40px, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-xs);
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  gap: 8px;
+  padding: 18px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.addAction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  gap: 5px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--semantic-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.addAction:hover,
+.addAction:focus-visible {
+  background: var(--bg-highlight);
+  outline: 0;
+}
+
+.clearAction {
+  color: var(--fg-subdued);
+}
+
+.addAction:disabled {
+  color: var(--fg-muted);
+  cursor: default;
+}
+

@@ -1,0 +1,24 @@
+.wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.item {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--interactive-fg);
+  background: var(--interactive-bg);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.more {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  white-space: nowrap;
+}

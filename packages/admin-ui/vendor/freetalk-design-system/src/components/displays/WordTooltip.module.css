@@ -1,0 +1,99 @@
+.wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.tip {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 9999;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  width: 224px;
+
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-tooltip-strong);
+
+  pointer-events: none;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  font-family: var(--font-sans);
+}
+
+.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.below {
+  /* position is set via inline style */
+}
+
+/* ── Image ── */
+
+.imageWrap {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-highlight);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  user-select: none;
+}
+
+/* ── Skeleton ── */
+
+.skelLine {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bg-highlight);
+  animation: shimmer 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes shimmer {
+  0% { opacity: 0.4; }
+  100% { opacity: 1; }
+}
+
+/* ── Text ── */
+
+.translation {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  text-align: center;
+  line-height: var(--line-height-tight);
+}
+
+.pos {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-style: italic;
+  text-align: center;
+}

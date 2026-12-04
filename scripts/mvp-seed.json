@@ -1,0 +1,227 @@
+{
+  "admin": {
+    "email": "admin@freebase.local",
+    "password": "admin-dev-password"
+  },
+  "users": [
+    {
+      "email": "ada@acme.dev",
+      "password": "member-dev-password",
+      "kind": "human",
+      "is_admin": false,
+      "roles": ["editor"]
+    },
+    {
+      "email": "triage-bot@acme.dev",
+      "kind": "ai",
+      "is_admin": false,
+      "roles": ["editor"],
+      "mintTokenName": "mvp-seed-mcp-token"
+    }
+  ],
+  "roles": [
+    {
+      "name": "public",
+      "description": "Anonymous read access to active projects"
+    },
+    {
+      "name": "editor",
+      "description": "Create and update projects and tasks"
+    }
+  ],
+  "policies": [
+    {
+      "name": "mvp-public-projects",
+      "description": "Read active workspaces",
+      "attachToRole": "public",
+      "rules": [
+        {
+          "table": "workspaces",
+          "action": "read",
+          "columns": "*",
+          "rowFilter": { "status": { "_equals": "active" } }
+        }
+      ]
+    },
+    {
+      "name": "mvp-editor-workspace",
+      "description": "Full read/write on workspaces, tasks, tags, and activity notes",
+      "attachToRole": "editor",
+      "rules": [
+        { "table": "workspaces", "action": "read", "columns": "*" },
+        { "table": "workspaces", "action": "create", "columns": "*" },
+        { "table": "workspaces", "action": "update", "columns": "*" },
+        { "table": "tasks", "action": "*", "columns": "*" },
+        { "table": "tags", "action": "read", "columns": "*" },
+        { "table": "task_tags", "action": "*", "columns": "*" },
+        { "table": "activity_notes", "action": "*", "columns": "*" },
+        { "table": "system_files", "action": "read", "columns": "*" }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "name": "workspaces",
+      "primaryKey": "uuid",
+      "timestamps": true,
+      "columns": [
+        { "name": "name", "type": "text", "nullable": false },
+        { "name": "slug", "type": "text", "nullable": false, "unique": true },
+        {
+          "name": "status",
+          "type": "enum",
+          "nullable": false,
+          "enumValues": ["active", "paused", "archived"],
+          "defaultValue": "active"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "primaryKey": "bigint",
+      "timestamps": true,
+      "columns": [
+        { "name": "title", "type": "text", "nullable": false },
+        {
+          "name": "status",
+          "type": "enum",
+          "nullable": false,
+          "enumValues": ["todo", "in_progress", "done"],
+          "defaultValue": "todo"
+        },
+        { "name": "priority", "type": "integer", "nullable": false, "defaultValue": 2 },
+        { "name": "notes", "type": "text", "nullable": true }
+      ]
+    },
+    {
+      "name": "tags",
+      "primaryKey": "bigint",
+      "timestamps": false,
+      "columns": [{ "name": "label", "type": "text", "nullable": false, "unique": true }]
+    },
+    {
+      "name": "activity_notes",
+      "primaryKey": "uuid",
+      "timestamps": true,
+      "columns": [{ "name": "body", "type": "text", "nullable": false }]
+    }
+  ],
+  "relationships": [
+    {
+      "kind": "many-to-one",
+      "sourceTable": "tasks",
+      "sourceColumn": "workspace_id",
+      "targetTable": "workspaces",
+      "nullable": false,
+      "onDelete": "cascade"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "tasks",
+      "sourceColumn": "assignee_id",
+      "targetTable": "system_users",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "many-to-many",
+      "sourceTable": "tasks",
+      "targetTable": "tags",
+      "junctionTable": "task_tags"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "activity_notes",
+      "sourceColumn": "author_id",
+      "targetTable": "system_users",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "many-to-one",
+      "sourceTable": "activity_notes",
+      "sourceColumn": "attachment_id",
+      "targetTable": "system_files",
+      "nullable": true,
+      "onDelete": "set_null"
+    },
+    {
+      "kind": "polymorphic",
+      "name": "subject",
+      "sourceTable": "activity_notes",
+      "typeColumn": "subject_type",
+      "keyColumn": "subject_id",
+      "allowedTables": ["workspaces", "tasks"],
+      "nullable": false
+    }
+  ],
+  "seedData": {
+    "workspaces": [
+      { "name": "Admin GUI MVP", "slug": "admin-gui-mvp", "status": "active" },
+      { "name": "Query Engine v1", "slug": "query-engine-v1", "status": "active" },
+      { "name": "Legacy Importer", "slug": "legacy-importer", "status": "archived" }
+    ],
+    "tags": [{ "label": "frontend" }, { "label": "postgres" }, { "label": "security" }],
+    "tasks": [
+      {
+        "title": "Wire tabular data grid with FK jump",
+        "status": "in_progress",
+        "priority": 1,
+        "workspaceSlug": "admin-gui-mvp",
+        "assigneeEmail": "ada@acme.dev",
+        "tagLabels": ["frontend", "security"],
+        "notes": "Keep grayscale tokens strict."
+      },
+      {
+        "title": "Connect React Flow ERD nodes to live DDL",
+        "status": "todo",
+        "priority": 1,
+        "workspaceSlug": "admin-gui-mvp",
+        "assigneeEmail": "admin@freebase.local",
+        "tagLabels": ["frontend", "postgres"],
+        "notes": null
+      },
+      {
+        "title": "Verify keyset cursor tiebreaker on mixed sorts",
+        "status": "done",
+        "priority": 2,
+        "workspaceSlug": "query-engine-v1",
+        "assigneeEmail": "ada@acme.dev",
+        "tagLabels": ["postgres", "security"],
+        "notes": "Verified across PG 14 and 17."
+      }
+    ],
+    "activityNotes": [
+      {
+        "body": "Kicked off grayscale ERD canvas & permissions matrix polish.",
+        "authorEmail": "admin@freebase.local",
+        "subjectKind": "workspace",
+        "workspaceSlug": "admin-gui-mvp",
+        "attachmentFilename": "mvp-readme.txt"
+      },
+      {
+        "body": "Verified FK jump links and polymorphic edges across PG 14 and PG 17.",
+        "authorEmail": "triage-bot@acme.dev",
+        "subjectKind": "task",
+        "taskTitle": "Wire tabular data grid with FK jump",
+        "attachmentFilename": "pixel-dot.png"
+      }
+    ]
+  },
+  "files": [
+    {
+      "filename": "mvp-readme.txt",
+      "mimeType": "text/plain",
+      "title": "MVP Workspace Notes",
+      "encoding": "utf8",
+      "content": "Welcome to Freebase Admin MVP.\nStored on local disk in ./storage for zero-S3 local development.\n"
+    },
+    {
+      "filename": "pixel-dot.png",
+      "mimeType": "image/png",
+      "title": "Sample 1x1 Grayscale PNG",
+      "encoding": "base64",
+      "content": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+  ]
+}

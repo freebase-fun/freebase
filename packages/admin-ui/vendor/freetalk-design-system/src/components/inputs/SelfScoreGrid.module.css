@@ -1,0 +1,109 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prompt {
+  margin: 0;
+  text-align: center;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-sans);
+}
+
+.btn {
+  flex: 1 1 0;
+  min-width: 72px;
+  margin: 0;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    opacity 160ms ease,
+    transform 120ms ease;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(0);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+/* Selected: keep full color and add a ring in the variant's own color
+   (currentColor) so the choice reads clearly while staying re-assignable. */
+.selected {
+  box-shadow:
+    0 0 0 2px var(--bg-base),
+    0 0 0 4px currentColor;
+}
+
+/* Non-selected once a choice is made: dimmed but still clickable. */
+.dimmed {
+  opacity: 0.5;
+}
+
+.dimmed:not(:disabled):hover {
+  opacity: 0.85;
+}
+
+.num {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  opacity: 0.9;
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.again {
+  background: var(--tint-danger);
+  border-color: var(--semantic-danger);
+  color: var(--semantic-danger);
+}
+
+.hard {
+  background: var(--tint-warning);
+  border-color: var(--semantic-warning);
+  color: var(--tint-warning-fg);
+}
+
+.good {
+  background: var(--bg-highlight);
+  border-color: var(--semantic-info);
+  color: var(--semantic-info);
+}
+
+.easy {
+  background: var(--tint-success);
+  border-color: var(--semantic-success);
+  color: var(--tint-success-fg);
+}

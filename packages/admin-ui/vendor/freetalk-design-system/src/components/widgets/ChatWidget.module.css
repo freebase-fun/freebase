@@ -1,0 +1,113 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-family: var(--font-sans);
+  background: var(--bg-page);
+  overflow: hidden;
+  padding: 12px;
+  gap: 8px;
+}
+
+.loadingState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid var(--border-default);
+  border-top-color: var(--interactive-border);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-highlight);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+}
+
+.streamingDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  background: var(--interactive-solid);
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.errorBubble {
+  padding: 10px 14px;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: color-mix(in srgb, var(--semantic-danger) 10%, transparent);
+  color: var(--semantic-danger);
+  border-radius: var(--radius-xl);
+  align-self: center;
+  max-width: 85%;
+}
+
+.requestBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+}
+
+.requestText {
+  color: var(--fg-default);
+}
+
+.requestActions {
+  display: flex;
+  gap: 6px;
+}
+
+.loadMore {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.footer {
+  flex-shrink: 0;
+  padding: 0 4px 4px;
+}

@@ -1,0 +1,134 @@
+.root {
+  max-width: 720px;
+}
+
+.header {
+  margin-bottom: var(--space-2xl);
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.subtitle {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin-top: var(--space-xs);
+}
+
+/* Section cards — static containers, no hover lift */
+
+.section {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: var(--space-xl);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sectionTitle {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.sectionBody {
+  padding: var(--space-xl);
+}
+
+.sectionBody > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Profile row overrides for Avatar sizing */
+
+.profileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.profileAvatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.profileAvatarInitial {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-inverted);
+}
+
+.profileName {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.profileEmail {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin: 0;
+}
+
+/* Security description spacing */
+
+.securityDesc {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin: 0 0 var(--space-lg);
+}
+
+/* Language row */
+
+.languageRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.languageText {
+  flex: 1;
+  min-width: 0;
+}
+
+.languageLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.languageDesc {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+}
+
+.iconContainer {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-highlight);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-subdued);
+}

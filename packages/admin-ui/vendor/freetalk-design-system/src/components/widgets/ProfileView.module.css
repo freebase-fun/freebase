@@ -1,0 +1,32 @@
+.container {
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-block-end: 1px solid var(--border-default);
+}
+
+.contentControls {
+  position: relative;
+  z-index: 10;
+  margin-bottom: 16px;
+}
+
+.accountSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
+}

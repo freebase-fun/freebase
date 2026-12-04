@@ -1,0 +1,13 @@
+.picker {
+  font-family: var(--font-sans);
+}
+
+.picker em-emoji-picker {
+  --font-family: var(--font-sans);
+  --rgb-accent: 102, 68, 255;
+  --rgb-background: 255, 255, 255;
+  --rgb-input: 249, 249, 249;
+  --rgb-color: 34, 34, 34;
+  --shadow: var(--shadow-popover);
+  --border-radius: var(--radius-lg);
+}

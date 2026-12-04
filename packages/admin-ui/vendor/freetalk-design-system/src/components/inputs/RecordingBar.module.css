@@ -1,0 +1,54 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  min-height: 56px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-input);
+  font-family: var(--font-sans);
+  transition: border-color 200ms ease, background 200ms ease;
+  box-sizing: border-box;
+}
+
+.recording {
+  border-color: var(--semantic-danger);
+  background: var(--tint-danger);
+}
+
+.idleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  opacity: 0.7;
+}
+
+.waveArea {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.timerArea {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.timer {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subdued);
+  min-width: 2em;
+}

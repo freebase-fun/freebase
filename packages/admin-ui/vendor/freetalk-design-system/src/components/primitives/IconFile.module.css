@@ -1,0 +1,31 @@
+.file {
+  position: relative;
+  width: 40px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.fold {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  background: linear-gradient(225deg, var(--bg-translucent-light-soft) 50%, transparent 50%);
+  pointer-events: none;
+}
+
+.ext {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-white);
+  line-height: 1.2143;
+  letter-spacing: 0.02em;
+  z-index: 1;
+}

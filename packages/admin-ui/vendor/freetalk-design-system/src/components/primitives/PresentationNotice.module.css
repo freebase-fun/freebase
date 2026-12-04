@@ -1,0 +1,77 @@
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-default);
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  line-height: 1.4;
+}
+
+.message {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--fg-subdued);
+  line-height: 1.5;
+}
+
+.info {
+  border-color: var(--semantic-info);
+  background-color: var(--bg-normal);
+}
+
+.info .icon {
+  color: var(--semantic-info);
+}
+
+.success {
+  border-color: var(--semantic-success);
+  background-color: var(--tint-success);
+}
+
+.success .icon {
+  color: var(--semantic-success);
+}
+
+.warning {
+  border-color: var(--semantic-warning);
+  background-color: var(--tint-warning);
+}
+
+.warning .icon {
+  color: var(--semantic-warning);
+}
+
+.danger {
+  border-color: var(--semantic-danger);
+  background-color: var(--tint-danger);
+}
+
+.danger .icon {
+  color: var(--semantic-danger);
+}

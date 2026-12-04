@@ -1,0 +1,152 @@
+.root {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 32px 16px 120px;
+  box-sizing: border-box;
+}
+
+/* Back */
+.backButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  background: none;
+  border: none;
+  cursor: pointer;
+  margin-bottom: 24px;
+  transition: color 150ms;
+}
+
+.backButton:hover {
+  color: var(--fg-default);
+}
+
+/* Surface */
+.surface {
+  width: 100%;
+}
+
+/* Cover hero */
+.cover {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin-bottom: 20px;
+  max-height: 320px;
+}
+
+.coverImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+.coverPlaceholder {
+  width: 100%;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-normal);
+  color: var(--fg-subdued);
+  border-radius: var(--radius-lg);
+}
+
+/* Detail header */
+.detailHeader {
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  line-height: 1.3;
+}
+
+.description {
+  margin: 0 0 12px;
+  font-size: var(--font-size-base);
+  color: var(--fg-subdued);
+  line-height: 1.5;
+}
+
+/* Meta row: author, date, duration */
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin-bottom: 12px;
+}
+
+.authorBlock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatarFallback {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-normal);
+  color: var(--fg-subdued);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.authorName {
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.date {
+  color: var(--fg-subdued);
+}
+
+.duration {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg-subdued);
+}
+
+/* Tags */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Divider */
+.divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 16px 0;
+}
+
+/* Player */
+.playerWrap {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

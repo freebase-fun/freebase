@@ -1,0 +1,62 @@
+.card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.settingsRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settingsRow:last-child {
+  border-bottom: none;
+}
+
+.rowIcon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-highlight);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-subdued);
+}
+
+.rowContent {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rowDescription {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+}
+
+.tierBadge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--interactive-fg);
+  background: var(--interactive-bg);
+  border-radius: 999px;
+}

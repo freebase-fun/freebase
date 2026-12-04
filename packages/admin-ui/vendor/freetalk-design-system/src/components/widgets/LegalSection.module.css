@@ -1,0 +1,116 @@
+.root {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: var(--space-xl);
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-lg) var(--space-xl);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+  transition: background 80ms ease;
+}
+
+.trigger:hover {
+  background: var(--bg-hover);
+}
+
+.triggerText {
+  flex: 1;
+  min-width: 0;
+}
+
+.triggerLabel {
+  display: block;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.triggerDesc {
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin-top: 2px;
+}
+
+.trigger > svg:last-child {
+  color: var(--fg-subdued);
+  flex-shrink: 0;
+}
+
+/* ── Expanded body ── */
+
+.body {
+  padding: 0 var(--space-xl) var(--space-xl);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.policyTitle {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  margin: var(--space-lg) 0 var(--space-xs);
+}
+
+.lastUpdated {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 0 0 var(--space-lg);
+}
+
+.policySection {
+  margin-bottom: var(--space-lg);
+}
+
+.policyHeading {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0 0 var(--space-xs);
+}
+
+.policyParagraph {
+  font-size: var(--font-size-sm);
+  color: var(--fg-muted);
+  margin: 0 0 var(--space-sm);
+  line-height: 1.6;
+}
+
+.policyList {
+  margin: 0 0 var(--space-sm);
+  padding-left: var(--space-xl);
+  font-size: var(--font-size-sm);
+  color: var(--fg-muted);
+  line-height: 1.6;
+}
+
+.policyList li {
+  margin-bottom: var(--space-xs);
+}
+
+.contact {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin: var(--space-lg) 0 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.contact a {
+  color: var(--semantic-primary);
+  text-decoration: none;
+}
+
+.contact a:hover {
+  text-decoration: underline;
+}

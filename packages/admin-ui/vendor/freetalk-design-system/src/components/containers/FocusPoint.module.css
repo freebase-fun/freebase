@@ -1,0 +1,113 @@
+.root {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-container);
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+}
+
+.scroll {
+  height: 100%;
+  padding: 14px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroll > * {
+  flex-shrink: 0;
+}
+
+/* ── Drilldown overlay ── */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-scrim-strong);
+  border-radius: inherit;
+  animation: fadeIn 200ms ease;
+}
+
+.scrimZone {
+  flex-shrink: 0;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.stackContainer {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding: 16px;
+  box-shadow: var(--shadow-top-elevation);
+  display: flex;
+  flex-direction: column;
+  transition: transform 220ms ease, opacity 220ms ease;
+}
+
+.panelEntering {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.panelBehind {
+  pointer-events: none;
+  transform:
+    scale(calc(1 - 0.04 * var(--stack-depth)))
+    translateY(calc(-12px * var(--stack-depth)));
+  opacity: calc(1 - 0.2 * var(--stack-depth));
+}
+
+/* Back button — pinned top-left of panel, outside the centered content */
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+  transition: color 150ms, background-color 150ms;
+}
+
+.backBtn:hover {
+  color: var(--fg-default);
+  background: var(--bg-normal);
+}
+
+/* Centered content area — holds ExerciseShell */
+.panelContent {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 520px;
+  align-self: center;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

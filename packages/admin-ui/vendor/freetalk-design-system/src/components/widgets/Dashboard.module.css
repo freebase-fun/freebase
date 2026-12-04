@@ -1,0 +1,398 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-family: var(--font-sans);
+}
+
+/* ── Header ── */
+.header {
+  margin-bottom: 2px;
+}
+
+.title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.greeting {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin: 4px 0 0;
+}
+
+/* ── Stats row ── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+/* ── Section (Continue learning) ── */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sectionLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-subdued);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+.sectionLink {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  padding: 0;
+}
+
+.sectionLink:hover {
+  color: var(--interactive-fg);
+}
+
+/* ── Course cards ── */
+.courseList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.courseCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 12px 16px;
+  transition: background 120ms ease;
+}
+
+.courseCard:hover {
+  background: var(--bg-normal);
+}
+
+.courseIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.iconNotStarted {
+  background: color-mix(in srgb, var(--interactive-solid) 10%, transparent);
+  color: color-mix(in srgb, var(--interactive-fg) 60%, transparent);
+}
+
+.iconInProgress {
+  background: color-mix(in srgb, var(--interactive-solid) 10%, transparent);
+  color: var(--interactive-fg);
+}
+
+.iconComplete {
+  background: color-mix(in srgb, var(--semantic-success) 10%, transparent);
+  color: var(--semantic-success);
+}
+
+.courseMeta {
+  flex: 1;
+  min-width: 0;
+}
+
+.courseTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.courseStatus {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+}
+
+.courseDuration {
+  color: var(--border-default);
+}
+
+.courseCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-sans);
+  color: var(--fg-inverted);
+  background: var(--interactive-solid);
+  border: 1px solid var(--interactive-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 120ms ease;
+  flex-shrink: 0;
+}
+
+.courseCta:hover {
+  opacity: 0.85;
+}
+
+.courseCtaOutline {
+  color: var(--fg-default);
+  background: transparent;
+  border-color: var(--border-default);
+}
+
+.courseCtaOutline:hover {
+  background: var(--bg-normal);
+  opacity: 1;
+}
+
+/* ── Session banner ── */
+.sessionBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 14px 20px;
+}
+
+.sessionInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sessionCount {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--fg-default);
+  font-variant-numeric: tabular-nums;
+}
+
+.sessionLabel {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+}
+
+.sessionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-sans);
+  color: var(--fg-inverted);
+  background: var(--interactive-solid);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.sessionBtn:hover {
+  opacity: 0.85;
+}
+
+.sessionBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Learning Points panel ── */
+.lpPanel {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.lpHeader {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.lpTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.lpList {
+  display: flex;
+  flex-direction: column;
+}
+
+.lpRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.lpRow:last-child {
+  border-bottom: none;
+}
+
+.lpRow:hover {
+  background: var(--bg-normal);
+}
+
+.lpBookmark {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+.lpContent {
+  flex: 1;
+  min-width: 0;
+}
+
+.lpTermRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lpTerm {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.lpType {
+  font-size: 10px;
+  color: var(--fg-subdued);
+  background: var(--bg-normal);
+  padding: 1px 6px;
+  border-radius: 9999px;
+}
+
+.lpBadge {
+  font-size: 10px;
+  font-weight: var(--font-weight-bold);
+  padding: 1px 6px;
+  border-radius: 9999px;
+}
+
+.srsDue {
+  background: color-mix(in srgb, var(--semantic-warning) 15%, transparent);
+  color: var(--semantic-warning);
+}
+
+.srsMastered {
+  background: color-mix(in srgb, var(--semantic-success) 15%, transparent);
+  color: var(--semantic-success);
+}
+
+.srsShelved {
+  background: color-mix(in srgb, var(--fg-subdued) 15%, transparent);
+  color: var(--fg-subdued);
+}
+
+.lpSource {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lpTime {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Bloom bars ── */
+.bloomBars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.bloomRow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bloomLabel {
+  font-size: 9px;
+  font-weight: var(--font-weight-bold);
+  color: var(--border-default);
+  width: 10px;
+  text-align: right;
+}
+
+.bloomSegments {
+  display: flex;
+  gap: 1px;
+  flex: 1;
+}
+
+.bloomSeg {
+  height: 5px;
+  flex: 1;
+  background: var(--bg-normal);
+  border-radius: 1px;
+}
+
+.bloomSeg:first-child {
+  border-radius: 2px 1px 1px 2px;
+}
+
+.bloomSeg:last-child {
+  border-radius: 1px 2px 2px 1px;
+}
+
+/* ── Footer ── */
+.lpFooter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}

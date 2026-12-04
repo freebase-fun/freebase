@@ -1,0 +1,10 @@
+.inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.wave {
+  width: 100%;
+}

@@ -1,0 +1,137 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 22px;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2143;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+}
+
+/* ── Tone variants (filled) ── */
+
+.primary {
+  background-color: var(--bg-normal);
+  color: var(--fg-muted);
+}
+
+.info {
+  background-color: var(--bg-accent);
+  color: var(--semantic-info);
+}
+
+.success {
+  background-color: var(--tint-success);
+  color: var(--tint-success-fg);
+}
+
+.warning {
+  background-color: var(--tint-warning);
+  color: var(--tint-warning-fg);
+}
+
+.danger {
+  background-color: var(--tint-danger);
+  color: var(--semantic-danger);
+}
+
+.neutral {
+  background-color: var(--bg-highlight);
+  color: var(--fg-subdued);
+}
+
+/* ── Outlined modifier ── */
+
+.outlined {
+  background-color: transparent;
+}
+
+.outlined.primary {
+  border-color: var(--interactive-border);
+  color: var(--interactive-fg);
+}
+
+.outlined.info {
+  border-color: var(--semantic-info);
+  color: var(--semantic-info);
+}
+
+.outlined.success {
+  border-color: var(--semantic-success);
+  color: var(--semantic-success);
+}
+
+.outlined.warning {
+  border-color: var(--semantic-warning);
+  color: var(--semantic-warning);
+}
+
+.outlined.danger {
+  border-color: var(--semantic-danger);
+  color: var(--semantic-danger);
+}
+
+.outlined.neutral {
+  border-color: var(--border-default);
+  color: var(--fg-subdued);
+}
+
+/* ── Small modifier ── */
+
+.small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+}
+
+
+/* ── Active modifier ── */
+
+.active {
+  background-color: var(--interactive-bg);
+  border-color: var(--interactive-border);
+  color: var(--interactive-fg);
+}
+
+.active.neutral {
+  background-color: var(--bg-highlight);
+  border-color: var(--fg-subdued);
+  color: var(--fg-default);
+}
+
+/* ── Clickable (when rendered as button) ── */
+
+button.chip {
+  cursor: pointer;
+  transition: background 125ms ease, border-color 125ms ease, color 125ms ease;
+}
+
+button.chip:hover:not(.active) {
+  background: var(--bg-highlight);
+  border-color: var(--fg-subdued);
+}
+
+/* ── Close button ── */
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+  color: inherit;
+  border-radius: 50%;
+}
+
+.closeBtn:hover {
+  opacity: 0.7;
+}

@@ -1,0 +1,52 @@
+.root {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.withL1 {
+  grid-template-columns: 1fr 1fr;
+}
+
+@container article-body (max-width: 559px) {
+  .withL1 {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+.l2 {
+  margin: 0;
+  line-height: 1.75;
+  color: var(--fg-default);
+}
+
+.l1 {
+  margin: 0;
+  line-height: 1.75;
+  color: var(--fg-muted);
+  font-style: italic;
+}
+
+.shimmer {
+  height: 1.75em;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--bg-secondary) 25%,
+    var(--bg-tertiary) 50%,
+    var(--bg-secondary) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

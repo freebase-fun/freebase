@@ -1,0 +1,113 @@
+.list {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.item {
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  color: var(--fg-default);
+  font-size: var(--font-size-md);
+  font-family: var(--font-sans);
+  line-height: var(--line-height-normal);
+  font-weight: var(--font-weight-normal);
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  margin: 0;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  cursor: default;
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.item.clickable {
+  cursor: pointer;
+}
+
+.item:hover {
+  background-color: var(--bg-highlight);
+}
+
+.item.active {
+  background-color: var(--bg-highlight);
+  font-weight: var(--font-weight-semibold);
+}
+
+.itemIcon {
+  color: var(--fg-muted);
+  display: flex;
+  flex-shrink: 0;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  font-weight: inherit;
+}
+
+.itemHint {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-weight: var(--font-weight-normal);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.group {
+  /* group wrapper */
+}
+
+.groupHeader {
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--fg-default);
+  font-size: var(--font-size-md);
+  font-family: var(--font-sans);
+  line-height: var(--line-height-normal);
+  text-align: left;
+}
+
+.groupHeader:hover {
+  background-color: var(--bg-highlight);
+}
+
+.groupHeaderChevron {
+  display: flex;
+  flex-shrink: 0;
+  transition: transform 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.groupHeaderChevron.open {
+  transform: rotate(90deg);
+}
+
+.groupHeaderLabel {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.groupChildren {
+  /* children container */
+}

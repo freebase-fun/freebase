@@ -15,7 +15,7 @@ Freebase is a fully open-source backend in a box: point it at an existing Postgr
 
 - **Server:** TypeScript on Node; SQL built on the fly by Kysely from the introspected table structure
 - **Database:** Postgres 14+ only; `pg` driver; one `DATABASE_URL`
-- **Admin UI:** React (grid, React Flow schema editor, plug-and-play content editing) (planned)
+- **Admin UI:** `packages/admin-ui` (`@baas/admin-ui`) — React 19, Vite, TanStack Router & Query, Zustand, React Flow (`@xyflow/react`), and `@freetalk/design-system` (L1–L5 CSS Modules)
 - **Deploy:** Docker image, env-var config
 
 ## Foundational decisions (locked unless an ADR overrides)

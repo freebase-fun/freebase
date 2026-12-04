@@ -1,0 +1,32 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-page);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-container);
+  font-family: var(--font-sans);
+  color: var(--fg-default);
+}
+
+.header {
+  flex-shrink: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+}
+
+.footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+}

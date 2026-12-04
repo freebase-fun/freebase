@@ -1,0 +1,94 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.iconWrap {
+  color: var(--tint-warning-fg);
+}
+
+.title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.body {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--fg-subdued);
+  margin: 0;
+}
+
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-normal);
+}
+
+.checkbox {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--semantic-primary);
+  cursor: pointer;
+}
+
+.checkLabel {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--fg-default);
+}
+
+.cta {
+  width: 100%;
+  padding: 12px 24px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--semantic-primary);
+  color: var(--color-white);
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.cta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cta:not(:disabled):hover {
+  opacity: 0.9;
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.legal {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--fg-muted);
+  margin: 0;
+}
+
+.legalLink {
+  color: var(--semantic-primary);
+  text-decoration: underline;
+}
+
+.legalLink:hover {
+  opacity: 0.85;
+}

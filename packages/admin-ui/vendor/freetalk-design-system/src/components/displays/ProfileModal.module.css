@@ -1,0 +1,140 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 8px;
+}
+
+/* ── Profile header ── */
+
+.profileHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.name {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.username {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  margin-top: -8px;
+}
+
+.followBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--interactive-bg);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--interactive-fg);
+}
+
+/* ── Action buttons ── */
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* ── Tabs ── */
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-default);
+  gap: 0;
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition:
+    color 125ms ease,
+    border-color 125ms ease;
+}
+
+.tab:hover {
+  color: var(--fg-default);
+}
+
+.tab.active {
+  color: var(--interactive-fg);
+  border-bottom-color: var(--interactive-border);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+/* ── Tab content ── */
+
+.tabContent {
+  min-height: 80px;
+}
+
+.aboutSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.aboutRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aboutLabel {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  min-width: 80px;
+}
+
+.aboutValue {
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  font-weight: var(--font-weight-medium);
+}
+
+.emptyTab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Loading ── */
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  color: var(--fg-subdued);
+  font-size: var(--font-size-base);
+}

@@ -1,0 +1,109 @@
+/* ── Base ── */
+
+.root {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.root:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+}
+
+.root:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Sizes ── */
+
+.sm {
+  width: 32px;
+  height: 32px;
+}
+
+.md {
+  width: 40px;
+  height: 40px;
+}
+
+.lg {
+  width: 48px;
+  height: 48px;
+}
+
+/* ── Variant: default ── */
+
+.default {
+  background: var(--bg-accent);
+  color: var(--fg-subdued);
+}
+
+.default:hover:not(:disabled) {
+  background: var(--interactive-bg);
+  color: var(--interactive-fg);
+}
+
+.default.active {
+  background: var(--interactive-bg);
+  color: var(--interactive-fg);
+}
+
+/* ── Variant: ghost ── */
+
+.ghost {
+  background: transparent;
+  color: var(--fg-subdued);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--bg-highlight);
+  color: var(--fg-default);
+}
+
+.ghost.active {
+  background: var(--interactive-bg);
+  color: var(--interactive-fg);
+}
+
+/* ── Variant: overlay (translucent on dark backgrounds) ── */
+
+.overlay {
+  background: var(--bg-translucent-icon-bg);
+  border: 2px solid var(--border-translucent-light);
+  color: var(--color-white);
+}
+
+.overlay:hover:not(:disabled) {
+  background: var(--bg-translucent-icon-bg-hover);
+  transform: scale(1.04);
+}
+
+/* ── Variant: danger ── */
+
+.danger {
+  background: var(--tint-danger);
+  color: var(--semantic-danger);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--semantic-danger);
+  color: var(--color-white);
+}
+
+.danger.active {
+  background: var(--semantic-danger);
+  color: var(--color-white);
+}

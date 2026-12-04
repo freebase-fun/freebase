@@ -1,0 +1,87 @@
+.card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cardHeaderIcon {
+  color: var(--fg-subdued);
+}
+
+.cardTitle {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.cardDescription {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin-top: 2px;
+}
+
+.sectionLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-subdued);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 12px 24px 4px;
+}
+
+.permissionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.permissionRow:last-child {
+  border-bottom: none;
+}
+
+.permissionRow:hover {
+  background: var(--bg-highlight);
+}
+
+.permissionInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.permissionIcon {
+  flex-shrink: 0;
+  color: var(--fg-subdued);
+  display: flex;
+  align-items: center;
+}
+
+.permissionLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+  margin: 0;
+}
+
+.permissionDesc {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 2px 0 0;
+}

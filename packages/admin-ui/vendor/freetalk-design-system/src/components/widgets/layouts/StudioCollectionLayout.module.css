@@ -1,0 +1,13 @@
+.page {
+  max-width: 72rem;
+  padding: 24px 32px;
+  overflow-y: auto;
+  flex: 1;
+  height: 100%;
+}
+
+.loadMore {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}

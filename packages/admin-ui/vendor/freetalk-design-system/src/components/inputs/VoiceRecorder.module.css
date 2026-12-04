@@ -1,0 +1,67 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-normal);
+  color: var(--fg-default);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+
+.mic:hover {
+  background: var(--bg-highlight);
+  border-color: var(--fg-subdued);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+/* Pulse dot now handled by StatusIndicator primitive */
+
+.timer {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-default);
+}
+
+.stopBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--semantic-danger);
+  border-radius: var(--radius-md);
+  background: var(--tint-danger);
+  color: var(--semantic-danger);
+  cursor: pointer;
+  transition: background 125ms ease, border-color 125ms ease, transform 125ms ease;
+}
+
+.stopBtn:hover {
+  filter: brightness(0.98);
+}
+
+.stopBtn:focus-visible {
+  outline: 2px solid var(--semantic-danger);
+  outline-offset: 2px;
+}

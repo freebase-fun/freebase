@@ -1,0 +1,116 @@
+/* ── Base row ─────────────────────────────────────────────── */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+  transition: background 100ms ease;
+}
+
+.row:hover {
+  background: var(--bg-highlight);
+}
+
+/* ── Compact (single-line) ────────────────────────────────── */
+
+.compact {
+  padding: 8px 12px;
+  min-height: 40px;
+}
+
+/* ── Rich (two-line) ──────────────────────────────────────── */
+
+.rich {
+  padding: 10px 12px;
+  min-height: 48px;
+  align-items: flex-start;
+}
+
+/* ── Active state ─────────────────────────────────────────── */
+
+.active {
+  background: var(--bg-highlight);
+  border-color: var(--border-default);
+}
+
+/* ── Leading slot ─────────────────────────────────────────── */
+
+.leading {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-subdued);
+}
+
+.active .leading {
+  color: var(--fg-default);
+}
+
+/* ── Body ─────────────────────────────────────────────────── */
+
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ── Title row ────────────────────────────────────────────── */
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.active .title {
+  color: var(--fg-accent);
+}
+
+/* ── Trailing slot ────────────────────────────────────────── */
+
+.trailing {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+/* ── Subtitle ─────────────────────────────────────────────── */
+
+.subtitle {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitleEmphasis {
+  color: var(--fg-default);
+  font-weight: var(--font-weight-medium);
+}

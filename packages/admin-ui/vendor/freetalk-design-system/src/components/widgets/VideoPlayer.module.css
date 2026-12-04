@@ -1,0 +1,89 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.rootCompact {
+  composes: root;
+  background: var(--color-black);
+}
+
+/* ── Video area ── */
+
+.videoArea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.videoAreaCompact {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+/* ── Subtitle area ── */
+
+.subtitleArea {
+  flex-shrink: 0;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 32px 12px;
+}
+
+.subtitleAreaCompact {
+  flex-shrink: 0;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px 0;
+  background: var(--color-black);
+  color: var(--fg-inverted);
+}
+
+/* ── Transport area ── */
+
+.transportArea {
+  flex-shrink: 0;
+  padding: 4px 16px 16px;
+}
+
+.transportAreaCompact {
+  composes: transportArea;
+  padding: 4px 16px 8px;
+}
+
+/* ── Transcript list (used by sidebar widget) ── */
+
+.transcriptList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.transcriptSegment {
+  padding: 6px 16px;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--fg-subdued);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background 150ms, color 150ms;
+}
+
+.transcriptSegment:hover {
+  background: var(--bg-normal);
+}
+
+.transcriptSegmentActive {
+  composes: transcriptSegment;
+  color: var(--fg-default);
+  font-weight: var(--font-weight-medium);
+  background: var(--bg-highlight);
+}

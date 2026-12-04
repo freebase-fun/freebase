@@ -1,0 +1,71 @@
+.root {
+  position: relative;
+  display: inline-block;
+}
+
+.trigger {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  font-size: var(--font-size-md);
+  font-family: inherit;
+  color: var(--fg-default);
+  cursor: pointer;
+  transition: background 125ms ease, border-color 125ms ease;
+}
+
+.trigger:hover {
+  background: var(--bg-highlight);
+  border-color: var(--fg-subdued);
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  min-width: 200px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  font-size: var(--font-size-md);
+  font-family: inherit;
+  color: var(--fg-default);
+  cursor: pointer;
+  text-align: left;
+  transition: background 100ms ease;
+}
+
+.item:hover {
+  background: var(--bg-highlight);
+}
+
+.danger {
+  color: var(--semantic-danger);
+}
+
+.danger:hover {
+  background: var(--tint-danger);
+}
+
+.divider {
+  height: 1px;
+  background: var(--border-default);
+  margin: 4px 12px;
+}

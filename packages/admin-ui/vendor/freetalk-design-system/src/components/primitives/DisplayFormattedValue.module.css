@@ -1,0 +1,30 @@
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-normal);
+  color: var(--fg-default);
+}
+
+.pill {
+  padding: 2px 10px;
+  border-radius: 22px;
+  font-size: var(--font-size-md);
+}
+
+.bold {
+  font-weight: var(--font-weight-bold);
+}
+
+.italic {
+  font-style: italic;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.icon {
+  flex-shrink: 0;
+}

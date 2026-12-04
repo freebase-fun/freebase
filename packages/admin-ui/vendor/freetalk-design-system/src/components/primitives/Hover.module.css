@@ -1,0 +1,32 @@
+.card {
+  width: 120px;
+  height: 80px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: var(--bg-page);
+  font-family: var(--font-sans);
+}
+
+.card:hover {
+  border-color: var(--interactive-border);
+  background: var(--bg-highlight);
+  box-shadow: var(--shadow-popover);
+}
+
+.card:active {
+  border-color: var(--interactive-border);
+  background: var(--bg-accent);
+  transform: scale(0.97);
+}
+
+.label {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-accent);
+  line-height: 1.2143;
+}

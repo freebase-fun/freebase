@@ -1,0 +1,54 @@
+.root {
+  font-family: var(--font-sans);
+  padding: 16px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.gaugeWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.valueText {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.valueNumber {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+.valueSuffix {
+  font-size: var(--font-size-sm);
+  color: var(--fg-subdued);
+  font-weight: var(--font-weight-medium);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  text-align: center;
+  margin: 0;
+}
+
+.sublabel {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  text-align: center;
+  margin: 0;
+}

@@ -1,0 +1,59 @@
+.root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.bannerWrap {
+  flex-shrink: 0;
+}
+
+.arrow {
+  all: unset;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  display: grid;
+  place-items: center;
+  z-index: 2;
+  cursor: pointer;
+  font-size: var(--font-size-lg);
+  color: var(--fg-muted);
+  transition: color 150ms;
+}
+
+.arrow:hover {
+  color: var(--fg-default);
+}
+
+.arrow:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.arrowLeft {
+  left: 0;
+  background: linear-gradient(90deg, var(--bg-page) 60%, transparent);
+}
+
+.arrowRight {
+  right: 0;
+  background: linear-gradient(-90deg, var(--bg-page) 60%, transparent);
+}

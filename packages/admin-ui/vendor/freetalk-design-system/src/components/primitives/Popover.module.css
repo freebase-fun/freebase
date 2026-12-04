@@ -1,0 +1,26 @@
+.anchor {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.panel {
+  position: fixed;
+  z-index: 1000001;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
+  color: var(--fg-default);
+  font-family: var(--font-sans);
+}
+
+.panelInline {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+}

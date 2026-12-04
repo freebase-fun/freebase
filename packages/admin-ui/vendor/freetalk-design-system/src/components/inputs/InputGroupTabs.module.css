@@ -1,0 +1,24 @@
+.wrapper {
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-page);
+  overflow: hidden;
+}
+
+.panel {
+  padding: 16px;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  color: var(--fg-default);
+  line-height: 1.5;
+}
+
+.empty {
+  padding: 24px;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  color: var(--fg-muted);
+  border: 2px dashed var(--border-default);
+  border-radius: var(--radius-md);
+}

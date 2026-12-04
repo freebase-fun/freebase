@@ -1,0 +1,56 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  max-width: 680px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.buttonInner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.section {
+  margin-top: var(--space-lg);
+}
+
+.warningsCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+
+.warningList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.warningRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+}

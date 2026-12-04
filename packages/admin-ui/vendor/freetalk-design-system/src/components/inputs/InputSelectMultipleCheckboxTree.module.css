@@ -1,0 +1,65 @@
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-sans);
+}
+
+.node {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  padding-left: 8px;
+}
+
+.childRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toggleBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-subdued);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color 125ms cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+}
+
+.toggleBtn:hover {
+  color: var(--fg-default);
+}
+
+.spacer {
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.chevron {
+  transition: transform 125ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.chevronOpen {
+  transition: transform 125ms cubic-bezier(0.4, 0, 0.2, 1);
+  transform: rotate(90deg);
+}

@@ -1,0 +1,95 @@
+.container {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+}
+
+.card {
+  max-width: 560px;
+  width: 100%;
+  background: var(--bg-page);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  padding: 32px;
+  text-align: center;
+}
+
+.iconWrap {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--bg-highlight);
+  color: var(--semantic-success);
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--fg-default);
+  margin: 0 0 12px;
+}
+
+.description {
+  font-size: var(--font-size-base);
+  color: var(--fg-default);
+  margin: 0 0 24px;
+}
+
+.note {
+  background: var(--bg-highlight);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  text-align: left;
+  margin: 0 0 24px;
+}
+
+.noteTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  margin: 0 0 6px;
+}
+
+.noteBody {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+.thanks {
+  margin-top: 24px;
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.secondaryLink {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  color: var(--fg-default);
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+}
+
+.primaryLink {
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--semantic-primary);
+  color: var(--fg-inverted);
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}

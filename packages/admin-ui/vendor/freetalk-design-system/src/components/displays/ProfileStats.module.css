@@ -1,0 +1,15 @@
+.bar {
+  display: flex;
+  gap: 24px;
+  padding: 12px 0;
+  border-block-start: 1px solid var(--border-default);
+  border-block-end: 1px solid var(--border-default);
+  overflow-x: auto;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
