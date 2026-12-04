@@ -2,6 +2,19 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### Brand Rename & Repo Setup (Completed 2026-12-03)
+
+> goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
+
+- [x] Buy `freebase.fun` and create `freebase-fun` GitHub org
+- [x] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
+- [x] Rename codebase, packages, and docs to Freebase
+  - [x] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
+  - [x] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
+  - [x] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
+  - [x] Docker image: `ghcr.io/freebase-fun/freebase`
+        Definition of Done: Repo lives at `freebase-fun/freebase`, every prefix and doc says Freebase, and CI is green on Postgres 14 + 17.
+
 ### Email Pro Integrations (Completed 2026-12-02)
 
 > goal: Plug into pro email services (Resend, Postmark, SendGrid, Mailgun, SES, or your own relay) in 2 minutes via `.env` — don't reinvent email.

@@ -8,20 +8,6 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 
 # Beta Release
 
-### Brand Rename & Repo Setup
-
-> goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
-
-- [x] Buy `freebase.fun` and create `freebase-fun` GitHub org
-- [x] Transfer repo to `github.com/freebase-fun/freebase` and update local git remote
-- [ ] Point `freebase.fun` DNS to AWS Route 53
-- [x] Rename codebase, packages, and docs to Freebase
-  - [x] packages: `@freebase-fun/server`, `@freebase-fun/filters`, `freebase-mcp`
-  - [x] tokens & headers: `freebase_...`, `X-Freebase-Signature`, `freebase_url`
-  - [x] env vars: `FREEBASE_PUBLIC_URL`, `FREEBASE_URL`, `FREEBASE_TOKEN`
-  - [x] Docker image: `ghcr.io/freebase-fun/freebase`
-        Definition of Done: Repo lives at `freebase-fun/freebase`, every prefix and doc says Freebase, and CI is green on Postgres 14 + 17.
-
 ### Beta Publishing & 60-Second Setup
 
 > goal: Give strangers a one-command way to run Freebase without cloning or building from source.
@@ -92,12 +78,14 @@ AI Instructions: Always use the same short, punchy - plain English writing style
 - [ ] Add thin CLI (`pull`, `plan`, `apply`) + GitHub Actions recipe (plan on PR, apply on merge)
       Definition of Done: Teams can pull Dev's blueprint into Git, preview diffs on PRs, and ship schema + config atomically on merge with zero replica drift.
 
-### V1 Registry Push
+### V1 Registry Push & Site Launch
 
 > goal: Cut a stable V1 release once Beta feedback and Dev-to-Prod are solid.
 
 - [ ] Publish tagged V1 Docker image (GHCR / Docker Hub)
       Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
+- [ ] Point `freebase.fun` DNS to AWS Route 53
+- [ ] Launch Mktg + Docs Site
 
 --- ## Backlog ## ---
 
