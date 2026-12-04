@@ -4,39 +4,11 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
 
 # TODO
 
-> Session rules: `.cursor/rules/todo/RULE.md` · Vision & specs: `docs/architecture.md` · Done: `TODO-DONE.md`
+> Session rules: `.cursor/rules/todo/RULE.md`
+> Vision & specs: `docs/architecture.md`
+> Move finished projects over to: `TODO-DONE.md`
 
 # Beta Release (Experimental Open-Source Launch)
-
-### 60-Second Docker Setup
-
-> goal: Give strangers a one-command way to run Freebase without cloning or building from source.
-
-- [x] Connect GitHub remote and verify CI on Postgres 14 + 17
-- [ ] Publish multi-arch beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
-  - [x] Add multi-arch GitHub Actions workflow (`amd64` + `arm64`)
-  - [ ] Merge to `main` and verify first image publish on GHCR
-- [x] Ship 3-mode `docker-compose.yml` (move dev-only Postgres to `docker-compose.dev.yml`)
-  - [x] bundled database (default): Freebase + fresh Postgres + persistent volumes
-  - [x] existing database (`--profile external`): Freebase pointed at user's `DATABASE_URL`
-  - [x] SaaS starter demo (`--profile demo`): Freebase + Postgres auto-seeded via `FREEBASE_DEMO_SEED=true` (workspaces, tasks, tags, roles, and `$USER_ID` policies)
-- [x] Add lightweight interactive setup wizard (picks mode, prompts for DB/admin, auto-generates strong secrets, writes `.env`)
-- [x] Update README and Quickstart to lead with the published Docker image, not `git clone`
-      Definition of Done: Anyone can boot Freebase in 60 seconds — bundled, existing Postgres, or SaaS starter demo — with zero manual secret editing.
-
-### Admin UI (Beta)
-
-> goal: Ship a tight Admin UI served straight from the server (still one container, zero raw curl).
-
-- [ ] Wireframe Admin UI (use AI Canvas)
-- [ ] Build core Beta screens
-  - [ ] Login
-  - [ ] Tables, columns, and links (skip ERD polish for beta)
-  - [ ] Content — table-style data browsing & editing
-  - [ ] Users, roles, and policies
-  - [ ] File management
-  - [ ] System settings
-        Definition of Done: Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Blank-Machine Dogfood Run & Public Launch
 
@@ -47,24 +19,6 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
 - [ ] Fix every rough edge that trips you up
 - [ ] Flip `freebase-fun/freebase` to Public
       Definition of Done: A stranger can go from zero to a working app in under 5 minutes without reading source code.
-
-### Hosted Docs Site (`freebase.fun`) — Optional Fast Follow
-
-> goal: Host our `docs/` Markdown on GitHub Pages at `freebase.fun` (free, zero infra).
-
-- [ ] Turn `docs/` + landing page into a simple GitHub Pages site
-- [ ] Add clear Experimental Beta banner (single instance, expect breaking changes)
-- [ ] Point `freebase.fun` to GitHub Pages
-      Definition of Done: `freebase.fun` is live with clean docs and Docker quickstart.
-
-# V1: Production Release
-
-### Admin UI Polish
-
-> goal: Upgrade the Beta schema editor into a visual ERD workspace.
-
-- [ ] Data Schema / ERD Canvas — visual schema editor + data browsing
-      Definition of Done: Admins can design tables and links visually on an interactive ERD canvas.
 
 ### Dev-to-Prod Workflow
 
@@ -92,8 +46,24 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
       Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
 - [ ] Point `freebase.fun` DNS to AWS Route 53
 - [ ] Launch Mktg + Docs Site
+- [ ] Point `freebase.fun` to GitHub Pages
+
 
 --- ## Backlog ## ---
+
+### Admin UI (Beta)
+
+> goal: Ship a tight Admin UI served straight from the server (still one container, zero raw curl).
+
+- [ ] Wireframe Admin UI (use AI Canvas)
+- [ ] Build core Beta screens
+  - [ ] Login
+  - [ ] Tables, columns, and links (skip ERD polish for beta)
+  - [ ] Content — table-style data browsing & editing
+  - [ ] Users, roles, and policies
+  - [ ] File management
+  - [ ] System settings
+        Definition of Done: Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Post-V1 Roadmap
 

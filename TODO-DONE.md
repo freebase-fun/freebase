@@ -2,6 +2,22 @@
 
 > Finished milestones moved from [`TODO.md`](TODO.md). Architecture & roadmap: [`docs/architecture.md`](docs/architecture.md)
 
+### 60-Second Docker Setup (Completed 2026-12-03)
+
+> goal: Give strangers a one-command way to run Freebase without cloning or building from source.
+
+- [x] Connect GitHub remote and verify CI on Postgres 14 + 17
+- [x] Publish multi-arch beta Docker image via GitHub Actions (`ghcr.io/freebase-fun/freebase`)
+  - [x] Add multi-arch GitHub Actions workflow (`amd64` + `arm64`)
+  - [x] Merge to `main` and verify first image publish on GHCR
+- [x] Ship 3-mode `docker-compose.yml` (move dev-only Postgres to `docker-compose.dev.yml`)
+  - [x] bundled database (default): Freebase + fresh Postgres + persistent volumes
+  - [x] existing database (`--profile external`): Freebase pointed at user's `DATABASE_URL`
+  - [x] SaaS starter demo (`--profile demo`): Freebase + Postgres auto-seeded via `FREEBASE_DEMO_SEED=true` (workspaces, tasks, tags, roles, and `$USER_ID` policies)
+- [x] Add lightweight interactive setup wizard (picks mode, prompts for DB/admin, auto-generates strong secrets, writes `.env`)
+- [x] Update README and Quickstart to lead with the published Docker image, not `git clone`
+      Definition of Done: Anyone can boot Freebase in 60 seconds — bundled, existing Postgres, or SaaS starter demo — with zero manual secret editing.
+
 ### Brand Rename & Repo Setup (Completed 2026-12-03)
 
 > goal: Move into the `freebase-fun` org and lock every name and prefix before anyone pulls the image.
