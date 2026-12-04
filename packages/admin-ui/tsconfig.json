@@ -22,7 +22,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@ds/*": ["./vendor/freetalk-design-system/src/*"],
+      "@ds/*": ["./vendor/freebase-design-system/src/*"],
       "@freebase-fun/filters": ["../filters/src/index.ts"]
     }
   },

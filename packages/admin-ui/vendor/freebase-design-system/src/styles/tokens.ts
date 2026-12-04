@@ -1,7 +1,7 @@
 import { type CSSProperties } from "react";
 
 // ── Color Palette ──
-// Aligned with the FreeTalk brand system.
+// Aligned with the Freebase brand system.
 // Purple primary, blue/cyan secondary, muted accent colors.
 // No yellow or orange — warm tones are handled by a soft amber warning only.
 

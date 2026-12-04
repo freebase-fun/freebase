@@ -41,7 +41,7 @@ export function LegalSection({
   lastUpdated = "2026-01-01",
   sections = DEFAULT_SECTIONS,
   contactPrompt = "Questions? Reach us at",
-  contactEmail = "privacy@freetalk.app",
+  contactEmail = "privacy@freebase.fun",
 }: LegalSectionProps) {
   const [expanded, setExpanded] = useState(false);
 

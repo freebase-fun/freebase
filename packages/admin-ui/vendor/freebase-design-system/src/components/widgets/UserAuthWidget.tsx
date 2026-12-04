@@ -78,7 +78,7 @@ export interface UserAuthWidgetProps {
 
 export function UserAuthWidget({
   displayName = "Elena Rostova",
-  email = "elena@freetalk.app",
+  email = "elena@freebase.fun",
   username = "elena",
   avatarUrl,
   isAdmin = false,
@@ -164,7 +164,7 @@ export type SignInModalMode = "waitlist" | "signin" | "joined";
 export interface SignInModalProps {
   open: boolean;
   onClose: () => void;
-  /** Starting view. FreeTalk opens on the waitlist form. */
+  /** Starting view. Freebase opens on the waitlist form. */
   mode?: SignInModalMode;
 }
 
@@ -211,7 +211,7 @@ export function SignInModal({ open, onClose, mode: initialMode = "waitlist" }: S
         ) : (
           <>
             <AuthCard
-              title="Sign in to FreeTalk"
+              title="Sign in to Freebase"
               subtitle="Welcome back! Please sign in to continue"
               emailField={{ label: "Email address", placeholder: "Enter your email address" }}
               submitLabel="Continue"

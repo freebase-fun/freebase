@@ -35,7 +35,7 @@ export interface SettingsViewProps {
 
 export function SettingsView({
   displayName = "Elena Rostova",
-  userEmail = "elena@freetalk.app",
+  userEmail = "elena@freebase.fun",
   avatarUrl,
   locale: localeProp,
   localeOptions = DEFAULT_LOCALE_OPTIONS,

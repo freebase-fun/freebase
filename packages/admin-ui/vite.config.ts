@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 const repoRoot = path.resolve(__dirname, '../..');
-const dsSrc = path.resolve(__dirname, './vendor/freetalk-design-system/src');
+const dsSrc = path.resolve(__dirname, './vendor/freebase-design-system/src');
 
 function stripUnusedCustomFontsPlugin(): Plugin {
   return {

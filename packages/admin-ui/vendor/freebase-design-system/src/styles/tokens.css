@@ -199,19 +199,19 @@
 }
 
 /* ── App base (opt-in) ──
-   Element reset the FreeTalk app applies globally. Wrap a full page in
-   `.ft-base` to render components exactly as they appear in the app.
+   Element reset the Freebase app applies globally. Wrap a full page in
+   `.fb-base` to render components exactly as they appear in the app.
    `:where()` keeps specificity equal to the app's bare element selectors. */
 
-:where(.ft-base) *,
-:where(.ft-base) *::before,
-:where(.ft-base) *::after {
+:where(.fb-base) *,
+:where(.fb-base) *::before,
+:where(.fb-base) *::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-:where(.ft-base) {
+:where(.fb-base) {
   background: var(--bg-page);
   color: var(--fg-default);
   font-family: var(--font-sans);
@@ -221,52 +221,52 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-:where(.ft-base) img,
-:where(.ft-base) picture,
-:where(.ft-base) video,
-:where(.ft-base) canvas {
+:where(.fb-base) img,
+:where(.fb-base) picture,
+:where(.fb-base) video,
+:where(.fb-base) canvas {
   display: block;
   max-width: 100%;
 }
 
-:where(.ft-base) svg {
+:where(.fb-base) svg {
   display: block;
 }
 
-:where(.ft-base) input,
-:where(.ft-base) button,
-:where(.ft-base) textarea,
-:where(.ft-base) select {
+:where(.fb-base) input,
+:where(.fb-base) button,
+:where(.fb-base) textarea,
+:where(.fb-base) select {
   font: inherit;
   color: inherit;
 }
 
-:where(.ft-base) p,
-:where(.ft-base) h1,
-:where(.ft-base) h2,
-:where(.ft-base) h3,
-:where(.ft-base) h4,
-:where(.ft-base) h5,
-:where(.ft-base) h6 {
+:where(.fb-base) p,
+:where(.fb-base) h1,
+:where(.fb-base) h2,
+:where(.fb-base) h3,
+:where(.fb-base) h4,
+:where(.fb-base) h5,
+:where(.fb-base) h6 {
   overflow-wrap: break-word;
 }
 
-:where(.ft-base) a {
+:where(.fb-base) a {
   color: inherit;
   text-decoration: none;
 }
 
-:where(.ft-base) button {
+:where(.fb-base) button {
   background: none;
   border: none;
   cursor: pointer;
 }
 
-:where(.ft-base) ul,
-:where(.ft-base) ol {
+:where(.fb-base) ul,
+:where(.fb-base) ol {
   list-style: none;
 }
 
-:where(.ft-base) table {
+:where(.fb-base) table {
   border-collapse: collapse;
 }

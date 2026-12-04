@@ -75,7 +75,7 @@ export function CreateRoleModal({ open, onOpenChange, onCreated }: CreateRoleMod
       maxWidth="440px"
       portal
     >
-      <form className={`ft-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
+      <form className={`fb-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="create-role-name">
             Role name

@@ -1,6 +1,6 @@
 import { defaults } from "./tokens";
 
-export type ThemeId = "light" | "dark" | "grayscale" | "freetalk" | "neutral";
+export type ThemeId = "light" | "dark" | "grayscale" | "freebase" | "neutral";
 
 export type ThemeValues = Record<keyof typeof defaults, string>;
 
@@ -159,7 +159,7 @@ export const grayscale: ThemeValues = {
   "border-muted": "#d1d5db",
 };
 
-export const freetalk: ThemeValues = {
+export const freebase: ThemeValues = {
   ...defaults,
 
   "color-purple": "#5500FF",
@@ -271,7 +271,7 @@ export const neutral: ThemeValues = {
   "border-subtle": "#EBEDF0",
 };
 
-export const themes: Record<ThemeId, ThemeValues> = { light, dark, grayscale, freetalk, neutral };
+export const themes: Record<ThemeId, ThemeValues> = { light, dark, grayscale, freebase, neutral };
 
 export function applyTheme(themeId: ThemeId): void {
   const values = themes[themeId];

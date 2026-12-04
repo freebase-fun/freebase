@@ -16,12 +16,12 @@ export interface AccountDeletedViewProps {
 /** Confirmation page shown after a user deletes their account. */
 export function AccountDeletedView({
   title = "Your account has been deleted",
-  description = "Your FreeTalk account and all associated data have been permanently removed from our systems.",
+  description = "Your Freebase account and all associated data have been permanently removed from our systems.",
   noteTitle = "A note about email",
   noteBody = "Your authentication record may persist briefly with our identity provider (Clerk) before propagating. Audit-log entries are retained for security forensics per our Privacy Policy.",
   goHomeLabel = "Back to home",
   reCreateLabel = "Create a new account",
-  thanks = "Thank you for using FreeTalk. We are sorry to see you go.",
+  thanks = "Thank you for using Freebase. We are sorry to see you go.",
   homeHref = "/",
   signupHref = "/signup",
 }: AccountDeletedViewProps) {
