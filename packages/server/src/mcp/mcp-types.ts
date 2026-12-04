@@ -112,6 +112,8 @@ export interface McpServerDependencies {
   config: ServerConfig;
   getSchemaRegistry: () => SchemaRegistry;
   refreshSchema: () => Promise<SchemaRegistry>;
+  reloadWebsocketsState?: () => Promise<void>;
+  env?: NodeJS.ProcessEnv;
   storageAdapter?: StorageAdapter;
   plugins?: readonly ServerPlugin[];
   polymorphicRelations?: PolymorphicRelationConfig[];

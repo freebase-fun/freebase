@@ -1,5 +1,7 @@
 ---
-AI Instructions: Always use the same short, punchy - plain English. Match the writing style you see in the doc.
+AI Instructions:
+  - Always use the same short, punchy - plain English. Match the writing style you see in the doc.
+  - New features and changes go on new branches.
 ---
 
 # TODO
@@ -12,48 +14,35 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
 
 ### Blank-Machine Dogfood Run & Public Launch
 
-> goal: Test the published Beta like a brand-new user and fix every snag before going public.
+> goal: Before open sourcing, test the published Beta like a brand-new user. Fix critical snags, backlog the rest.
 
+- [ ] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
+- [ ] Move vendored design system into the repo and rename off Freetalk
 - [ ] Boot the published beta image on a clean setup and click every Admin UI screen
 - [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
 - [ ] Fix every rough edge that trips you up
 - [ ] Flip `freebase-fun/freebase` to Public
-      Definition of Done: A stranger can go from zero to a working app in under 5 minutes without reading source code.
-
-### Dev-to-Prod Workflow
-
-> goal: GitHub-style Dev → Prod (`Snapshot → Plan → Apply`) over HTTP, MCP, or CLI. Zero migration files.
-
-- [ ] Write Dev-to-Prod spec (`docs/dev-to-prod.md`)
-- [ ] Make triggers portable across environments
-  - [ ] auto-generate unique `slug` on every trigger
-  - [ ] support `$ENV.VAR_NAME` for trigger URLs, secrets, and bot user IDs (plain values still work locally)
-- [ ] Keep multi-server Prod in sync (no Redis)
-  - [ ] safe, once-only `system_` table upgrades on boot
-  - [ ] poll one version counter across replicas to reload schema and settings (pooler-safe)
-- [ ] Build release engine (HTTP + MCP)
-  - [ ] **Snapshot:** export ID-free JSON of tables, links, indexes, enums, custom columns/links on core `system_` tables, roles, policies, realtime switches, and triggers (no users, bots, tokens, row data, or views)
-  - [ ] **Plan:** diff snapshot against live Prod without writing — list adds, updates, drops, and missing `$ENV` vars
-  - [ ] **Apply:** ship diff all-or-nothing behind a deploy lock, requiring confirm before dropping tables, columns, or roles
-- [ ] Add unified `freebase` CLI (`pull`, `plan`, `apply`, plus `mcp` stdio bridge) + GitHub Actions recipe (plan on PR, apply on merge)
-      Definition of Done: Teams can pull Dev's blueprint into Git, preview diffs on PRs, and ship schema + config atomically on merge with zero replica drift.
+      **Definition of Done:** A stranger can go from zero to a working app in under 5 minutes without reading source code.
 
 ### V1 Registry Push & Site Launch
 
 > goal: Cut a stable V1 release once Beta feedback and Dev-to-Prod are solid.
 
-- [ ] Publish tagged V1 Docker image (GHCR / Docker Hub)
+- [ ] Publish the V1 Docker image
       Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
-- [ ] Point `freebase.fun` DNS to AWS Route 53
+- [ ] Add basic brute-force protection on auth routes (login, password reset, magic-link, signup)
+- [ ] Publish `freebase-mcp` to npm (`npx freebase-mcp`)
+- [ ] Add `SECURITY.md` for private vulnerability reporting
+- [ ] Remove the pre-beta warning from `README.md`
 - [ ] Launch Mktg + Docs Site
-- [ ] Point `freebase.fun` to GitHub Pages
-
+  - [ ] Point `freebase.fun` DNS to AWS Route 53
+  - [ ] Point `freebase.fun` to GitHub Pages
 
 --- ## Backlog ## ---
 
-### Admin UI (Beta)
+### Admin UI Upgrades
 
-> goal: Ship a tight Admin UI served straight from the server (still one container, zero raw curl).
+> goal: Check over every part of the UI and improve.
 
 - [ ] Wireframe Admin UI (use AI Canvas)
 - [ ] Build core Beta screens
@@ -63,22 +52,16 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
   - [ ] Users, roles, and policies
   - [ ] File management
   - [ ] System settings
-        Definition of Done: Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
+        **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Post-V1 Roadmap
 
 > goal: Gut-check the big ideas before building — decide what gets a spec, what gets parked, and what gets cut.
 
 - [ ] **Schema Manager Cleanup** — Split up `schema-manager.ts`
-- [ ] **Dev-to-Prod upgrades**
-  - seed any pre-planned data from Dev into Prod (plans, starter posts, internal bots, anything)
-  - block direct schema and config edits in Prod so changes only ship through releases
-  - view deploy history and roll back straight from the backend (not just Git revert)
-  - rename columns and add required fields on live Prod tables without losing data
 - [ ] **Column validation & cell rules**
   - rules for what a column can hold (formats, ranges, choices)
   - conditional rules based on other columns or row state
-- [ ] **Rate Limiting**
 - [ ] **Temporary access & approval flows**
   - expiring role and policy grants (`expires_at`) with automatic live WebSocket cutoff
   - lightweight access sign-offs vs Trigger + Email recipes
@@ -97,9 +80,8 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
   - figure out what else in the API needs rebranding
 - [ ] **Platform extensibility**
   - keep adding new services, system tables, and UIs dead simple
-- [ ] **Speed & safety guardrails**
-  - per-user and per-IP rate limits
-  - optional Redis/Valkey caching (weighed against keeping deploys simple)
+- [ ] **Rate Limiting**
+- [ ] **Redis/Valkey caching** (weighed against keeping deploys simple)
 - [ ] **Existing Postgres polish**
   - expose materialized views as read-only (just like normal views)
   - hide child partition sub-tables so only the main parent table shows up
@@ -107,13 +89,19 @@ AI Instructions: Always use the same short, punchy - plain English. Match the wr
   - plug non-Postgres backends behind the same permission gate
   - MySQL, Dolt/Doltgres (Git-style DB branching), or any JSON-speaking source
   - weigh against keeping our single-query engine fast and simple
-- [ ] **Analytics & read replicas**
-  - point heavy analytics or read traffic at a read-only Postgres replica without slowing down writes
-- [ ] **Post-quantum encryption spike** — audit what it takes to stay safe against future quantum decryption
-  - lock down every network hop with post-quantum TLS (browser, Postgres, S3, email, and webhooks)
-  - harden tokens, cursors, webhooks, and secrets for full post-quantum safety margins
-  - weigh server-managed encryption for sensitive columns and uploaded files (plus key rotation)
-  - weigh an opt-in zero-knowledge client SDK for true end-to-end encryption vs keeping queries, triggers, and AI working
-  - track post-quantum SSO signature support once external login providers start issuing them
-
-Definition of Done: Every idea gets a call (build, park, or cut), and keepers get their own scoped TODO + spec.
+- **Analytics Support**
+  - Read replicas
+- **Advanced Dev-to-Prod Workflow**
+  > goal: Scale Dev → Prod to multi-server teams, CI/CD, and zero-downtime live upgrades.
+  - [ ] Keep multi-server Prod in sync (no Redis)
+    - [ ] safe, once-only `system_` table upgrades on boot
+    - [ ] poll one version counter across replicas to reload schema and settings (pooler-safe)
+  - [ ] Add unified `freebase` CLI + GitHub Actions CI/CD
+    - [ ] `pull`, `plan`, `apply`, api or mcp managed
+    - [ ] Vercel/Netlify-style. The main branch is prod. And PR branches are dev.
+  - [ ] Seed any pre-planned data from Dev into Prod (plans, starter posts, internal bots, anything)
+  - [ ] Block direct schema and config edits in Prod so changes only ship through releases
+  - [ ] View deploy history and roll back straight from the backend (not just Git revert)
+  - [ ] Rename columns and add required fields on live Prod tables without losing data
+        **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
+- [ ] **Post-quantum encryption**

@@ -19,6 +19,7 @@ export * from './storage/index.js';
 export * from './system-access/index.js';
 export * from './email/index.js';
 export * from './mcp/index.js';
+export * from './releases/index.js';
 export * from './websockets/index.js';
 export {
   areJsonValuesEqual,

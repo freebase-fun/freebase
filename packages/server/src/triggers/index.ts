@@ -13,6 +13,19 @@ export {
 } from './row-policy-projector.js';
 
 export {
+  ENV_REF_PATTERN,
+  extractEnvVarName,
+  isEnvRef,
+  MAX_TRIGGER_SLUG_LENGTH,
+  pickUniqueTriggerSlug,
+  resolveEnvRef,
+  slugifyTriggerName,
+  UUID_PATTERN,
+  withSlugCollisionSuffix,
+  type ResolvedEnvRef,
+} from './trigger-env.js';
+
+export {
   areJsonValuesEqual,
   computeRetryBackoffSeconds,
   createTriggerService,
