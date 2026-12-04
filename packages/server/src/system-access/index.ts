@@ -28,6 +28,13 @@ export {
   type WebsocketsSystemState,
 } from './system-tables.js';
 
+export {
+  bootstrapDemoSeed,
+  DEMO_BOT_EMAIL,
+  DEMO_MEMBER_EMAIL,
+  DEMO_MEMBER_PASSWORD,
+} from './demo-seed.js';
+
 export { hashPassword, verifyPassword } from './password-hash.js';
 
 export {

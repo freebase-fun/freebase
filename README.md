@@ -70,43 +70,64 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 ├── TODO-DONE.md               # Completed milestones
 ├── .env.example               # Default environment settings
 ├── Dockerfile                 # Production container image
-└── docker-compose.yml         # Local dev Postgres
+├── docker-compose.yml         # 3-mode Docker setup (bundled, external DB, SaaS demo)
+├── docker-compose.dev.yml     # Local source-dev Postgres (`pnpm db:up`)
+└── setup.sh                   # Interactive 60-second Docker setup wizard
 ```
 
-## Quick Start
+## Quick Start (60 Seconds with Docker)
 
-### What You Need
+No cloning or building from source. All you need is **Docker** (`docker compose` v2).
 
-- **Node.js** `20+`
-- **pnpm** `9+`
-- **Postgres** `14+` (or Docker for the local dev database)
+### Option A: Interactive Setup Wizard (Recommended)
 
-### 1. Install
+Run this in an empty folder:
 
 ```bash
-pnpm install
+curl -fsSL https://raw.githubusercontent.com/freebase-fun/freebase/main/setup.sh | bash
 ```
 
-### 2. Start local Postgres
+The wizard lets you pick a mode, sets up your admin login, generates strong random secrets, writes `.env`, and boots Freebase:
 
-```bash
-cp .env.example .env
-pnpm db:up
-```
-
-Starts Postgres 16 on port `54340` matching `.env.example`.
-
-### 3. Run the server
-
-```bash
-pnpm dev
-```
+- **Bundled Postgres** (default) — Freebase + fresh Postgres 16 + persistent volumes
+- **Existing Postgres** (`--profile external`) — point Freebase at your own `DATABASE_URL`
+- **SaaS Starter Demo** (`--profile demo`) — Freebase + Postgres auto-seeded with `workspaces`, `tasks`, `tags`, `public` & `member` roles, `$USER_ID` row policies, and starter accounts
 
 Check that server and database are talking:
 
 ```bash
 curl http://localhost:3000/system/health
 ```
+
+Then open [`http://localhost:3000/system/docs`](http://localhost:3000/system/docs) for live interactive API docs.
+
+### Option B: Manual Docker Compose
+
+Download [`docker-compose.yml`](docker-compose.yml), set `JWT_SECRET`, `CURSOR_SECRET`, and `POSTGRES_PASSWORD` (or `DATABASE_URL`) in `.env`, and boot any mode directly:
+
+```bash
+# Bundled Postgres
+docker compose --profile bundled up -d
+
+# Existing Postgres (set DATABASE_URL in .env)
+docker compose --profile external up -d
+
+# SaaS Starter Demo
+docker compose --profile demo up -d
+```
+
+## Run from Source (Contributing)
+
+If you want to hack on Freebase itself, you'll need **Node.js 20+**, **pnpm 9+**, and **Docker** (or local Postgres 14+):
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm db:up
+pnpm dev
+```
+
+`pnpm db:up` uses `docker-compose.dev.yml` to start a local dev Postgres 16 container on port `54340` matching `.env.example`.
 
 ## Commands
 
@@ -168,17 +189,17 @@ All config lives in environment variables: database URL, port, CORS origins, sec
 
 ## Deploy with Docker
 
-Build and run the production image (includes a built-in `/system/health` container check):
+Pull and run the published multi-arch Beta image directly (`linux/amd64` and `linux/arm64`, with a built-in `/system/health` container check):
 
 ```bash
-docker build -t ghcr.io/freebase-fun/freebase .
-
 docker run --rm -p 3000:3000 \
   -e DATABASE_URL="postgres://user:pass@host:5432/dbname" \
-  -e JWT_SECRET="replace-with-32-plus-char-secret" \
-  -e CURSOR_SECRET="replace-with-32-plus-char-secret" \
-  ghcr.io/freebase-fun/freebase
+  -e JWT_SECRET="$(openssl rand -base64 36)" \
+  -e CURSOR_SECRET="$(openssl rand -base64 36)" \
+  ghcr.io/freebase-fun/freebase:beta
 ```
+
+See [`docs/deploying.md`](docs/deploying.md) for SSL, connection poolers, S3 storage, and email setup.
 
 ## License
 

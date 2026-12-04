@@ -1,16 +1,123 @@
+# Freebase — 3-mode Docker Compose setup
+#
+# Recommended: run `./setup.sh` to pick a mode, generate strong secrets, and write `.env`.
+# Then start with:
+#   docker compose up -d
+#
+# Or choose a mode manually without the wizard:
+#   Bundled Postgres:   docker compose --profile bundled up -d
+#   Existing Postgres:  docker compose --profile external up -d
+#   SaaS Starter Demo:  docker compose --profile demo up -d
+
+x-freebase-common: &freebase-common
+  image: ${FREEBASE_IMAGE:-ghcr.io/freebase-fun/freebase:beta}
+  restart: unless-stopped
+  ports:
+    - '${PORT:-3000}:3000'
+  volumes:
+    - freebase_storage:/app/storage
+  healthcheck:
+    test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/system/health || exit 1']
+    interval: 15s
+    timeout: 5s
+    start_period: 15s
+    retries: 5
+
+x-freebase-env: &freebase-env
+  NODE_ENV: production
+  PORT: 3000
+  CORS_ORIGINS: ${CORS_ORIGINS:-*}
+  LOG_REQUESTS: ${LOG_REQUESTS:-true}
+  DATABASE_SCHEMA: ${DATABASE_SCHEMA:-public}
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
+  STARTUP_MAX_RETRIES: ${STARTUP_MAX_RETRIES:-15}
+  STARTUP_RETRY_DELAY_MS: ${STARTUP_RETRY_DELAY_MS:-1000}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (32+ chars) in .env — run ./setup.sh}
+  CURSOR_SECRET: ${CURSOR_SECRET:?Set CURSOR_SECRET (32+ chars) in .env — run ./setup.sh}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  FREEBASE_PUBLIC_URL: ${FREEBASE_PUBLIC_URL:-http://localhost:3000}
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  STORAGE_LOCAL_DIR: /app/storage
+  EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-log}
+  EMAIL_FROM: ${EMAIL_FROM:-noreply@localhost}
+
 services:
+  # ---------------------------------------------------------------------------
+  # Mode 1: Bundled Postgres (default in ./setup.sh)
+  # ---------------------------------------------------------------------------
   postgres:
     image: postgres:16-alpine
-    container_name: freebase-dev-postgres
+    profiles: ['bundled']
     restart: unless-stopped
     environment:
-      POSTGRES_USER: freebase
-      POSTGRES_PASSWORD: freebase_dev_password
-      POSTGRES_DB: freebase
-    ports:
-      - '54340:5432'
+      POSTGRES_USER: ${POSTGRES_USER:-freebase}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-freebase_local_password}
+      POSTGRES_DB: ${POSTGRES_DB:-freebase}
+    volumes:
+      - freebase_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U freebase -d freebase']
-      interval: 2s
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-freebase}']
+      interval: 3s
       timeout: 3s
       retries: 15
+
+  freebase:
+    <<: *freebase-common
+    profiles: ['bundled']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *freebase-env
+      DATABASE_URL: postgres://${POSTGRES_USER:-freebase}:${POSTGRES_PASSWORD:-freebase_local_password}@postgres:5432/${POSTGRES_DB:-freebase}
+      DATABASE_SSL: 'false'
+
+  # ---------------------------------------------------------------------------
+  # Mode 2: Existing Postgres (--profile external)
+  # ---------------------------------------------------------------------------
+  freebase-external:
+    <<: *freebase-common
+    profiles: ['external']
+    environment:
+      <<: *freebase-env
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+
+  # ---------------------------------------------------------------------------
+  # Mode 3: SaaS Starter Demo (--profile demo)
+  # Auto-seeds workspaces, tasks, tags, roles, and $USER_ID row policies on boot
+  # ---------------------------------------------------------------------------
+  postgres-demo:
+    image: postgres:16-alpine
+    profiles: ['demo']
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-freebase}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-freebase_demo_password}
+      POSTGRES_DB: ${POSTGRES_DB:-freebase_demo}
+    volumes:
+      - freebase_demo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-freebase_demo}']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  freebase-demo:
+    <<: *freebase-common
+    profiles: ['demo']
+    depends_on:
+      postgres-demo:
+        condition: service_healthy
+    environment:
+      <<: *freebase-env
+      DATABASE_URL: postgres://${POSTGRES_USER:-freebase}:${POSTGRES_PASSWORD:-freebase_demo_password}@postgres-demo:5432/${POSTGRES_DB:-freebase_demo}
+      DATABASE_SSL: 'false'
+      FREEBASE_DEMO_SEED: 'true'
+
+volumes:
+  freebase_pgdata:
+  freebase_demo_pgdata:
+  freebase_storage:

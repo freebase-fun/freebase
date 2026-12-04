@@ -24,8 +24,8 @@
     "seed:mvp": "tsx scripts/mvp-seed.ts seed",
     "seed:wipe": "tsx scripts/mvp-seed.ts wipe",
     "start": "pnpm --filter @freebase-fun/server start",
-    "db:up": "docker compose up -d postgres",
-    "db:down": "docker compose down"
+    "db:up": "docker compose -f docker-compose.dev.yml up -d postgres",
+    "db:down": "docker compose -f docker-compose.dev.yml down"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",

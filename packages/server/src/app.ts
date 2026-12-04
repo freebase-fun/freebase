@@ -43,6 +43,7 @@ import {
   type StorageAdapter,
 } from './storage/index.js';
 import {
+  bootstrapDemoSeed,
   bootstrapSystemTables,
   createAuthService,
   createBearerTokenVerifier,
@@ -103,6 +104,9 @@ export async function createFreebaseServer(
 
   if (config.enableSystemTables) {
     await bootstrapSystemTables(dbClient, config);
+    if (config.demoSeed) {
+      await bootstrapDemoSeed(dbClient, config);
+    }
     await syncSystemTables(dbClient, config.databaseSchema);
   }
 
