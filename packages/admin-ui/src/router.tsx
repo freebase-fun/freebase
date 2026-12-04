@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
@@ -7,8 +8,9 @@ import {
   useNavigate,
 } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { logoutSession } from './api/auth';
+import { getAuthConfig, logoutSession } from './api/auth';
 import { buildApiUrl } from './api/client';
+import { queryKeys } from './api/query-keys';
 import { AdminAppShell } from './components/shells/AdminAppShell';
 import { AuthPageShell } from './components/shells/AuthPageShell';
 import { ComingSoonWidget } from './components/widgets/ComingSoonWidget';
@@ -132,9 +134,19 @@ const signupRoute = createRoute({
     const navigate = useNavigate();
     const setSession = useAuthStore((s) => s.setSession);
     const accessToken = useAuthStore((s) => s.accessToken);
+    const authConfigQuery = useQuery({
+      queryKey: queryKeys.authConfig,
+      queryFn: getAuthConfig,
+      staleTime: 60_000,
+      retry: false,
+    });
 
     if (accessToken) {
       return <Navigate to="/data" replace />;
+    }
+
+    if (authConfigQuery.data && !authConfigQuery.data.signup_enabled) {
+      return <Navigate to="/login" replace />;
     }
 
     return (

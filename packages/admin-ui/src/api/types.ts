@@ -38,6 +38,14 @@ export interface RefreshResponse {
   expires_in: number;
 }
 
+export type OAuthProviderName = 'google' | 'github';
+
+export interface AuthConfigResponse {
+  signup_mode: 'invite_only' | 'open';
+  signup_enabled: boolean;
+  oauth_providers: OAuthProviderName[];
+}
+
 export type ManagedFieldType =
   | 'text'
   | 'uuid'

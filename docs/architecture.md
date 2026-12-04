@@ -102,7 +102,7 @@ Per-request SQL timeouts (`QUERY_TIMEOUT_MS`) stay scoped inside transactions ra
 | Schema inspect & builder         | `GET /system/schema`, `/system/schema/tables/*`, `/system/schema/relationships/*`                     |
 | Live schema reload               | `POST /system/schema/refresh`                                                                         |
 | Multi-step batch writes          | `POST /system/batch`                                                                                  |
-| Sign-in & session refresh        | `POST /system/login`, `POST /system/refresh`, `POST /system/logout`                                   |
+| Sign-in & session refresh        | `GET /system/auth/config`, `POST /system/login`, `POST /system/refresh`, `POST /system/logout`        |
 | Magic-link & social sign-in      | `POST /system/magic_link/request` · `GET /system/oauth/:provider`, `/system/oauth/:provider/callback` |
 | Password reset                   | `POST /system/password_reset/request`, `POST /system/password_reset/confirm`                          |
 | API tokens                       | `GET`, `POST`, `DELETE /system/api_tokens`, `/system/api_tokens/:id`                                  |

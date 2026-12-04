@@ -5,9 +5,11 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Text } from '@ds/components/primitives/Text';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   confirmPasswordReset,
+  getAuthConfig,
   getOAuthRedirectUrl,
   loginWithMagicLink,
   loginWithOAuthCode,
@@ -16,6 +18,7 @@ import {
   requestPasswordReset,
 } from '../../api/auth';
 import { FreebaseApiError } from '../../api/client';
+import { queryKeys } from '../../api/query-keys';
 import type { LoginResponse } from '../../api/types';
 import styles from './LoginSignupWidget.module.css';
 
@@ -56,6 +59,16 @@ export function LoginSignupWidget({
   );
   const [notice, setNotice] = useState<string | null>(null);
   const redeemedRef = useRef<string | null>(null);
+
+  const authConfigQuery = useQuery({
+    queryKey: queryKeys.authConfig,
+    queryFn: getAuthConfig,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const oauthProviders = authConfigQuery.data?.oauth_providers ?? [];
+  const signupEnabled = authConfigQuery.data?.signup_enabled ?? false;
 
   useEffect(() => {
     setError(oauthError ? `OAuth sign-in failed (${oauthError})` : null);
@@ -350,7 +363,7 @@ export function LoginSignupWidget({
                 .join(' ')}
               onClick={() => setLoginMethod('magic-link')}
             >
-              Magic link
+              Email link
             </button>
           </div>
         )}
@@ -406,11 +419,11 @@ export function LoginSignupWidget({
           {busy
             ? 'Working…'
             : isSignup
-              ? 'Continue with magic link'
+              ? 'Email sign-up link'
               : isForgot
                 ? 'Send reset link'
                 : isMagic
-                  ? 'Email magic sign-in link'
+                  ? 'Email sign-in link'
                   : 'Sign in'}
         </Button>
 
@@ -424,49 +437,59 @@ export function LoginSignupWidget({
           </button>
         ) : (
           <>
-            <div className={styles.dividerRow}>
-              <span className={styles.dividerLine} />
-              <span>or continue with</span>
-              <span className={styles.dividerLine} />
-            </div>
+            {oauthProviders.length > 0 && (
+              <>
+                <div className={styles.dividerRow}>
+                  <span className={styles.dividerLine} />
+                  <span>or continue with</span>
+                  <span className={styles.dividerLine} />
+                </div>
 
-            <div className={styles.oauthRow}>
-              <Button
-                kind="info"
-                outlined
-                small
-                disabled={busy}
-                onClick={() => startOAuth('google')}
-              >
-                <span className={styles.btnContent}>
-                  <Icon name="globe" size={14} />
-                  <span>Google</span>
-                </span>
-              </Button>
-              <Button
-                kind="info"
-                outlined
-                small
-                disabled={busy}
-                onClick={() => startOAuth('github')}
-              >
-                <span className={styles.btnContent}>
-                  <Icon name="git-branch" size={14} />
-                  <span>GitHub</span>
-                </span>
-              </Button>
-            </div>
+                <div className={styles.oauthRow}>
+                  {oauthProviders.includes('google') && (
+                    <Button
+                      kind="info"
+                      outlined
+                      small
+                      disabled={busy}
+                      onClick={() => startOAuth('google')}
+                    >
+                      <span className={styles.btnContent}>
+                        <Icon name="globe" size={14} />
+                        <span>Google</span>
+                      </span>
+                    </Button>
+                  )}
+                  {oauthProviders.includes('github') && (
+                    <Button
+                      kind="info"
+                      outlined
+                      small
+                      disabled={busy}
+                      onClick={() => startOAuth('github')}
+                    >
+                      <span className={styles.btnContent}>
+                        <Icon name="git-branch" size={14} />
+                        <span>GitHub</span>
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
 
-            <p className={styles.footerPrompt}>
-              {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
-              <button
-                type="button"
-                className={styles.inlineLink}
-                onClick={() => onSwitchMode(isSignup ? 'login' : 'signup')}
-              >
-                {isSignup ? 'Sign in' : 'Sign up'}
-              </button>
-            </p>
+            {(isSignup || signupEnabled) && (
+              <p className={styles.footerPrompt}>
+                {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
+                <button
+                  type="button"
+                  className={styles.inlineLink}
+                  onClick={() => onSwitchMode(isSignup ? 'login' : 'signup')}
+                >
+                  {isSignup ? 'Sign in' : 'Sign up'}
+                </button>
+              </p>
+            )}
           </>
         )}
       </form>

@@ -1,5 +1,16 @@
 import { apiRequest, buildApiUrl } from './client';
-import type { LoginResponse, SingleResponse } from './types';
+import type { AuthConfigResponse, LoginResponse, SingleResponse } from './types';
+
+export async function getAuthConfig(): Promise<AuthConfigResponse> {
+  const res = await apiRequest<SingleResponse<AuthConfigResponse>>(
+    '/system/auth/config',
+    {
+      method: 'GET',
+      skipAuth: true,
+    },
+  );
+  return res.data;
+}
 
 export async function loginWithPassword(
   email: string,

@@ -76,6 +76,7 @@ const RESERVED_PLATFORM_PATHS: ReadonlySet<string> = new Set([
   '/system/schema/tables',
   '/system/schema/relationships',
   '/system/batch',
+  '/system/auth/config',
   '/system/login',
   '/system/refresh',
   '/system/logout',
@@ -1579,6 +1580,40 @@ function buildPlatformPaths(
   }
 
   if (includeSystemTables) {
+    paths['/system/auth/config'] = {
+      get: {
+        tags: ['Auth'],
+        summary: 'Public auth capabilities enabled on this server',
+        responses: {
+          '200': {
+            description: 'Enabled signup mode and OAuth providers',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'object',
+                      required: ['signup_mode', 'signup_enabled', 'oauth_providers'],
+                      properties: {
+                        signup_mode: { type: 'string', enum: ['invite_only', 'open'] },
+                        signup_enabled: { type: 'boolean' },
+                        oauth_providers: {
+                          type: 'array',
+                          items: { type: 'string', enum: ['google', 'github'] },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
     paths['/system/login'] = {
       post: {
         tags: ['Auth'],

@@ -47,6 +47,9 @@ AI Instructions:
 - [ ] Wireframe Admin UI (use AI Canvas)
 - [ ] Build core Beta screens
   - [ ] Login
+    - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
+    - [ ] "Request access" flow on invite-only login (emails an admin)
+    - [ ] Full login card redesign polish
   - [ ] Tables, columns, and links (skip ERD polish for beta)
   - [ ] Content — table-style data browsing & editing
   - [ ] Users, roles, and policies
