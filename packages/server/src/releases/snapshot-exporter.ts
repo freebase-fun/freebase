@@ -1,4 +1,5 @@
-import { sql, type Kysely } from 'kysely';
+import { sql } from 'kysely';
+import type { KyselyExecutor } from '../db/database-types.js';
 import { mapPgConfDelType } from '../schema-manager/ddl-helpers.js';
 import {
   isBuiltInSystemColumn,
@@ -142,9 +143,8 @@ interface RawSystemTriggerRow {
  * Accepts either a `Kysely` instance or a Kysely `Transaction` so `ApplyEngine`
  * can run it inside a locked transaction.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function exportReleaseSnapshot(
-  db: Kysely<any>,
+  db: KyselyExecutor,
   schemaName: string,
 ): Promise<ExportReleaseSnapshotResult> {
   const warnings: ReleaseWarning[] = [];
@@ -543,7 +543,7 @@ export async function exportReleaseSnapshot(
       ORDER BY name ASC
     `.execute(db);
     for (const row of rtTablesRes.rows) {
-      realtimeTables[row.name] = Boolean(row.websockets_enabled);
+      realtimeTables[row.name] = row.websockets_enabled;
     }
   }
 
@@ -637,7 +637,7 @@ export async function exportReleaseSnapshot(
       triggers.push({
         slug,
         name: row.name,
-        enabled: Boolean(row.enabled),
+        enabled: row.enabled,
         kind: row.kind,
         table_name: row.table_name ?? null,
         actions: Array.isArray(row.actions) ? row.actions : null,
@@ -648,12 +648,12 @@ export async function exportReleaseSnapshot(
         endpoint_mode: row.endpoint_mode,
         run_as: row.run_as,
         ...(runAsUserEnv ? { run_as_user_env: runAsUserEnv } : {}),
-        token_ttl_seconds: Number(row.token_ttl_seconds),
+        token_ttl_seconds: row.token_ttl_seconds,
         target_url: row.target_url,
         ...(signingSecret ? { signing_secret: signingSecret } : {}),
         ...(webhookSecret ? { webhook_secret: webhookSecret } : {}),
-        max_attempts: Number(row.max_attempts),
-        timeout_ms: Number(row.timeout_ms),
+        max_attempts: row.max_attempts,
+        timeout_ms: row.timeout_ms,
       });
     }
   }
@@ -748,9 +748,7 @@ function normalizeSnapshotColumnType(row: RawColumnRow, schemaName: string): str
     case 'numeric':
       return row.formatted_type === 'numeric' ? 'numeric' : row.formatted_type;
     case 'varchar':
-      return row.formatted_type === 'character varying'
-        ? 'varchar'
-        : row.formatted_type;
+      return row.formatted_type === 'character varying' ? 'varchar' : row.formatted_type;
     default:
       return row.formatted_type;
   }
@@ -773,10 +771,7 @@ export function normalizeSchemaQualifiedExpression(
     "nextval('",
   );
   // Strip explicit schema prefix in ::schema.type casts
-  normalized = normalized.replace(
-    new RegExp(`::"?${escapedSchema}"?\\.`, 'g'),
-    '::',
-  );
+  normalized = normalized.replace(new RegExp(`::"?${escapedSchema}"?\\.`, 'g'), '::');
   return normalized;
 }
 

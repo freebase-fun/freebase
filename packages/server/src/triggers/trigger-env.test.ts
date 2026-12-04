@@ -95,9 +95,9 @@ describe('trigger-env', () => {
       expect(() => resolveEnvRef('$ENV.EMPTY_VAR', { EMPTY_VAR: '' })).toThrowError(
         AppError,
       );
-      expect(() => resolveEnvRef('$ENV.BLANK_VAR', { BLANK_VAR: '   \t\n ' })).toThrowError(
-        AppError,
-      );
+      expect(() =>
+        resolveEnvRef('$ENV.BLANK_VAR', { BLANK_VAR: '   \t\n ' }),
+      ).toThrowError(AppError);
     });
   });
 

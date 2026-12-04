@@ -76,8 +76,7 @@ interface JsonRpcErrorEnvelope {
 }
 
 type JsonRpcEnvelope<T = Record<string, unknown>> =
-  | JsonRpcSuccessEnvelope<T>
-  | JsonRpcErrorEnvelope;
+  JsonRpcSuccessEnvelope<T> | JsonRpcErrorEnvelope;
 
 interface McpToolListingResult {
   tools: Array<{
@@ -107,6 +106,7 @@ function readBody<T>(res: { body: T }): T {
   return res.body;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 function parseToolText<T = Record<string, unknown>>(
   envelope: JsonRpcEnvelope<McpToolCallEnvelopeResult>,
 ): { isError: boolean; data: T } {
@@ -173,7 +173,9 @@ class LocalWebhookReceiver {
     });
 
     await new Promise<void>((resolve, reject) => {
-      srv.listen(0, '127.0.0.1', () => resolve());
+      srv.listen(0, '127.0.0.1', () => {
+        resolve();
+      });
       srv.once('error', reject);
     });
 
@@ -217,7 +219,9 @@ class LocalWebhookReceiver {
     const srv = this.server;
     this.server = null;
     await new Promise<void>((resolve) => {
-      srv.close(() => resolve());
+      srv.close(() => {
+        resolve();
+      });
     });
   }
 }
@@ -262,7 +266,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
   beforeAll(async () => {
     for (const key of MANAGED_ENV_KEYS) {
       savedEnv[key] = process.env[key];
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     }
 
     pg = await startTestPostgres();
@@ -430,15 +434,15 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
   afterAll(async () => {
     for (const key of MANAGED_ENV_KEYS) {
       if (savedEnv[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = savedEnv[key];
       }
     }
-    if (devServer) await devServer.stop();
-    if (prodServer) await prodServer.stop();
-    if (receiver) await receiver.stop();
-    if (pg) await pg.stop();
+    await devServer.stop();
+    await prodServer.stop();
+    await receiver.stop();
+    await pg.stop();
     if (devStorageDir) await rm(devStorageDir, { recursive: true, force: true });
     if (prodStorageDir) await rm(prodStorageDir, { recursive: true, force: true });
   });
@@ -458,7 +462,8 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         })
         .expect(201);
 
-      const first = readBody<ApiItemResponse<{ id: string; slug: string }>>(firstRes).data;
+      const first =
+        readBody<ApiItemResponse<{ id: string; slug: string }>>(firstRes).data;
       expect(first.slug).toBe('order-sync-hook');
 
       const secondRes = await request(devServer.app)
@@ -474,7 +479,8 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         })
         .expect(201);
 
-      const second = readBody<ApiItemResponse<{ id: string; slug: string }>>(secondRes).data;
+      const second =
+        readBody<ApiItemResponse<{ id: string; slug: string }>>(secondRes).data;
       expect(second.slug).toBe('order-sync-hook-2');
 
       // Clean up temporary slug-test triggers so Dev stays clean for round-trip tests
@@ -520,7 +526,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
           })
           .expect(201);
 
-        const epTrigger = readBody<ApiItemResponse<Record<string, unknown>>>(epCreateRes).data;
+        const epTrigger = readBody<ApiItemResponse>(epCreateRes).data;
         epId = epTrigger.id as string;
         expect(epTrigger.target_url).toBe('$ENV.TEST_TARGET_URL');
         expect(epTrigger.signing_secret).toBeUndefined();
@@ -532,7 +538,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
           .get(`/system/triggers/${epId}`)
           .set('Authorization', `Bearer ${devAdminToken}`)
           .expect(200);
-        const epFetched = readBody<ApiItemResponse<Record<string, unknown>>>(epGetRes).data;
+        const epFetched = readBody<ApiItemResponse>(epGetRes).data;
         expect(epFetched.signing_secret).toBeUndefined();
         expect(epFetched.webhook_secret_env).toBeUndefined();
         expect(epFetched.webhook_secret_hash).toBeUndefined();
@@ -621,21 +627,25 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
 
         // Verify bot user JWT was minted for TEST_BOT_USER_ID and works live
         const botToken = delivered.envelope.auth?.token;
-        expect(typeof botToken).toBe('string');
-        const jwtParts = botToken!.split('.');
+        if (typeof botToken !== 'string') {
+          throw new Error('Expected bot token to be a string');
+        }
+        const jwtParts = botToken.split('.');
         expect(jwtParts).toHaveLength(3);
+        const jwtPayloadPart = jwtParts[1];
+        if (!jwtPayloadPart) {
+          throw new Error('Expected JWT payload segment');
+        }
         const jwtPayload = JSON.parse(
-          Buffer.from(jwtParts[1]!, 'base64url').toString('utf8'),
+          Buffer.from(jwtPayloadPart, 'base64url').toString('utf8'),
         ) as { sub?: string };
         expect(jwtPayload.sub).toBe(devBotUserId);
 
         const botReadRes = await request(devServer.app)
           .get('/env_trigger_events')
-          .set('Authorization', `Bearer ${botToken!}`)
+          .set('Authorization', `Bearer ${botToken}`)
           .expect(200);
-        expect(
-          readBody<ApiListResponse<{ title: string }>>(botReadRes).data,
-        ).toEqual(
+        expect(readBody<ApiListResponse<{ title: string }>>(botReadRes).data).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ title: 'hello-env-trigger' }),
           ]),
@@ -772,10 +782,12 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
       const postsSysTable = readBody<
         ApiListResponse<{ id: string; name: string; websockets_enabled: boolean }>
       >(sysTablesRes).data.find((t) => t.name === 'posts');
-      expect(postsSysTable).toBeDefined();
+      if (!postsSysTable) {
+        throw new Error('Expected posts entry in system_tables');
+      }
 
       await request(devServer.app)
-        .patch(`/system/tables/${postsSysTable!.id}`)
+        .patch(`/system/tables/${postsSysTable.id}`)
         .set('Authorization', `Bearer ${devAdminToken}`)
         .send({ websockets_enabled: true })
         .expect(200);
@@ -817,9 +829,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         .get('/system/releases/snapshot')
         .set('Authorization', `Bearer ${devMemberToken}`)
         .expect(404);
-      await request(devServer.app)
-        .get('/system/releases/snapshot')
-        .expect(404);
+      await request(devServer.app).get('/system/releases/snapshot').expect(404);
 
       // Export snapshot as admin
       const snapRes = await request(devServer.app)
@@ -832,15 +842,17 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
       const warnings = body.warnings ?? [];
 
       expect(snapshot.version).toBe(1);
-      expect(snapshot.enums).toEqual([{ name: 'post_status', values: ['draft', 'published'] }]);
+      expect(snapshot.enums).toEqual([
+        { name: 'post_status', values: ['draft', 'published'] },
+      ]);
       expect(snapshot.tables.map((t) => t.name)).toEqual([
         'activity_logs',
         'comments',
         'posts',
       ]);
-      expect(snapshot.systemTableExtensions.system_users?.columns.map((c) => c.name)).toContain(
-        'display_name',
-      );
+      expect(
+        snapshot.systemTableExtensions.system_users?.columns.map((c) => c.name),
+      ).toContain('display_name');
       expect(snapshot.polymorphicRelations).toEqual([
         {
           name: 'subject',
@@ -980,9 +992,10 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         .set('Authorization', `Bearer ${prodAdminToken}`)
         .send({ title: 'First Prod Post', status: 'published' })
         .expect(201);
-      const createdPost = readBody<
-        ApiItemResponse<{ id: string; title: string; status: string }>
-      >(createPostRes).data;
+      const createdPost =
+        readBody<ApiItemResponse<{ id: string; title: string; status: string }>>(
+          createPostRes,
+        ).data;
       expect(createdPost.title).toBe('First Prod Post');
       expect(createdPost.status).toBe('published');
 
@@ -1045,23 +1058,25 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         .get('/system/releases/snapshot')
         .set('Authorization', `Bearer ${prodAdminToken}`)
         .expect(200);
-      const currentSnap = readBody<ApiItemResponse<ReleaseSnapshotV1>>(currentSnapRes).data;
+      const currentSnap =
+        readBody<ApiItemResponse<ReleaseSnapshotV1>>(currentSnapRes).data;
 
       const staleRes = await request(prodServer.app)
         .post('/system/releases/apply')
         .set('Authorization', `Bearer ${prodAdminToken}`)
         .send({
           snapshot: currentSnap,
-          expectedPlanHash: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+          expectedPlanHash:
+            'sha256:0000000000000000000000000000000000000000000000000000000000000000',
         })
         .expect(409);
 
       const errBody = readBody<ApiErrorResponse>(staleRes);
       expect(errBody.error.code).toBe('PLAN_STALE');
-      expect(errBody.error.details?.plan).toMatchObject({
-        planHash: expect.stringMatching(/^sha256:/),
-        hasChanges: false,
-      });
+      const stalePlan = errBody.error.details?.plan as
+        { planHash?: string; hasChanges?: boolean } | undefined;
+      expect(stalePlan?.planHash).toMatch(/^sha256:/);
+      expect(stalePlan?.hasChanges).toBe(false);
     });
 
     it('blocks destructive drops unless allowDestructive is true, then drops cleanly when confirmed', async () => {
@@ -1236,7 +1251,8 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         .get('/system/releases/snapshot')
         .set('Authorization', `Bearer ${prodAdminToken}`)
         .expect(200);
-      const currentSnap = readBody<ApiItemResponse<ReleaseSnapshotV1>>(currentSnapRes).data;
+      const currentSnap =
+        readBody<ApiItemResponse<ReleaseSnapshotV1>>(currentSnapRes).data;
 
       const lockClient = new PgClient({ connectionString: pg.connectionString });
       await lockClient.connect();

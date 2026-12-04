@@ -111,9 +111,7 @@ function createBaseSnapshot(
   };
 }
 
-function createSampleTrigger(
-  overrides: Partial<SnapshotTrigger> = {},
-): SnapshotTrigger {
+function createSampleTrigger(overrides: Partial<SnapshotTrigger> = {}): SnapshotTrigger {
   return {
     slug: 'notify-post-created',
     name: 'Notify Post Created',
@@ -189,7 +187,9 @@ describe('validateReleaseSnapshot', () => {
         },
       },
     });
-    expect(() => validateReleaseSnapshot(bad)).toThrowError(/not an extensible system table/);
+    expect(() => validateReleaseSnapshot(bad)).toThrowError(
+      /not an extensible system table/,
+    );
   });
 
   it('rejects built-in columns inside systemTableExtensions', () => {
@@ -214,7 +214,9 @@ describe('validateReleaseSnapshot', () => {
         },
       ],
     });
-    expect(() => validateReleaseSnapshot(bad)).toThrowError(/unknown policy "nonexistent_policy"/);
+    expect(() => validateReleaseSnapshot(bad)).toThrowError(
+      /unknown policy "nonexistent_policy"/,
+    );
   });
 
   it('rejects invalid $ENV reference syntax in trigger fields', () => {
@@ -229,7 +231,9 @@ describe('validateReleaseSnapshot', () => {
     expect(() => validateReleaseSnapshot(badSecret)).toThrowError(/invalid \$ENV/);
 
     const badRunAs = createBaseSnapshot({
-      triggers: [createSampleTrigger({ run_as: 'user', run_as_user_env: 'not-an-env-ref' })],
+      triggers: [
+        createSampleTrigger({ run_as: 'user', run_as_user_env: 'not-an-env-ref' }),
+      ],
     });
     expect(() => validateReleaseSnapshot(badRunAs)).toThrowError(/\$ENV\.<VAR_NAME>/);
   });
@@ -241,9 +245,7 @@ describe('validateReleaseSnapshot', () => {
     expect(() => validateReleaseSnapshot(badSlug)).toThrowError(/slug/);
 
     const uuidSlug = createBaseSnapshot({
-      triggers: [
-        createSampleTrigger({ slug: '550e8400-e29b-41d4-a716-446655440000' }),
-      ],
+      triggers: [createSampleTrigger({ slug: '550e8400-e29b-41d4-a716-446655440000' })],
     });
     expect(() => validateReleaseSnapshot(uuidSlug)).toThrowError(/slug/);
   });
@@ -311,10 +313,10 @@ describe('validateReleaseSnapshot', () => {
 
     const maliciousDefaults = [
       "'' ); DROP TABLE system_users; --",
-      "now(); DROP TABLE system_users; --",
+      'now(); DROP TABLE system_users; --',
       "pg_read_file('/etc/passwd')",
       "current_setting('app.secret')",
-      "(SELECT password_hash FROM system_users LIMIT 1)",
+      '(SELECT password_hash FROM system_users LIMIT 1)',
       "'ok'::text; DELETE FROM system_users",
     ];
     for (const badDef of maliciousDefaults) {
@@ -344,7 +346,11 @@ describe('validateReleaseSnapshot', () => {
     ];
     for (const pred of validPredicates) {
       const ok = createBaseSnapshot();
-      ok.tables[0]!.indexes.push({
+      const firstTable = ok.tables[0];
+      if (!firstTable) {
+        throw new Error('Expected base snapshot to include a table');
+      }
+      firstTable.indexes.push({
         columns: ['title'],
         unique: false,
         where: pred,
@@ -362,7 +368,11 @@ describe('validateReleaseSnapshot', () => {
     ];
     for (const badPred of maliciousPredicates) {
       const bad = createBaseSnapshot();
-      bad.tables[0]!.indexes.push({
+      const firstTable = bad.tables[0];
+      if (!firstTable) {
+        throw new Error('Expected base snapshot to include a table');
+      }
+      firstTable.indexes.push({
         columns: ['title'],
         unique: false,
         where: badPred,
@@ -388,7 +398,12 @@ describe('validateReleaseSnapshot', () => {
       systemTableExtensions: {
         system_users: {
           columns: [
-            { name: 'org_code', type: 'text', nullable: false, default: "'default'::text" },
+            {
+              name: 'org_code',
+              type: 'text',
+              nullable: false,
+              default: "'default'::text",
+            },
           ],
           foreignKeys: [],
         },
@@ -516,6 +531,10 @@ describe('computeReleasePlan', () => {
 
   it('detects non-destructive creates and updates across schema and config', () => {
     const current = createBaseSnapshot();
+    const baseTable = current.tables[0];
+    if (!baseTable) {
+      throw new Error('Expected base snapshot to include a table');
+    }
     const desired = createBaseSnapshot({
       enums: [
         { name: 'post_status', values: ['draft', 'published', 'archived'] },
@@ -523,15 +542,12 @@ describe('computeReleasePlan', () => {
       ],
       tables: [
         {
-          ...current.tables[0]!,
+          ...baseTable,
           columns: [
-            ...current.tables[0]!.columns,
+            ...baseTable.columns,
             { name: 'views', type: 'integer', nullable: false, default: '0' },
           ],
-          indexes: [
-            ...current.tables[0]!.indexes,
-            { columns: ['status'], unique: false },
-          ],
+          indexes: [...baseTable.indexes, { columns: ['status'], unique: false }],
         },
         {
           name: 'comments',
@@ -649,7 +665,9 @@ describe('computeReleasePlan', () => {
     expect(destructiveTargets).toContain('table:delete:obsolete_table');
     expect(destructiveTargets).toContain('column:delete:posts.legacy_col');
     expect(destructiveTargets).toContain('column:update:posts.score');
-    expect(destructiveTargets).toContain('system_column:delete:system_users.display_name');
+    expect(destructiveTargets).toContain(
+      'system_column:delete:system_users.display_name',
+    );
     expect(destructiveTargets).toContain('policy:delete:public_read_posts');
     expect(destructiveTargets).toContain('role:delete:viewer');
   });

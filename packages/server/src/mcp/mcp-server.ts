@@ -506,7 +506,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
         canDeleteAny,
         canBatch,
         canManageSchema,
-        canManageReleases: actor.isAdmin === true,
+        canManageReleases: actor.isAdmin,
         canInvokeAutomations,
         canRetryJob: allowSystemTables && canRetryJob,
         canSendEmail: allowSystemTables && Boolean(deps.emailService) && canSendEmail,
@@ -1266,7 +1266,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       }
 
       case 'export_release_snapshot': {
-        if (actor.isAdmin !== true) {
+        if (!actor.isAdmin) {
           throw new AppError('NOT_FOUND');
         }
         const { snapshot, warnings } = await exportReleaseSnapshot(
@@ -1277,7 +1277,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       }
 
       case 'plan_release': {
-        if (actor.isAdmin !== true) {
+        if (!actor.isAdmin) {
           throw new AppError('NOT_FOUND');
         }
         if (!Object.prototype.hasOwnProperty.call(args, 'snapshot')) {
@@ -1297,7 +1297,7 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
       }
 
       case 'apply_release': {
-        if (actor.isAdmin !== true) {
+        if (!actor.isAdmin) {
           throw new AppError('NOT_FOUND');
         }
         if (!Object.prototype.hasOwnProperty.call(args, 'snapshot')) {
@@ -2074,7 +2074,8 @@ function buildAdminReleaseToolDefinitions(): McpToolDefinition[] {
         properties: {
           snapshot: {
             type: 'object',
-            description: 'ReleaseSnapshotV1 JSON object exported from a source environment.',
+            description:
+              'ReleaseSnapshotV1 JSON object exported from a source environment.',
             additionalProperties: true,
           },
         },

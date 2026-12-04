@@ -1,5 +1,5 @@
 ---
-AI Instructions: 
+AI Instructions:
   - Always use the same short, punchy - plain English. Match the writing style you see in the doc.
   - New features and changes go on new branches.
 ---
@@ -16,6 +16,8 @@ AI Instructions:
 
 > goal: Before open sourcing, test the published Beta like a brand-new user. Fix critical snags, backlog the rest.
 
+- [ ] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
+- [ ] Move vendored design system into the repo and rename off Freetalk
 - [ ] Boot the published beta image on a clean setup and click every Admin UI screen
 - [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
 - [ ] Fix every rough edge that trips you up
@@ -28,10 +30,13 @@ AI Instructions:
 
 - [ ] Publish the V1 Docker image
       Definition of Done: `docker pull` runs stable V1 cleanly with green CI on Postgres 14 + 17.
+- [ ] Add basic brute-force protection on auth routes (login, password reset, magic-link, signup)
+- [ ] Publish `freebase-mcp` to npm (`npx freebase-mcp`)
+- [ ] Add `SECURITY.md` for private vulnerability reporting
+- [ ] Remove the pre-beta warning from `README.md`
 - [ ] Launch Mktg + Docs Site
   - [ ] Point `freebase.fun` DNS to AWS Route 53
   - [ ] Point `freebase.fun` to GitHub Pages
-
 
 --- ## Backlog ## ---
 
@@ -47,7 +52,7 @@ AI Instructions:
   - [ ] Users, roles, and policies
   - [ ] File management
   - [ ] System settings
-       **Definition of Done:**  Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
+        **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Post-V1 Roadmap
 
@@ -98,5 +103,5 @@ AI Instructions:
   - [ ] Block direct schema and config edits in Prod so changes only ship through releases
   - [ ] View deploy history and roll back straight from the backend (not just Git revert)
   - [ ] Rename columns and add required fields on live Prod tables without losing data
-        **Definition of Done:**  Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
+        **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
 - [ ] **Post-quantum encryption**

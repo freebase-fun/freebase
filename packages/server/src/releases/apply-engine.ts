@@ -131,7 +131,7 @@ export async function applyReleaseSnapshot(
       }
 
       // 7. Destructive confirmation guard
-      if (plan.hasDestructiveChanges && allowDestructive !== true) {
+      if (plan.hasDestructiveChanges && !allowDestructive) {
         throw new ReleaseError(
           400,
           'DESTRUCTIVE_CONFIRMATION_REQUIRED',
@@ -145,19 +145,22 @@ export async function applyReleaseSnapshot(
         (w) => w.code === 'MISSING_TRIGGER_SECRET',
       );
       if (missingSecretWarning) {
-        throw new ReleaseError(
-          400,
-          'INVALID_SNAPSHOT',
-          missingSecretWarning.message,
-          { slug: missingSecretWarning.slug },
-        );
+        throw new ReleaseError(400, 'INVALID_SNAPSHOT', missingSecretWarning.message, {
+          slug: missingSecretWarning.slug,
+        });
       }
 
       const desiredEnumNames = new Set(desired.enums.map((e) => e.name));
       const reservedObjectNames = new Set<string>();
 
       // Step 1: Enums (create new & update existing)
-      await applyEnumsStep(trx, schemaName, current.enums, desired.enums, allowDestructive);
+      await applyEnumsStep(
+        trx,
+        schemaName,
+        current.enums,
+        desired.enums,
+        allowDestructive,
+      );
 
       // Step 2: Create new user tables & add new columns (user tables + systemTableExtensions)
       await applyCreateTablesAndColumnsStep(
@@ -292,9 +295,7 @@ async function applyEnumsStep(
       RENAME TO ${sql.id(tempOldName)}
     `.execute(trx);
 
-    const valueFragments = desiredEnum.values.map((v) =>
-      buildEscapedStringLiteralSql(v),
-    );
+    const valueFragments = desiredEnum.values.map((v) => buildEscapedStringLiteralSql(v));
     await sql`
       CREATE TYPE ${sql.id(schemaName, desiredEnum.name)}
       AS ENUM (${sql.join(valueFragments, sql`, `)})
@@ -463,7 +464,9 @@ function buildColumnDefinitionSql(
   }
 
   if (!col.identity && col.default !== undefined && col.default !== null) {
-    parts.push(sql`DEFAULT ${renderColumnDefaultSql(col.default, schemaName, desiredEnumNames)}`);
+    parts.push(
+      sql`DEFAULT ${renderColumnDefaultSql(col.default, schemaName, desiredEnumNames)}`,
+    );
   }
 
   return sql.join(parts, sql` `);
@@ -560,7 +563,10 @@ async function applyTableColumnUpdates(
     }
 
     // Re-apply or update default (also needed after typeChanged dropped old default)
-    if (!desiredCol.identity && (defaultChanged || (typeChanged && desiredDefault !== null))) {
+    if (
+      !desiredCol.identity &&
+      (defaultChanged || (typeChanged && desiredDefault !== null))
+    ) {
       if (desiredDefault !== null) {
         const seqName = extractNextvalSequenceName(desiredDefault);
         if (seqName) {
@@ -769,10 +775,7 @@ async function createIndex(
   const indexName = await allocateSchemaObjectName(
     trx,
     schemaName,
-    buildSafeIdentifierBase(
-      [idx.unique ? 'uidx' : 'idx', tableName, ...idx.columns],
-      56,
-    ),
+    buildSafeIdentifierBase([idx.unique ? 'uidx' : 'idx', tableName, ...idx.columns], 56),
     reservedObjectNames,
   );
 
@@ -946,7 +949,9 @@ async function applyConfigSyncStep(
     }
 
     for (const currentTableName of Object.keys(current.realtime.tables)) {
-      if (!Object.prototype.hasOwnProperty.call(desired.realtime.tables, currentTableName)) {
+      if (
+        !Object.prototype.hasOwnProperty.call(desired.realtime.tables, currentTableName)
+      ) {
         await sql`
           UPDATE ${sql.id(schemaName, 'system_tables')}
           SET websockets_enabled = false

@@ -22,7 +22,7 @@ export function createReleaseRouter(deps: ReleaseRouteDependencies): Router {
   const router = createExpressRouter();
 
   const requireAdmin = (req: Request): void => {
-    if (req.actor?.isAdmin !== true) {
+    if (!req.actor.isAdmin) {
       throw new AppError('NOT_FOUND');
     }
   };
@@ -40,7 +40,11 @@ export function createReleaseRouter(deps: ReleaseRouteDependencies): Router {
     requireAdmin(req);
     const body = ensureObjectBody(req.body);
     if (!Object.prototype.hasOwnProperty.call(body, 'snapshot')) {
-      throw new ReleaseError(400, 'INVALID_SNAPSHOT', 'Request body must include "snapshot"');
+      throw new ReleaseError(
+        400,
+        'INVALID_SNAPSHOT',
+        'Request body must include "snapshot"',
+      );
     }
 
     const desired = validateReleaseSnapshot(body.snapshot);
@@ -56,13 +60,23 @@ export function createReleaseRouter(deps: ReleaseRouteDependencies): Router {
     requireAdmin(req);
     const body = ensureObjectBody(req.body);
     if (!Object.prototype.hasOwnProperty.call(body, 'snapshot')) {
-      throw new ReleaseError(400, 'INVALID_SNAPSHOT', 'Request body must include "snapshot"');
+      throw new ReleaseError(
+        400,
+        'INVALID_SNAPSHOT',
+        'Request body must include "snapshot"',
+      );
     }
 
     let expectedPlanHash: string | undefined;
     if (body.expectedPlanHash !== undefined) {
-      if (typeof body.expectedPlanHash !== 'string' || body.expectedPlanHash.length === 0) {
-        throw new AppError('BAD_REQUEST', 'Field "expectedPlanHash" must be a non-empty string');
+      if (
+        typeof body.expectedPlanHash !== 'string' ||
+        body.expectedPlanHash.length === 0
+      ) {
+        throw new AppError(
+          'BAD_REQUEST',
+          'Field "expectedPlanHash" must be a non-empty string',
+        );
       }
       expectedPlanHash = body.expectedPlanHash;
     }

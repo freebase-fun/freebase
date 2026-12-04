@@ -101,19 +101,19 @@ HTTP Routes (/system/releases/*)      MCP Tools (export / plan / apply)
 
 ### Canonical Keys (ID-Free Matching)
 
-| Resource | Match Key |
-| --- | --- |
-| Postgres enum | `name` |
-| User table | `name` |
-| Column | `(table, name)` |
-| Foreign key | `(table, columns, referencedTable, referencedColumns)` |
-| Index | `(table, columns, unique, where)` |
+| Resource                            | Match Key                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Postgres enum                       | `name`                                                                  |
+| User table                          | `name`                                                                  |
+| Column                              | `(table, name)`                                                         |
+| Foreign key                         | `(table, columns, referencedTable, referencedColumns)`                  |
+| Index                               | `(table, columns, unique, where)`                                       |
 | Core `system_*` extension column/FK | `(systemTable, name)` on `system_users`, `system_files`, `system_roles` |
-| Polymorphic relation | `(sourceTable, name)` |
-| Policy | `name` |
-| Role | `name` (with `policies: string[]` by policy name) |
-| Realtime table switch | `tableName` |
-| Trigger | `slug` |
+| Polymorphic relation                | `(sourceTable, name)`                                                   |
+| Policy                              | `name`                                                                  |
+| Role                                | `name` (with `policies: string[]` by policy name)                       |
+| Realtime table switch               | `tableName`                                                             |
+| Trigger                             | `slug`                                                                  |
 
 ### Sorting & Determinism
 
@@ -182,7 +182,7 @@ All endpoints require an admin token (`is_admin: true`). Non-admins receive `404
 
 Inside one Postgres transaction under `pg_try_advisory_xact_lock(hashtext('freebase_release:' || schema))`:
 
-1. **Enums:** Create new enums; `ALTER TYPE ... ADD VALUE IF NOT EXISTS` for appended values. *(Note: Postgres does not allow using newly added enum values in the same transaction for table defaults unless handled carefully — create enums first and handle enum-value-removal as destructive.)*
+1. **Enums:** Create new enums; `ALTER TYPE ... ADD VALUE IF NOT EXISTS` for appended values. _(Note: Postgres does not allow using newly added enum values in the same transaction for table defaults unless handled carefully — create enums first and handle enum-value-removal as destructive.)_
 2. **Tables & columns:** Create new user tables; add new columns to existing user tables and core `system_*` tables (`system_users`, `system_files`, `system_roles`).
 3. **Column updates:** Apply safe nullability, default, and type changes (narrowing type changes flagged destructive).
 4. **Constraints & indexes:** Create new foreign keys and indexes.

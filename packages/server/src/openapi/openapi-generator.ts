@@ -180,7 +180,7 @@ export async function generateScopedOpenApiDocument(
     permissions: {
       canRefreshSchema,
       canManageSchema,
-      canManageReleases: actor.isAdmin === true,
+      canManageReleases: actor.isAdmin,
       canBatch,
       canUseMcp: actor.isAdmin || actor.userKind === 'ai',
       canInvokeAutomations:
@@ -2639,7 +2639,8 @@ function buildReleasePaths(): Record<string, unknown> {
                   snapshot: {
                     type: 'object',
                     additionalProperties: true,
-                    description: 'ReleaseSnapshotV1 JSON object to diff against this environment',
+                    description:
+                      'ReleaseSnapshotV1 JSON object to diff against this environment',
                   },
                 },
                 additionalProperties: false,
@@ -2649,7 +2650,8 @@ function buildReleasePaths(): Record<string, unknown> {
         },
         responses: {
           '200': {
-            description: 'Computed release plan with planHash, changes, warnings, and missingEnvVars',
+            description:
+              'Computed release plan with planHash, changes, warnings, and missingEnvVars',
             content: {
               'application/json': {
                 schema: {
@@ -2722,7 +2724,8 @@ function buildReleasePaths(): Record<string, unknown> {
         },
         responses: {
           '200': {
-            description: 'Release applied (or no-op if unchanged) and live schema reloaded',
+            description:
+              'Release applied (or no-op if unchanged) and live schema reloaded',
             content: {
               'application/json': {
                 schema: {

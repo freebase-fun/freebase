@@ -2240,10 +2240,7 @@ function normalizeValueForComparison(value: unknown): unknown {
   return value;
 }
 
-function validateTargetUrl(
-  rawUrl: unknown,
-  options?: { allowEnvRef?: boolean },
-): void {
+function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean }): void {
   if (options?.allowEnvRef === true && typeof rawUrl === 'string' && isEnvRef(rawUrl)) {
     return;
   }

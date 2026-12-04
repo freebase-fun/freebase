@@ -38,7 +38,14 @@ export function computeReleasePlan(
   diffPolicies(canonicalCurrent, canonicalDesired, changes);
   diffRoles(canonicalCurrent, canonicalDesired, changes);
   diffRealtime(canonicalCurrent, canonicalDesired, changes);
-  diffTriggers(canonicalCurrent, canonicalDesired, env, changes, warnings, missingEnvVarsSet);
+  diffTriggers(
+    canonicalCurrent,
+    canonicalDesired,
+    env,
+    changes,
+    warnings,
+    missingEnvVarsSet,
+  );
 
   const missingEnvVars = Array.from(missingEnvVarsSet).sort(compareLex);
   const hasChanges = changes.length > 0;
@@ -204,13 +211,7 @@ function diffSystemTableExtensions(
       indexes: [],
     };
 
-    diffColumnLists(
-      sysTable,
-      curExt.columns,
-      desExt.columns,
-      'system_column',
-      changes,
-    );
+    diffColumnLists(sysTable, curExt.columns, desExt.columns, 'system_column', changes);
     diffForeignKeyLists(
       sysTable,
       curExt.foreignKeys,
@@ -380,7 +381,8 @@ function diffPolymorphicRelations(
   desired: ReleaseSnapshotV1,
   changes: ReleaseChange[],
 ): void {
-  const keyOf = (r: { sourceTable: string; name: string }) => `${r.sourceTable}.${r.name}`;
+  const keyOf = (r: { sourceTable: string; name: string }) =>
+    `${r.sourceTable}.${r.name}`;
   const currentMap = new Map(current.polymorphicRelations.map((r) => [keyOf(r), r]));
   const desiredMap = new Map(desired.polymorphicRelations.map((r) => [keyOf(r), r]));
 
@@ -628,7 +630,7 @@ function collectTriggerEnvRefs(
     const resolved = env[varName];
     const isPresent = typeof resolved === 'string' && resolved.trim().length > 0;
     if (!isPresent) {
-      if (trigger.enabled !== false) {
+      if (trigger.enabled) {
         missingEnvVarsSet.add(varName);
       } else {
         warnings.push({

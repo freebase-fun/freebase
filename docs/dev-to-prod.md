@@ -133,16 +133,25 @@ Snapshots are sorted deterministically so Git diffs stay clean.
 {
   "version": 1,
   "generatedAt": "2026-12-03T22:00:00.000Z",
-  "enums": [
-    { "name": "post_status", "values": ["draft", "published", "archived"] }
-  ],
+  "enums": [{ "name": "post_status", "values": ["draft", "published", "archived"] }],
   "tables": [
     {
       "name": "posts",
       "columns": [
-        { "name": "id", "type": "bigint", "nullable": false, "primaryKey": true, "identity": true },
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false,
+          "primaryKey": true,
+          "identity": true
+        },
         { "name": "title", "type": "text", "nullable": false },
-        { "name": "status", "type": "enum:post_status", "nullable": false, "default": "'draft'::post_status" },
+        {
+          "name": "status",
+          "type": "enum:post_status",
+          "nullable": false,
+          "default": "'draft'::post_status"
+        },
         { "name": "author_id", "type": "uuid", "nullable": false }
       ],
       "foreignKeys": [
@@ -154,16 +163,12 @@ Snapshots are sorted deterministically so Git diffs stay clean.
           "onUpdate": "no_action"
         }
       ],
-      "indexes": [
-        { "columns": ["author_id"], "unique": false }
-      ]
+      "indexes": [{ "columns": ["author_id"], "unique": false }]
     }
   ],
   "systemTableExtensions": {
     "system_users": {
-      "columns": [
-        { "name": "display_name", "type": "text", "nullable": true }
-      ],
+      "columns": [{ "name": "display_name", "type": "text", "nullable": true }],
       "foreignKeys": []
     }
   },

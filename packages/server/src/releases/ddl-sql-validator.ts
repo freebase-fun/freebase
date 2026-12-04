@@ -165,12 +165,18 @@ export function parseSafePgType(
   }
 
   // Check length-modifier types: varchar, varchar(255), character varying(255), etc.
-  const lenMatch = /^(character varying|bit varying|character|varchar|char|bpchar|varbit|bit)(?:\(\s*(\d+)\s*\))?$/.exec(
-    normalized,
-  );
+  const lenMatch =
+    /^(character varying|bit varying|character|varchar|char|bpchar|varbit|bit)(?:\(\s*(\d+)\s*\))?$/.exec(
+      normalized,
+    );
   if (lenMatch) {
-    const baseKey = lenMatch[1]!;
-    const canonicalBase = LENGTH_MODIFIER_TYPES[baseKey]!;
+    const baseKey = lenMatch[1];
+    const canonicalBase = baseKey ? LENGTH_MODIFIER_TYPES[baseKey] : undefined;
+    if (!canonicalBase) {
+      throw makeError(`Unsupported or unsafe column type "${rawType}"`, {
+        type: rawType,
+      });
+    }
     const lenStr = lenMatch[2];
     if (lenStr !== undefined) {
       const lenNum = Number(lenStr);
@@ -193,8 +199,13 @@ export function parseSafePgType(
     normalized,
   );
   if (numMatch) {
-    const baseKey = numMatch[1]!;
-    const canonicalBase = PRECISION_SCALE_TYPES[baseKey]!;
+    const baseKey = numMatch[1];
+    const canonicalBase = baseKey ? PRECISION_SCALE_TYPES[baseKey] : undefined;
+    if (!canonicalBase) {
+      throw makeError(`Unsupported or unsafe column type "${rawType}"`, {
+        type: rawType,
+      });
+    }
     const pStr = numMatch[2];
     const sStr = numMatch[3];
     if (pStr !== undefined) {
@@ -227,13 +238,16 @@ export function parseSafePgType(
     /^(timestamp|time|timestamptz|timetz|interval)(?:\(\s*(\d+)\s*\))?(?: (with|without) time zone)?$/.exec(
       normalized,
     );
-  if (timeMatch) {
-    const base = timeMatch[1]!;
+  if (timeMatch && timeMatch[1]) {
+    const base = timeMatch[1];
     const precStr = timeMatch[2];
     const tzClause = timeMatch[3];
 
     // `timestamptz` / `timetz` / `interval` cannot also have `with/without time zone`
-    if (tzClause && (base === 'timestamptz' || base === 'timetz' || base === 'interval')) {
+    if (
+      tzClause &&
+      (base === 'timestamptz' || base === 'timetz' || base === 'interval')
+    ) {
       throw makeError(`Unsupported or unsafe column type "${rawType}"`, {
         type: rawType,
       });
@@ -297,7 +311,8 @@ export function renderParsedPgTypeSql(
   parsed: ParsedPgType,
   schemaName: string,
 ): RawBuilder<unknown> {
-  const arraySuffix = parsed.arrayDimensions > 0 ? '[]'.repeat(parsed.arrayDimensions) : '';
+  const arraySuffix =
+    parsed.arrayDimensions > 0 ? '[]'.repeat(parsed.arrayDimensions) : '';
   if (parsed.kind === 'enum') {
     return arraySuffix.length > 0
       ? sql`${sql.id(schemaName, parsed.enumName)}${sql.raw(arraySuffix)}`
@@ -361,8 +376,8 @@ export function renderSafeColumnDefaultSql(
 
   // 2. ARRAY[]::<safe_type>[]
   const emptyArrayMatch = /^ARRAY\[\s*\]::(.+)$/i.exec(trimmed);
-  if (emptyArrayMatch) {
-    const castType = parseSafePgType(emptyArrayMatch[1]!, {
+  if (emptyArrayMatch && emptyArrayMatch[1]) {
+    const castType = parseSafePgType(emptyArrayMatch[1], {
       knownEnumNames,
       allowBareEnumName: true,
       makeError,
@@ -502,9 +517,7 @@ export function renderSafeIndexWhereSql(
   const expectPunct = (ch: '(' | ')' | '[' | ']' | ','): void => {
     const tok = consume();
     if (tok.kind !== 'punct' || tok.value !== ch) {
-      throw makeError(
-        `Expected "${ch}" in index WHERE predicate "${whereExpr}"`,
-      );
+      throw makeError(`Expected "${ch}" in index WHERE predicate "${whereExpr}"`);
     }
   };
 
@@ -513,7 +526,9 @@ export function renderSafeIndexWhereSql(
     const parts: string[] = [];
     const first = consume();
     if (first.kind !== 'ident') {
-      throw makeError(`Expected type name after "::" in index WHERE predicate "${whereExpr}"`);
+      throw makeError(
+        `Expected type name after "::" in index WHERE predicate "${whereExpr}"`,
+      );
     }
     parts.push(first.value);
 
@@ -548,7 +563,9 @@ export function renderSafeIndexWhereSql(
         consume();
         const n2 = consume();
         if (n2.kind !== 'number') {
-          throw makeError(`Invalid type modifier in index WHERE predicate "${whereExpr}"`);
+          throw makeError(
+            `Invalid type modifier in index WHERE predicate "${whereExpr}"`,
+          );
         }
         parts.push(`(${n1.value},${n2.value})`);
       } else {
@@ -598,7 +615,9 @@ export function renderSafeIndexWhereSql(
     } else if (tok.kind === 'number') {
       consume();
       if (!NUMBER_LITERAL_PATTERN.test(tok.value)) {
-        throw makeError(`Invalid numeric literal "${tok.value}" in index WHERE predicate`);
+        throw makeError(
+          `Invalid numeric literal "${tok.value}" in index WHERE predicate`,
+        );
       }
       node = sql.raw(tok.value);
     } else if (tok.kind === 'ident') {
@@ -717,7 +736,8 @@ export function renderSafeIndexWhereSql(
 
       // Postgres pg_get_expr form: `col = ANY (ARRAY['a'::text, 'b'::text])`
       if (matchKeyword('ANY') || matchKeyword('ALL')) {
-        const quantifier = tokens[pos - 1]!.value.toUpperCase();
+        const prevTok = tokens[pos - 1];
+        const quantifier = (prevTok?.value ?? 'ANY').toUpperCase();
         const quantSql = quantifier === 'ANY' ? sql`ANY` : sql`ALL`;
         expectPunct('(');
         if (!matchKeyword('ARRAY')) {
@@ -827,7 +847,7 @@ function readSingleQuotedLiteral(
   let i = startIndex + 1;
   let value = '';
   while (i < input.length) {
-    const ch = input[i]!;
+    const ch = input.charAt(i);
     if (ch === "'") {
       if (input[i + 1] === "'") {
         value += "'";
@@ -884,7 +904,7 @@ function unwrapSingleParens(expr: string): string {
     let depth = 0;
     let matchesEnd = true;
     for (let i = 0; i < current.length - 1; i += 1) {
-      const ch = current[i]!;
+      const ch = current.charAt(i);
       if (ch === '(') depth += 1;
       else if (ch === ')') {
         depth -= 1;
@@ -917,7 +937,7 @@ function tokenizeWherePredicate(
   let i = 0;
 
   while (i < input.length) {
-    const ch = input[i]!;
+    const ch = input.charAt(i);
 
     if (/\s/.test(ch)) {
       i += 1;
@@ -925,10 +945,7 @@ function tokenizeWherePredicate(
     }
 
     // Reject SQL comments explicitly
-    if (
-      (ch === '-' && input[i + 1] === '-') ||
-      (ch === '/' && input[i + 1] === '*')
-    ) {
+    if ((ch === '-' && input[i + 1] === '-') || (ch === '/' && input[i + 1] === '*')) {
       throw makeError('SQL comments are not allowed in index WHERE predicate');
     }
 
@@ -973,8 +990,8 @@ function tokenizeWherePredicate(
     if (ch === '"') {
       let j = i + 1;
       let ident = '';
-      while (j < input.length && input[j] !== '"') {
-        ident += input[j];
+      while (j < input.length && input.charAt(j) !== '"') {
+        ident += input.charAt(j);
         j += 1;
       }
       if (j >= input.length || !IDENTIFIER_PATTERN.test(ident)) {
@@ -986,14 +1003,14 @@ function tokenizeWherePredicate(
     }
 
     // Numeric literal (including optional leading '-' when not followed by '-')
-    if (/\d/.test(ch) || (ch === '-' && /\d/.test(input[i + 1] ?? ''))) {
+    if (/\d/.test(ch) || (ch === '-' && /\d/.test(input.charAt(i + 1)))) {
       let j = ch === '-' ? i + 1 : i;
-      while (j < input.length && /\d/.test(input[j]!)) {
+      while (j < input.length && /\d/.test(input.charAt(j))) {
         j += 1;
       }
-      if (input[j] === '.' && /\d/.test(input[j + 1] ?? '')) {
+      if (input.charAt(j) === '.' && /\d/.test(input.charAt(j + 1))) {
         j += 1;
-        while (j < input.length && /\d/.test(input[j]!)) {
+        while (j < input.length && /\d/.test(input.charAt(j))) {
           j += 1;
         }
       }
@@ -1005,7 +1022,7 @@ function tokenizeWherePredicate(
     // Unquoted identifier / keyword
     if (/[a-zA-Z_]/.test(ch)) {
       let j = i + 1;
-      while (j < input.length && /[a-zA-Z0-9_]/.test(input[j]!)) {
+      while (j < input.length && /[a-zA-Z0-9_]/.test(input.charAt(j))) {
         j += 1;
       }
       tokens.push({ kind: 'ident', value: input.slice(i, j) });
@@ -1013,9 +1030,7 @@ function tokenizeWherePredicate(
       continue;
     }
 
-    throw makeError(
-      `Disallowed character "${ch}" in index WHERE predicate "${input}"`,
-    );
+    throw makeError(`Disallowed character "${ch}" in index WHERE predicate "${input}"`);
   }
 
   return tokens;

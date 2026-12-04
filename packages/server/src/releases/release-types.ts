@@ -147,11 +147,7 @@ export class ReleaseError extends AppError {
 }
 
 export type SnapshotForeignKeyAction =
-  | 'no_action'
-  | 'restrict'
-  | 'cascade'
-  | 'set_null'
-  | 'set_default';
+  'no_action' | 'restrict' | 'cascade' | 'set_null' | 'set_default';
 
 export interface SnapshotEnum {
   name: string;
@@ -380,9 +376,7 @@ export function canonicalizeSnapshot(snapshot: ReleaseSnapshotV1): ReleaseSnapsh
         .sort((a, b) => compareLex(a.name, b.name)),
       foreignKeys: [...t.foreignKeys]
         .map(canonicalizeForeignKey)
-        .sort((a, b) =>
-          compareLex(foreignKeyCanonicalKey(a), foreignKeyCanonicalKey(b)),
-        ),
+        .sort((a, b) => compareLex(foreignKeyCanonicalKey(a), foreignKeyCanonicalKey(b))),
       indexes: [...t.indexes]
         .map(canonicalizeIndex)
         .sort((a, b) => compareLex(indexCanonicalKey(a), indexCanonicalKey(b))),
@@ -462,7 +456,7 @@ export function canonicalizeSnapshot(snapshot: ReleaseSnapshotV1): ReleaseSnapsh
     policies,
     roles,
     realtime: {
-      enabled: Boolean(snapshot.realtime.enabled),
+      enabled: snapshot.realtime.enabled,
       tables: realtimeTables,
     },
     triggers,
@@ -471,7 +465,8 @@ export function canonicalizeSnapshot(snapshot: ReleaseSnapshotV1): ReleaseSnapsh
 
 export function sortJsonDeep<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item) => sortJsonDeep(item)) as unknown as T;
+    const sortedItems = (value as unknown[]).map((item) => sortJsonDeep(item));
+    return sortedItems as unknown as T;
   }
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
@@ -496,7 +491,7 @@ function canonicalizeColumn(col: SnapshotColumn): SnapshotColumn {
   const out: SnapshotColumn = {
     name: col.name,
     type: col.type.trim(),
-    nullable: Boolean(col.nullable),
+    nullable: col.nullable,
   };
   if (col.primaryKey) {
     out.primaryKey = true;
@@ -526,7 +521,7 @@ function canonicalizeForeignKey(fk: SnapshotForeignKey): SnapshotForeignKey {
 function canonicalizeIndex(idx: SnapshotIndex): SnapshotIndex {
   const out: SnapshotIndex = {
     columns: [...idx.columns],
-    unique: Boolean(idx.unique),
+    unique: idx.unique,
   };
   const trimmedWhere = idx.where?.trim();
   if (trimmedWhere) {
@@ -540,9 +535,7 @@ function canonicalizePolicyRule(rule: PolicyRuleDefinition): PolicyRuleDefinitio
     table: rule.table,
     action: rule.action,
     columns:
-      rule.columns === '*'
-        ? '*'
-        : Array.from(new Set(rule.columns)).sort(compareLex),
+      rule.columns === '*' ? '*' : Array.from(new Set(rule.columns)).sort(compareLex),
   };
   if (rule.rowFilter !== undefined && rule.rowFilter !== null) {
     out.rowFilter = sortJsonDeep(rule.rowFilter);
@@ -557,7 +550,7 @@ function canonicalizeTrigger(t: SnapshotTrigger): SnapshotTrigger {
   const out: SnapshotTrigger = {
     slug: t.slug,
     name: t.name,
-    enabled: Boolean(t.enabled),
+    enabled: t.enabled,
     kind: t.kind,
     table_name: t.table_name ?? null,
     actions: t.actions ? Array.from(new Set(t.actions)).sort(compareLex) : null,
@@ -593,7 +586,7 @@ function validateEnums(raw: unknown): SnapshotEnum[] {
   const seenNames = new Set<string>();
   const result: SnapshotEnum[] = [];
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`enums[${i}] must be an object`);
     }
@@ -609,7 +602,7 @@ function validateEnums(raw: unknown): SnapshotEnum[] {
     const seenVals = new Set<string>();
     const values: string[] = [];
     for (let j = 0; j < item.values.length; j += 1) {
-      const val = item.values[j];
+      const val: unknown = item.values[j];
       if (
         typeof val !== 'string' ||
         val.length === 0 ||
@@ -643,7 +636,7 @@ function validateTables(
   const result: SnapshotTable[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`tables[${i}] must be an object`);
     }
@@ -784,7 +777,7 @@ function validateColumns(
   const result: SnapshotColumn[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`${path}[${i}] must be an object`);
     }
@@ -853,7 +846,7 @@ function validateForeignKeys(raw: unknown, path: string): SnapshotForeignKey[] {
 
   const result: SnapshotForeignKey[] = [];
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`${path}[${i}] must be an object`);
     }
@@ -875,11 +868,11 @@ function validateForeignKeys(raw: unknown, path: string): SnapshotForeignKey[] {
 
     const onDelete = (item.onDelete ?? 'no_action') as SnapshotForeignKeyAction;
     if (!FK_ACTIONS.has(onDelete)) {
-      throw invalidSnapshot(`${path}[${i}].onDelete "${String(onDelete)}" is invalid`);
+      throw invalidSnapshot(`${path}[${i}].onDelete "${onDelete}" is invalid`);
     }
     const onUpdate = (item.onUpdate ?? 'no_action') as SnapshotForeignKeyAction;
     if (!FK_ACTIONS.has(onUpdate)) {
-      throw invalidSnapshot(`${path}[${i}].onUpdate "${String(onUpdate)}" is invalid`);
+      throw invalidSnapshot(`${path}[${i}].onUpdate "${onUpdate}" is invalid`);
     }
 
     result.push({
@@ -906,7 +899,7 @@ function validateIndexes(
 
   const result: SnapshotIndex[] = [];
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`${path}[${i}] must be an object`);
     }
@@ -921,8 +914,7 @@ function validateIndexes(
     ) {
       throw invalidSnapshot(`${path}[${i}].where must be a string or null`);
     }
-    const trimmedWhere =
-      typeof item.where === 'string' ? item.where.trim() : '';
+    const trimmedWhere = typeof item.where === 'string' ? item.where.trim() : '';
     if (trimmedWhere.length > 0) {
       validateSafeIndexWhere(trimmedWhere, {
         knownEnumNames,
@@ -950,7 +942,7 @@ function validatePolymorphicRelations(raw: unknown): SnapshotPolymorphicRelation
   const result: SnapshotPolymorphicRelation[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`polymorphicRelations[${i}] must be an object`);
     }
@@ -994,7 +986,7 @@ function validatePolicies(raw: unknown): SnapshotPolicy[] {
   const result: SnapshotPolicy[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`policies[${i}] must be an object`);
     }
@@ -1020,7 +1012,7 @@ function validatePolicies(raw: unknown): SnapshotPolicy[] {
 
     const rules: PolicyRuleDefinition[] = [];
     for (let j = 0; j < item.rules.length; j += 1) {
-      const r = item.rules[j];
+      const r: unknown = item.rules[j];
       if (!isPlainObject(r)) {
         throw invalidSnapshot(`policies[${i}].rules[${j}] must be an object`);
       }
@@ -1039,7 +1031,7 @@ function validatePolicies(raw: unknown): SnapshotPolicy[] {
         columns = '*';
       } else if (
         Array.isArray(r.columns) &&
-        r.columns.every((c) => typeof c === 'string' && c.length > 0)
+        r.columns.every((c): c is string => typeof c === 'string' && c.length > 0)
       ) {
         columns = [...r.columns];
       } else {
@@ -1099,7 +1091,7 @@ function validateRoles(raw: unknown, knownPolicies: ReadonlySet<string>): Snapsh
   const result: SnapshotRole[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`roles[${i}] must be an object`);
     }
@@ -1125,7 +1117,7 @@ function validateRoles(raw: unknown, knownPolicies: ReadonlySet<string>): Snapsh
 
     const policies: string[] = [];
     for (let j = 0; j < item.policies.length; j += 1) {
-      const policyName = item.policies[j];
+      const policyName: unknown = item.policies[j];
       if (typeof policyName !== 'string' || policyName.trim().length === 0) {
         throw invalidSnapshot(
           `roles[${i}].policies[${j}] must be a non-empty policy name`,
@@ -1158,7 +1150,9 @@ function validateRealtime(raw: unknown): SnapshotRealtimeConfig {
     throw invalidSnapshot('realtime.enabled must be a boolean');
   }
   if (!isPlainObject(raw.tables)) {
-    throw invalidSnapshot('realtime.tables must be an object mapping table names to booleans');
+    throw invalidSnapshot(
+      'realtime.tables must be an object mapping table names to booleans',
+    );
   }
 
   const tables: Record<string, boolean> = {};
@@ -1192,7 +1186,7 @@ function validateTriggers(
   const result: SnapshotTrigger[] = [];
 
   for (let i = 0; i < raw.length; i += 1) {
-    const item = raw[i];
+    const item: unknown = raw[i];
     if (!isPlainObject(item)) {
       throw invalidSnapshot(`triggers[${i}] must be an object`);
     }
@@ -1234,9 +1228,11 @@ function validateTriggers(
     if (item.actions !== undefined && item.actions !== null) {
       if (
         !Array.isArray(item.actions) ||
-        !item.actions.every((a) => typeof a === 'string' && a.length > 0)
+        !item.actions.every((a): a is string => typeof a === 'string' && a.length > 0)
       ) {
-        throw invalidSnapshot(`triggers[${i}].actions must be an array of strings or null`);
+        throw invalidSnapshot(
+          `triggers[${i}].actions must be an array of strings or null`,
+        );
       }
       actions = [...item.actions];
     }
@@ -1404,7 +1400,11 @@ function validateTriggers(
     if (typeof item.target_url !== 'string' || item.target_url.trim().length === 0) {
       throw invalidSnapshot(`triggers[${i}].target_url must be a non-empty string`);
     }
-    assertValidTriggerUrlOrEnvRef(item.target_url, `triggers[${i}].target_url`, item.slug);
+    assertValidTriggerUrlOrEnvRef(
+      item.target_url,
+      `triggers[${i}].target_url`,
+      item.slug,
+    );
 
     let signingSecret: string | null | undefined;
     if (item.signing_secret !== undefined && item.signing_secret !== null) {
