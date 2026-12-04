@@ -2,7 +2,6 @@ import { Button } from '@ds/components/primitives/Button';
 import { Card } from '@ds/components/primitives/Card';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
-import { Logo } from '@ds/components/primitives/Logo';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Text } from '@ds/components/primitives/Text';
 import { useQuery } from '@tanstack/react-query';
@@ -298,6 +297,13 @@ export function LoginSignupWidget({
 
   return (
     <Card>
+      <div className={styles.banner}>
+        <div className={styles.bannerBrand}>
+          <span className={styles.bannerWord}>FreeBase</span>
+          <span className={styles.bannerDot}>.fun</span>
+        </div>
+        <span className={styles.bannerPill}>STUDIO</span>
+      </div>
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -311,29 +317,20 @@ export function LoginSignupWidget({
           }
         }}
       >
-        <div className={styles.header}>
-          {isSignup || isForgot ? (
-            <>
-              <div className={styles.titleRow}>
-                <Text preset="heading-lg">
-                  {isSignup ? 'Create an account' : 'Reset password'}
-                </Text>
-              </div>
-              <Text preset="body-sm" color="muted">
-                {isSignup
-                  ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
-                  : 'We will queue a single-use reset link for your account.'}
-              </Text>
-            </>
-          ) : (
-            <div className={styles.logoSlot}>
-              <Logo size="sm" variant="full" />
-              <Text preset="body-sm" color="muted">
-                Dev Studio
+        {isSignup || isForgot ? (
+          <div className={styles.header}>
+            <div className={styles.titleRow}>
+              <Text preset="heading-lg">
+                {isSignup ? 'Create an account' : 'Reset password'}
               </Text>
             </div>
-          )}
-        </div>
+            <Text preset="body-sm" color="muted">
+              {isSignup
+                ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
+                : 'We will queue a single-use reset link for your account.'}
+            </Text>
+          </div>
+        ) : null}
 
         {error ? (
           <Notice type="danger" title="Sign-in error">

@@ -4,7 +4,9 @@
   display: grid;
   place-items: center;
   padding: var(--space-xl);
-  background: var(--bg-normal);
+  background-color: var(--bg-normal);
+  background-image: radial-gradient(var(--border-default) 1px, transparent 1px);
+  background-size: 16px 16px;
   color: var(--fg-default);
   font-family: var(--font-sans);
 }

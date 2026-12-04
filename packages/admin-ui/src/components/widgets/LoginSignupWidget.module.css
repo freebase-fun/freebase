@@ -1,3 +1,47 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-xl);
+  background: var(--fg-default);
+  color: var(--bg-page);
+}
+
+.bannerBrand {
+  display: inline-flex;
+  align-items: baseline;
+  user-select: none;
+}
+
+.bannerWord {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.bannerDot {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  line-height: 1;
+}
+
+.bannerPill {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.06em;
+  color: var(--bg-normal);
+  border: 1px solid var(--fg-muted);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2xs) var(--space-xs);
+  line-height: 1;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -16,12 +60,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-}
-
-.logoSlot {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-xs);
 }
 
 .segmented {
