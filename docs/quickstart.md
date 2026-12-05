@@ -228,6 +228,16 @@ curl -i "http://localhost:3000/projects/1" \
 
 Status `404` — identical to asking for `GET /projects/999999`. Callers can never probe IDs to check whether private rows exist.
 
+## 7. Connect Cursor Over MCP (Optional)
+
+Want Cursor to create tables, wire relationships, and query data for you?
+
+1. Open Admin Studio at [`http://localhost:3000/system/studio`](http://localhost:3000/system/studio) → **Users → New User** → pick **AI Agent** (flip on **Admin Access** for local schema building, or attach a scoped role).
+2. Click **Generate** under **Static API Token**, then click **Copy JSON** in the **Cursor / MCP Config** box.
+3. Paste into `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (this project — gitignore it and click **Enable**).
+
+See [`ai-mcp.md`](ai-mcp.md) for scoped AI policies, delete brakes, and stdio setup.
+
 ## Next Steps
 
 - **See how the pieces fit together:** [`architecture.md`](architecture.md)
@@ -236,4 +246,5 @@ Status `404` — identical to asking for `GET /projects/999999`. Callers can nev
 - **Run nested and multi-step writes:** [`writing-data.md`](writing-data.md)
 - **Sign in users and mint API tokens:** [`auth.md`](auth.md)
 - **Lock down roles, rows, and columns:** [`permissions.md`](permissions.md)
+- **Connect Cursor & AI agents safely over MCP:** [`ai-mcp.md`](ai-mcp.md)
 - **Look up every operator, env var, and error code:** [`reference.md`](reference.md) or live at `GET /system/docs`

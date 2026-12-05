@@ -14,7 +14,21 @@ Cursor / Claude / Agent → HTTP (/system/mcp) or Stdio (freebase-mcp) → Token
 
 ---
 
-## The 5-Step Setup
+## Quickest Way: Connect Cursor via Admin Studio (60 Seconds)
+
+If you have Admin Studio running (`http://localhost:3000/system/studio`):
+
+1. **Create an AI user** — Open **Users → New User**, choose **AI Agent**, and save.
+2. **Set its access** — Assign a role/policy for scoped data access, or turn on **Admin Access** if you want Cursor to create tables and relationships for you.
+3. **Copy the MCP config** — Click **Generate** under **Static API Token**, then click **Copy JSON** in the **Cursor / MCP Config** box (your live URL and one-time token are filled in automatically).
+4. **Paste into Cursor:**
+   - **Global (auto-connects in every project):** `~/.cursor/mcp.json`
+   - **Single project:** `.cursor/mcp.json` (add `.cursor/mcp.json` to `.gitignore` so you never commit your token, then click **Enable** when Cursor prompts you)
+5. **Start prompting** — Cursor connects to `/system/mcp` and only sees the tools and tables this AI user is allowed to use.
+
+---
+
+## Scripted / API Setup (5 Steps)
 
 ### Step 1: Create an `"ai"` User (`POST /system/users`)
 
@@ -162,12 +176,14 @@ You have two ways to connect depending on what your MCP host supports. Both hit 
 
 #### Option A: Direct Streamable HTTP (`POST /system/mcp`)
 
-For clients that speak MCP over HTTP (Cursor, custom TypeScript/Python agents, remote cloud runners), point directly at `/system/mcp` with `Authorization: Bearer freebase_...`:
+For clients that speak MCP over HTTP (Cursor, custom TypeScript/Python agents, remote cloud runners), point directly at `/system/mcp` with `Authorization: Bearer freebase_...`.
+
+In **Cursor**, paste this into `~/.cursor/mcp.json` (global, connects automatically) or `.cursor/mcp.json` in your repo root (add it to `.gitignore`, then click **Enable** when Cursor prompts you):
 
 ```json
 {
   "mcpServers": {
-    "my-backend": {
+    "freebase": {
       "url": "http://localhost:3000/system/mcp",
       "headers": {
         "Authorization": "Bearer freebase_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c"

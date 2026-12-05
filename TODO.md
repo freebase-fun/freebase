@@ -18,11 +18,11 @@ AI Instructions:
 
 - [x] Bundle and serve the Admin UI in the Docker image (`/system/studio`)
 - [x] Move vendored design system into the repo and rename off Freetalk
-- [ ] Boot the published beta image on a clean setup and click every Admin UI screen
-- [ ] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
-- [ ] Fix every rough edge that trips you up
+- [x] Connect Cursor over HTTP MCP (`/system/mcp`) and build a tiny demo app
+- [x] Fix every rough edge that trips you up
+- [x] Update MCP & quickstart docs to match Admin Studio + Cursor setup
 - [ ] Flip `freebase-fun/freebase` to Public
-      **Definition of Done:** A stranger can go from zero to a working app in under 5 minutes without reading source code.
+      **Definition of Done:** A stranger can go from zero to a working app in under 5 minutes using cursor.
 
 ### V1 Registry Push & Site Launch
 
@@ -40,22 +40,22 @@ AI Instructions:
 
 --- ## Backlog ## ---
 
-### Admin UI Upgrades
+### Admin UI Polish
 
 > goal: Check over every part of the UI and improve.
 
-- [ ] Wireframe Admin UI (use AI Canvas)
-- [ ] Build core Beta screens
-  - [ ] Login
-    - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
-    - [ ] "Request access" flow on invite-only login (emails an admin)
-    - [ ] Full login card redesign polish
-  - [ ] Tables, columns, and links (skip ERD polish for beta)
-  - [ ] Content — table-style data browsing & editing
-  - [ ] Users, roles, and policies
-  - [ ] File management
-  - [ ] System settings
-        **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
+- [ ] Boot up dev on a clean setup and click every Admin UI screen
+  - [ ] Build core Beta screens
+    - [ ] Login
+      - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
+      - [ ] "Request access" flow on invite-only login (emails an admin)
+      - [ ] Full login card redesign polish
+    - [ ] Tables, columns, and links (skip ERD polish for beta)
+    - [ ] Content — table-style data browsing & editing
+    - [ ] Users, roles, and policies
+    - [ ] File management
+    - [ ] System settings
+          **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Post-V1 Roadmap
 
@@ -69,6 +69,8 @@ AI Instructions:
   - expiring role and policy grants (`expires_at`) with automatic live WebSocket cutoff
   - lightweight access sign-offs vs Trigger + Email recipes
   - policy lookup dedup and optional caching vs keeping live revocation instant
+- [ ] **Self-serve AI agents**
+  - let any user create an AI agent capped at their own access
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
 - [ ] **Direct webhooks**

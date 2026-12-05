@@ -9,3 +9,4 @@ coverage/
 .DS_Store
 .turbo/
 /storage/
+.cursor/mcp.json

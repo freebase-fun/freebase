@@ -29,6 +29,7 @@ import {
   revokeApiToken,
   updateUser,
 } from '../../api/access';
+import { FREEBASE_BASE_URL } from '../../api/client';
 import { queryKeys } from '../../api/query-keys';
 import type { SystemUserRecord } from '../../api/types';
 import { useAuthStore } from '../../state/auth-store';
@@ -115,6 +116,7 @@ export function UsersWorkspaceWidget({
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [freshTokenSecret, setFreshTokenSecret] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState(false);
+  const [copiedMcpConfig, setCopiedMcpConfig] = useState(false);
 
   const userId = user?.id;
   const serverEmail = user?.email ?? '';
@@ -142,6 +144,7 @@ export function UsersWorkspaceWidget({
       setTokenError(null);
       setFreshTokenSecret(null);
       setCopiedToken(false);
+      setCopiedMcpConfig(false);
     }
   }, [userId, serverEmail, serverIsAdmin, serverIsSuspended]);
 
@@ -496,6 +499,7 @@ export function UsersWorkspaceWidget({
     setTokenBusy(true);
     setTokenError(null);
     setCopiedToken(false);
+    setCopiedMcpConfig(false);
 
     try {
       if (tokens.length > 0) {
@@ -522,6 +526,7 @@ export function UsersWorkspaceWidget({
     setTokenBusy(true);
     setTokenError(null);
     setCopiedToken(false);
+    setCopiedMcpConfig(false);
 
     try {
       if (tokens.length > 0) {
@@ -545,6 +550,37 @@ export function UsersWorkspaceWidget({
       setCopiedToken(true);
     } catch {
       setTokenError('Clipboard access was denied. Select and copy the token manually.');
+    }
+  };
+
+  const mcpEndpointUrl = `${
+    FREEBASE_BASE_URL ||
+    (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')
+  }/system/mcp`;
+
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        freebase: {
+          url: mcpEndpointUrl,
+          headers: {
+            Authorization: `Bearer ${freshTokenSecret ?? '<YOUR_FREEBASE_TOKEN>'}`,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const handleCopyMcpConfig = async () => {
+    try {
+      await navigator.clipboard.writeText(mcpConfigJson);
+      setCopiedMcpConfig(true);
+    } catch {
+      setTokenError(
+        'Clipboard access was denied. Select and copy the MCP config manually.',
+      );
     }
   };
 
@@ -669,8 +705,14 @@ export function UsersWorkspaceWidget({
               </div>
             ) : null}
 
-            {/* Static API Token — auto-width: half normally, full when revealing raw one-time secret */}
-            <div className={freshTokenSecret ? styles.fieldFull : styles.fieldHalf}>
+            {/* Static API Token — full width for AI users (shows MCP snippet) or when revealing one-time secret */}
+            <div
+              className={
+                freshTokenSecret || user.kind === 'ai'
+                  ? styles.fieldFull
+                  : styles.fieldHalf
+              }
+            >
               <span className={styles.label}>Static API Token</span>
               <div className={styles.tokenInlineRow}>
                 <div className={styles.tokenDisplayBox}>
@@ -780,6 +822,29 @@ export function UsersWorkspaceWidget({
                   </Notice>
                 </div>
               </Reveal>
+
+              {user.kind === 'ai' ? (
+                <div className={styles.mcpSnippetBlock}>
+                  <div className={styles.mcpSnippetHeader}>
+                    <span className={styles.mcpSnippetTitle}>Cursor / MCP Config</span>
+                    <button
+                      type="button"
+                      className={styles.inlineCopyBtn}
+                      onClick={() => void handleCopyMcpConfig()}
+                    >
+                      <Icon name={copiedMcpConfig ? 'check' : 'copy'} size={13} />
+                      <span>{copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}</span>
+                    </button>
+                  </div>
+                  <pre className={styles.mcpSnippetCode}>
+                    <code>{mcpConfigJson}</code>
+                  </pre>
+                  <span className={styles.hint}>
+                    Paste into <code>~/.cursor/mcp.json</code> (global) or{' '}
+                    <code>.cursor/mcp.json</code> (this project, gitignored).
+                  </span>
+                </div>
+              ) : null}
             </div>
 
             <div className={styles.dividerFull} />
