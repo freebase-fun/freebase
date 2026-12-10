@@ -233,6 +233,12 @@ const dataRoute = createRoute({
               },
             });
           }}
+          onOpenSchema={(targetTable) => {
+            void navigate({
+              to: '/schema',
+              search: targetTable ? { table: targetTable } : {},
+            });
+          }}
         />
       </RequireAuth>
     );
@@ -262,7 +268,7 @@ const schemaRoute = createRoute({
           onOpenTableData={(targetTable) => {
             void navigate({
               to: '/data',
-              search: { table: targetTable },
+              search: targetTable ? { table: targetTable } : {},
             });
           }}
         />

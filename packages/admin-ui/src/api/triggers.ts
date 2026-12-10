@@ -73,9 +73,7 @@ export async function deleteTrigger(id: string): Promise<void> {
 }
 
 export async function listJobs(triggerId?: string): Promise<SystemJobRecord[]> {
-  const filter = triggerId
-    ? { trigger_id: { _equals: triggerId } }
-    : undefined;
+  const filter = triggerId ? { trigger_id: { _equals: triggerId } } : undefined;
   const res = await listRecords<SystemJobRecord>('/system/jobs', {
     filter,
     sort: '-created_at',

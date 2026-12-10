@@ -1,3 +1,21 @@
+import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
+import type {
+  CollectionSortField,
+  CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
+import {
+  ViewModeToggle,
+  type ViewModeOption,
+} from '@ds/components/inputs/ViewModeToggle';
+import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
@@ -12,14 +30,17 @@ import { listUsers } from '../api/access';
 import { queryKeys } from '../api/query-keys';
 import { fetchSchema } from '../api/schema';
 import { listTriggers, retryJob } from '../api/triggers';
-import type { SystemJobRecord, TriggerKind } from '../api/types';
+import type { SystemJobRecord, SystemTriggerRecord, TriggerKind } from '../api/types';
 import { CreateTriggerModal } from '../components/inputs/CreateTriggerModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
+import {
+  TriggersBrowserWidget,
+  type TriggersViewMode,
+} from '../components/widgets/TriggersBrowserWidget';
 import {
   WebhooksWorkspaceWidget,
   formatTriggerDateTime,
   getJobStatusTone,
-  getTriggerKindIcon,
 } from '../components/widgets/WebhooksWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
@@ -29,15 +50,47 @@ export interface WebhooksPageProps {
   onSelectTrigger: (triggerId: string | undefined) => void;
 }
 
-type TriggerKindTab = 'all' | TriggerKind;
+type TriggerCategory = 'all' | TriggerKind | 'paused';
 
-const TRIGGER_TABS: { id: TriggerKindTab; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'data', label: 'Data' },
-  { id: 'auth', label: 'Auth' },
-  { id: 'schedule', label: 'Schedule' },
-  { id: 'endpoint', label: 'Endpoint' },
+const CATEGORY_LABELS: Record<TriggerCategory, string> = {
+  all: 'All triggers',
+  data: 'Data',
+  auth: 'Auth',
+  schedule: 'Schedule',
+  endpoint: 'Endpoint',
+  paused: 'Paused',
+};
+
+const TRIGGERS_VIEW_MODE_STORAGE_KEY = 'freebase:triggers:view-mode';
+
+const TRIGGERS_VIEW_MODE_OPTIONS: readonly ViewModeOption<TriggersViewMode>[] = [
+  { value: 'grid', label: 'Grid view', icon: 'layout-dashboard' },
+  { value: 'list', label: 'List view', icon: 'list' },
 ];
+
+function loadTriggersViewMode(): TriggersViewMode {
+  try {
+    const stored = localStorage.getItem(TRIGGERS_VIEW_MODE_STORAGE_KEY);
+    if (stored === 'grid' || stored === 'list') return stored;
+  } catch {
+    /* ignore storage errors */
+  }
+  return 'grid';
+}
+
+function matchesCategory(
+  trigger: SystemTriggerRecord,
+  category: TriggerCategory,
+): boolean {
+  switch (category) {
+    case 'all':
+      return true;
+    case 'paused':
+      return !trigger.enabled;
+    default:
+      return trigger.kind === category;
+  }
+}
 
 const INSPECTOR_TABS = [{ id: 'details', label: 'Delivery', icon: 'activity' }];
 
@@ -56,11 +109,23 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const shellProps = useAdminShellProps('webhooks');
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<TriggerKindTab>('all');
+  const [activeCategory, setActiveCategory] = useState<TriggerCategory>('all');
   const [search, setSearch] = useState('');
+  const [triggerFilters, setTriggerFilters] = useState<FilterGroupValue | null>(null);
+  const [triggerSort, setTriggerSort] = useState<CollectionSortRule | null>(null);
+  const [viewMode, setViewMode] = useState<TriggersViewMode>(loadTriggersViewMode);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<SystemJobRecord | null>(null);
   const [retryingJob, setRetryingJob] = useState(false);
+
+  const handleViewModeChange = (nextMode: TriggersViewMode) => {
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(TRIGGERS_VIEW_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      /* ignore storage errors */
+    }
+  };
 
   const triggersQuery = useQuery({
     queryKey: queryKeys.triggers,
@@ -81,19 +146,34 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const allTables = useMemo(() => schemaQuery.data?.tables ?? [], [schemaQuery.data]);
   const allUsers = useMemo(() => usersQuery.data?.data ?? [], [usersQuery.data]);
 
-  const firstTriggerId = allTriggers.at(0)?.id;
-
-  useEffect(() => {
-    if (triggerId === undefined && firstTriggerId !== undefined) {
-      onSelectTrigger(firstTriggerId);
+  const triggerStats = useMemo(() => {
+    let data = 0;
+    let auth = 0;
+    let schedule = 0;
+    let endpoint = 0;
+    let paused = 0;
+    for (const t of allTriggers) {
+      if (t.kind === 'data') data += 1;
+      else if (t.kind === 'auth') auth += 1;
+      else if (t.kind === 'schedule') schedule += 1;
+      else endpoint += 1;
+      if (!t.enabled) paused += 1;
     }
-  }, [triggerId, firstTriggerId, onSelectTrigger]);
+    return {
+      all: allTriggers.length,
+      data,
+      auth,
+      schedule,
+      endpoint,
+      paused,
+    };
+  }, [allTriggers]);
 
   const selectedTrigger = useMemo(() => {
-    if (triggerId !== undefined) {
-      return allTriggers.find((t) => t.id === triggerId) ?? null;
+    if (!triggerId) {
+      return null;
     }
-    return allTriggers.at(0) ?? null;
+    return allTriggers.find((t) => t.id === triggerId) ?? null;
   }, [allTriggers, triggerId]);
 
   useEffect(() => {
@@ -102,8 +182,11 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
 
   const filteredTriggers = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return allTriggers.filter((t) => {
-      if (activeTab !== 'all' && t.kind !== activeTab) {
+    const matched = allTriggers.filter((t) => {
+      if (!matchesCategory(t, activeCategory)) {
+        return false;
+      }
+      if (!matchesCollectionFilter(t, triggerFilters)) {
         return false;
       }
       if (query.length === 0) {
@@ -115,24 +198,73 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       const inUrl = t.target_url.toLowerCase().includes(query);
       return inName || inSlug || inTable || inUrl;
     });
-  }, [allTriggers, activeTab, search]);
+    return sortCollection(matched, triggerSort);
+  }, [allTriggers, activeCategory, search, triggerFilters, triggerSort]);
 
-  const sidebarRows = useMemo<SidebarRow[]>(
-    () =>
-      filteredTriggers.map((t) => ({
-        id: t.id,
-        icon: <Icon name={getTriggerKindIcon(t.kind)} size={14} />,
-        label: t.name,
-        active: t.id === selectedTrigger?.id,
-        onClick: () => onSelectTrigger(t.id),
-      })),
-    [filteredTriggers, selectedTrigger?.id, onSelectTrigger],
+  const categoryRows = useMemo<SidebarRow[]>(
+    () => [
+      {
+        id: 'all',
+        label: 'All triggers',
+        icon: <Icon name="repeat" size={14} />,
+        badge: triggerStats.all,
+        active: activeCategory === 'all',
+        onClick: () => setActiveCategory('all'),
+      },
+      {
+        id: 'data',
+        label: 'Data',
+        icon: <Icon name="database" size={14} />,
+        badge: triggerStats.data,
+        active: activeCategory === 'data',
+        onClick: () => setActiveCategory('data'),
+      },
+      {
+        id: 'auth',
+        label: 'Auth',
+        icon: <Icon name="shield" size={14} />,
+        badge: triggerStats.auth,
+        active: activeCategory === 'auth',
+        onClick: () => setActiveCategory('auth'),
+      },
+      {
+        id: 'schedule',
+        label: 'Schedule',
+        icon: <Icon name="clock" size={14} />,
+        badge: triggerStats.schedule,
+        active: activeCategory === 'schedule',
+        onClick: () => setActiveCategory('schedule'),
+      },
+      {
+        id: 'endpoint',
+        label: 'Endpoint',
+        icon: <Icon name="globe" size={14} />,
+        badge: triggerStats.endpoint,
+        active: activeCategory === 'endpoint',
+        onClick: () => setActiveCategory('endpoint'),
+      },
+      {
+        id: 'paused',
+        label: 'Paused',
+        icon: <Icon name="pause-circle" size={14} />,
+        badge: triggerStats.paused,
+        active: activeCategory === 'paused',
+        onClick: () => setActiveCategory('paused'),
+      },
+    ],
+    [triggerStats, activeCategory],
   );
 
-  const handleTriggerDeleted = (deletedTriggerId: string) => {
-    const nextTrigger = allTriggers.find((t) => t.id !== deletedTriggerId);
+  const handleTriggerDeletedFromOverlay = () => {
     setSelectedJob(null);
-    onSelectTrigger(nextTrigger?.id);
+    onSelectTrigger(undefined);
+  };
+
+  const handleTriggerDeletedFromBrowser = (deletedTriggerId: string) => {
+    if (triggerId === deletedTriggerId) {
+      setSelectedJob(null);
+      onSelectTrigger(undefined);
+    }
   };
 
   const handleInspectorRetry = async () => {
@@ -155,8 +287,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry-error',
         variant: 'warning',
-        message:
-          err instanceof Error ? `Retry failed: ${err.message}` : 'Retry failed.',
+        message: err instanceof Error ? `Retry failed: ${err.message}` : 'Retry failed.',
       });
     } finally {
       setRetryingJob(false);
@@ -246,16 +377,72 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
     ];
   }, [selectedJob]);
 
-  const triggersErrorMessage = triggersQuery.error
-    ? triggersQuery.error.message
-    : null;
+  const triggersErrorMessage = triggersQuery.error ? triggersQuery.error.message : null;
+  const hasActiveFilters =
+    activeCategory !== 'all' ||
+    search.trim().length > 0 ||
+    Boolean(triggerFilters && triggerFilters.children.length > 0);
+
+  const focusOverlayNode = selectedTrigger ? (
+    <FocusPointOverlay
+      open
+      fullWidth
+      backLabel="Back to Triggers"
+      ariaLabel={`Edit ${selectedTrigger.name}`}
+      onClose={() => {
+        setSelectedJob(null);
+        onSelectTrigger(undefined);
+      }}
+    >
+      <WebhooksWorkspaceWidget
+        trigger={selectedTrigger}
+        tables={allTables}
+        users={allUsers}
+        isLoading={triggersQuery.isLoading}
+        loadError={triggersErrorMessage}
+        onRetryLoad={() => void triggersQuery.refetch()}
+        onCreateTriggerClick={() => setCreateModalOpen(true)}
+        onTriggerDeleted={handleTriggerDeletedFromOverlay}
+        selectedJobId={selectedJob?.id}
+        onSelectJob={(job) => setSelectedJob(job)}
+        onJobUpdated={(updated) => {
+          setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
+        }}
+        onJobDeleted={(deletedId) => {
+          setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
+        }}
+      />
+    </FocusPointOverlay>
+  ) : undefined;
 
   return (
     <AdminAppShell
       {...shellProps}
+      topBarBanner={
+        triggersErrorMessage ? (
+          <AlertBanner
+            variant="warning"
+            action={{
+              label: 'Retry',
+              onClick: () => {
+                void triggersQuery.refetch();
+              },
+            }}
+          >
+            Failed to load triggers: {triggersErrorMessage}
+          </AlertBanner>
+        ) : undefined
+      }
       sideBar={
         <ModuleSidebar
           title="Webhooks"
+          titleAccessory={
+            <ViewModeToggle
+              options={TRIGGERS_VIEW_MODE_OPTIONS}
+              value={viewMode}
+              onChange={handleViewModeChange}
+            />
+          }
           headerAction={
             <IconButton
               icon="plus"
@@ -265,35 +452,59 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
               onClick={() => setCreateModalOpen(true)}
             />
           }
-          tabs={TRIGGER_TABS}
-          activeTab={activeTab}
-          onTabChange={(id) => {
-            if (
-              id === 'all' ||
-              id === 'data' ||
-              id === 'auth' ||
-              id === 'schedule' ||
-              id === 'endpoint'
-            ) {
-              setActiveTab(id);
-            }
-          }}
           searchPlaceholder="Search triggers…"
           searchValue={search}
           onSearchChange={setSearch}
-          rows={sidebarRows}
-          emptyMessage={
-            triggersQuery.isLoading
-              ? 'Loading triggers…'
-              : triggersQuery.isError
-                ? 'Failed to load triggers'
-                : 'No matching triggers'
-          }
+          collectionFilter={{
+            value: triggerFilters,
+            fields: [
+              {
+                id: 'name',
+                label: 'Name',
+                type: 'text',
+                operators: ['_icontains', '_starts_with', '_eq'],
+              },
+              {
+                id: 'kind',
+                label: 'Kind',
+                type: 'enum',
+                operators: ['_eq', '_neq'],
+                choices: [
+                  { label: 'Data', value: 'data' },
+                  { label: 'Auth', value: 'auth' },
+                  { label: 'Schedule', value: 'schedule' },
+                  { label: 'Endpoint', value: 'endpoint' },
+                ],
+              },
+              {
+                id: 'enabled',
+                label: 'Enabled',
+                type: 'boolean',
+                operators: ['_eq'],
+              },
+              {
+                id: 'table_name',
+                label: 'Table',
+                type: 'text',
+                operators: ['_icontains', '_eq'],
+              },
+            ] satisfies readonly FilterFieldDefinition[],
+            onChange: setTriggerFilters,
+          }}
+          collectionSort={{
+            value: triggerSort,
+            fields: [
+              { id: 'name', label: 'Name', kind: 'alpha' },
+              { id: 'kind', label: 'Kind', kind: 'alpha' },
+              { id: 'enabled', label: 'Enabled', kind: 'alpha' },
+            ] satisfies readonly CollectionSortField[],
+            onChange: setTriggerSort,
+            label: 'Sort triggers',
+          }}
+          rows={categoryRows}
         />
       }
-      inspectorTitle={
-        selectedJob ? `Delivery ${selectedJob.id.slice(0, 8)}` : 'Delivery'
-      }
+      inspectorTitle={selectedJob ? `Delivery ${selectedJob.id.slice(0, 8)}` : 'Delivery'}
       inspectorOpen={Boolean(selectedJob)}
       onInspectorOpenChange={(open) => {
         if (!open) {
@@ -328,10 +539,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                             gap: 'var(--space-xs)',
                           }}
                         >
-                          <Icon
-                            name={retryingJob ? 'loader' : 'rotate-cw'}
-                            size={14}
-                          />
+                          <Icon name={retryingJob ? 'loader' : 'rotate-cw'} size={14} />
                           <span>{retryingJob ? 'Retrying…' : 'Retry Job'}</span>
                         </span>
                       </Button>
@@ -343,24 +551,24 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
             }
           : undefined
       }
+      focusOverlay={focusOverlayNode}
     >
-      <WebhooksWorkspaceWidget
-        trigger={selectedTrigger}
-        tables={allTables}
-        users={allUsers}
-        isLoading={triggersQuery.isLoading}
-        loadError={triggersErrorMessage}
-        onRetryLoad={() => void triggersQuery.refetch()}
+      <TriggersBrowserWidget
+        triggers={filteredTriggers}
+        totalTriggersCount={allTriggers.length}
+        categoryLabel={CATEGORY_LABELS[activeCategory]}
+        activeTriggerId={selectedTrigger?.id}
+        isLoading={triggersQuery.isPending}
+        viewMode={viewMode}
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={() => {
+          setActiveCategory('all');
+          setSearch('');
+          setTriggerFilters(null);
+        }}
+        onSelectTrigger={(nextId) => onSelectTrigger(nextId)}
         onCreateTriggerClick={() => setCreateModalOpen(true)}
-        onTriggerDeleted={handleTriggerDeleted}
-        selectedJobId={selectedJob?.id}
-        onSelectJob={(job) => setSelectedJob(job)}
-        onJobUpdated={(updated) => {
-          setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
-        }}
-        onJobDeleted={(deletedId) => {
-          setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
-        }}
+        onDeletedTrigger={handleTriggerDeletedFromBrowser}
       />
 
       <CreateTriggerModal

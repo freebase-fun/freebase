@@ -1,13 +1,4 @@
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
-import {
-  CollectionControls,
-  type CollectionSortField,
-  type CollectionSortRule,
-} from '@ds/components/inputs/CollectionControls';
-import {
-  ViewModeToggle,
-  type ViewModeOption,
-} from '@ds/components/inputs/ViewModeToggle';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -32,8 +23,7 @@ export interface UsersBrowserWidgetProps {
   categoryLabel: string;
   activeUserId?: string;
   isLoading: boolean;
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
+  viewMode: UsersViewMode;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
   onSelectUser: (userId: string) => void;
@@ -41,44 +31,8 @@ export interface UsersBrowserWidgetProps {
   onDeletedUser: (deletedId: string) => void;
 }
 
-const VIEW_MODE_STORAGE_KEY = 'freebase:users:view-mode';
-
-const SORT_FIELDS: readonly CollectionSortField[] = [
-  { id: 'created_at', label: 'Created', kind: 'date' },
-  { id: 'email', label: 'Email', kind: 'alpha' },
-  { id: 'kind', label: 'Type', kind: 'alpha' },
-  { id: 'status', label: 'Status', kind: 'alpha' },
-];
-
-const VIEW_MODE_OPTIONS: readonly ViewModeOption<UsersViewMode>[] = [
-  { value: 'grid', label: 'Grid view', icon: 'layout-dashboard' },
-  { value: 'list', label: 'List view', icon: 'list' },
-];
-
-function loadViewMode(): UsersViewMode {
-  try {
-    const stored = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    if (stored === 'grid' || stored === 'list') {
-      return stored;
-    }
-  } catch {
-    /* ignore storage errors */
-  }
-  return 'grid';
-}
-
-function saveViewMode(mode: UsersViewMode): void {
-  try {
-    localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
 function getUserDisplayName(user: SystemUserRecord): string {
-  return user.email && user.email.trim().length > 0
-    ? user.email
-    : 'Unnamed account';
+  return user.email && user.email.trim().length > 0 ? user.email : 'Unnamed account';
 }
 
 function getUserInitial(user: SystemUserRecord): string {
@@ -97,8 +51,7 @@ function formatShortDate(iso: string): string {
   return date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   });
 }
 
@@ -108,8 +61,7 @@ export function UsersBrowserWidget({
   categoryLabel,
   activeUserId,
   isLoading,
-  searchQuery,
-  onSearchChange,
+  viewMode,
   hasActiveFilters,
   onClearFilters,
   onSelectUser,
@@ -119,17 +71,7 @@ export function UsersBrowserWidget({
   const queryClient = useQueryClient();
   const signedInUserId = useAuthStore((s) => s.user?.id);
 
-  const [sortRule, setSortRule] = useState<CollectionSortRule | null>({
-    fieldId: 'created_at',
-    direction: 'desc',
-  });
-  const [viewMode, setViewMode] = useState<UsersViewMode>(loadViewMode);
   const [deleteTarget, setDeleteTarget] = useState<SystemUserRecord | null>(null);
-
-  const handleViewModeChange = (nextMode: UsersViewMode) => {
-    setViewMode(nextMode);
-    saveViewMode(nextMode);
-  };
 
   const deleteMutation = useMutation({
     mutationFn: (target: SystemUserRecord) => deleteUser(target.id),
@@ -155,36 +97,7 @@ export function UsersBrowserWidget({
     },
   });
 
-  const sortedUsers = useMemo(() => {
-    if (!sortRule) {
-      return users;
-    }
-    const dir = sortRule.direction === 'asc' ? 1 : -1;
-    const list = [...users];
-    list.sort((a, b) => {
-      if (sortRule.fieldId === 'created_at') {
-        return (
-          (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) *
-          dir
-        );
-      }
-      if (sortRule.fieldId === 'email') {
-        return (
-          getUserDisplayName(a).localeCompare(getUserDisplayName(b), undefined, {
-            sensitivity: 'base',
-          }) * dir
-        );
-      }
-      if (sortRule.fieldId === 'kind') {
-        return a.kind.localeCompare(b.kind) * dir;
-      }
-      if (sortRule.fieldId === 'status') {
-        return a.status.localeCompare(b.status) * dir;
-      }
-      return 0;
-    });
-    return list;
-  }, [users, sortRule]);
+  const sortedUsers = users;
 
   const tableColumns = useMemo<DataColumn<SystemUserRecord>[]>(
     () => [
@@ -212,9 +125,7 @@ export function UsersBrowserWidget({
                   <span className={styles.rowTitle} title={displayName}>
                     {displayName}
                   </span>
-                  {isSelf ? (
-                    <Chip label="You" tone="neutral" small outlined />
-                  ) : null}
+                  {isSelf ? <Chip label="You" tone="neutral" small outlined /> : null}
                 </div>
                 <span className={styles.rowSubname} title={user.id}>
                   {user.id.slice(0, 8)}
@@ -277,10 +188,7 @@ export function UsersBrowserWidget({
           const displayName = getUserDisplayName(user);
           const isSelf = signedInUserId === user.id;
           return (
-            <div
-              className={styles.rowActionGroup}
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className={styles.rowActionGroup} onClick={(e) => e.stopPropagation()}>
               <IconButton
                 icon="pencil"
                 size="sm"
@@ -316,43 +224,15 @@ export function UsersBrowserWidget({
     [onSelectUser, signedInUserId],
   );
 
+  const isBleedTable =
+    !isLoading && totalUsersCount > 0 && sortedUsers.length > 0 && viewMode === 'list';
+
   return (
     <div className={styles.workspace}>
       <ModuleWorkspace
-        layout="padded"
+        layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${sortedUsers.length} ${sortedUsers.length === 1 ? 'user' : 'users'}`}
-        actions={
-          <Button type="button" kind="primary" small onClick={onCreateUserClick}>
-            <span className={styles.buttonInner}>
-              <Icon name="user-plus" size={14} />
-              <span>New user</span>
-            </span>
-          </Button>
-        }
-        toolbar={
-          <CollectionControls
-            search={{
-              value: searchQuery,
-              onChange: onSearchChange,
-              placeholder: 'Search users…',
-              label: 'Search users',
-            }}
-            sort={{
-              value: sortRule,
-              fields: SORT_FIELDS,
-              onChange: setSortRule,
-              label: 'Sort users',
-            }}
-          />
-        }
-        toolbarEnd={
-          <ViewModeToggle
-            options={VIEW_MODE_OPTIONS}
-            value={viewMode}
-            onChange={handleViewModeChange}
-          />
-        }
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -406,9 +286,7 @@ export function UsersBrowserWidget({
                   role="button"
                   tabIndex={0}
                   aria-pressed={isSelected}
-                  className={
-                    isSelected ? styles.gridCardSelected : styles.gridCard
-                  }
+                  className={isSelected ? styles.gridCardSelected : styles.gridCard}
                   onClick={() => onSelectUser(user.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -421,9 +299,7 @@ export function UsersBrowserWidget({
                     <div className={styles.cardIdentity}>
                       <span
                         className={
-                          user.kind === 'ai'
-                            ? styles.avatarBadgeAi
-                            : styles.avatarBadge
+                          user.kind === 'ai' ? styles.avatarBadgeAi : styles.avatarBadge
                         }
                         aria-hidden
                       >
@@ -494,9 +370,7 @@ export function UsersBrowserWidget({
                       active={suspended}
                       outlined={!suspended}
                     />
-                    {isSelf ? (
-                      <Chip label="You" tone="neutral" small outlined />
-                    ) : null}
+                    {isSelf ? <Chip label="You" tone="neutral" small outlined /> : null}
                   </div>
 
                   <div className={styles.cardFooter}>
@@ -508,6 +382,8 @@ export function UsersBrowserWidget({
           </div>
         ) : (
           <DataTable<SystemUserRecord>
+            bleed
+            stickyHeader
             columns={tableColumns}
             rows={sortedUsers}
             rowKey={(user) => user.id}

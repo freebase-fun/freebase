@@ -1,13 +1,4 @@
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
-import {
-  CollectionControls,
-  type CollectionSortField,
-  type CollectionSortRule,
-} from '@ds/components/inputs/CollectionControls';
-import {
-  ViewModeToggle,
-  type ViewModeOption,
-} from '@ds/components/inputs/ViewModeToggle';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -17,7 +8,14 @@ import { IconButton } from '@ds/components/primitives/IconButton';
 import { Text } from '@ds/components/primitives/Text';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type DragEvent, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type DragEvent,
+  type RefObject,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { deleteFile, fetchFileContentBlob, uploadFile } from '../../api/files';
 import { queryKeys } from '../../api/query-keys';
 import type { SystemFileRecord } from '../../api/types';
@@ -37,8 +35,8 @@ export interface FilesWorkspaceWidgetProps {
   categoryLabel: string;
   activeFileId?: string;
   isLoading: boolean;
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
+  viewMode: FilesViewMode;
+  fileInputRef?: RefObject<HTMLInputElement | null>;
   onClearFilters: () => void;
   hasActiveFilters: boolean;
   onSelectFile: (fileId: string) => void;
@@ -46,43 +44,8 @@ export interface FilesWorkspaceWidgetProps {
   onDeletedFile: (deletedId: string) => void;
 }
 
-const VIEW_MODE_STORAGE_KEY = 'freebase:files:view-mode';
-
-const SORT_FIELDS: readonly CollectionSortField[] = [
-  { id: 'created_at', label: 'Date', kind: 'date' },
-  { id: 'name', label: 'Name', kind: 'alpha' },
-  { id: 'size_bytes', label: 'Size', kind: 'numeric' },
-];
-
-const VIEW_MODE_OPTIONS: readonly ViewModeOption<FilesViewMode>[] = [
-  { value: 'grid', label: 'Grid view', icon: 'layout-dashboard' },
-  { value: 'list', label: 'List view', icon: 'list' },
-];
-
-function loadViewMode(): FilesViewMode {
-  try {
-    const stored = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    if (stored === 'grid' || stored === 'list') {
-      return stored;
-    }
-  } catch {
-    /* ignore storage errors */
-  }
-  return 'grid';
-}
-
-function saveViewMode(mode: FilesViewMode): void {
-  try {
-    localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
 function getDisplayName(file: SystemFileRecord): string {
-  return file.title && file.title.trim().length > 0
-    ? file.title
-    : file.original_filename;
+  return file.title && file.title.trim().length > 0 ? file.title : file.original_filename;
 }
 
 function formatShortDate(iso: string): string {
@@ -93,8 +56,7 @@ function formatShortDate(iso: string): string {
   return date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   });
 }
 
@@ -104,8 +66,8 @@ export function FilesWorkspaceWidget({
   categoryLabel,
   activeFileId,
   isLoading,
-  searchQuery,
-  onSearchChange,
+  viewMode,
+  fileInputRef: externalFileInputRef,
   onClearFilters,
   hasActiveFilters,
   onSelectFile,
@@ -113,21 +75,12 @@ export function FilesWorkspaceWidget({
   onDeletedFile,
 }: FilesWorkspaceWidgetProps) {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const internalFileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = externalFileInputRef ?? internalFileInputRef;
   const dragDepthRef = useRef(0);
 
-  const [sortRule, setSortRule] = useState<CollectionSortRule | null>({
-    fieldId: 'created_at',
-    direction: 'desc',
-  });
-  const [viewMode, setViewMode] = useState<FilesViewMode>(loadViewMode);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SystemFileRecord | null>(null);
-
-  const handleViewModeChange = (nextMode: FilesViewMode) => {
-    setViewMode(nextMode);
-    saveViewMode(nextMode);
-  };
 
   const uploadMutation = useMutation({
     mutationFn: async (incomingFiles: File[]) => {
@@ -157,9 +110,7 @@ export function FilesWorkspaceWidget({
         id: 'files-upload',
         variant: 'warning',
         message:
-          err instanceof Error
-            ? `Upload failed: ${err.message}`
-            : 'File upload failed.',
+          err instanceof Error ? `Upload failed: ${err.message}` : 'File upload failed.',
       });
     },
   });
@@ -204,40 +155,12 @@ export function FilesWorkspaceWidget({
         id: 'file-download-error',
         variant: 'warning',
         message:
-          err instanceof Error
-            ? `Download failed: ${err.message}`
-            : 'Download failed.',
+          err instanceof Error ? `Download failed: ${err.message}` : 'Download failed.',
       });
     }
   }, []);
 
-  const sortedFiles = useMemo(() => {
-    if (!sortRule) {
-      return files;
-    }
-    const dir = sortRule.direction === 'asc' ? 1 : -1;
-    const list = [...files];
-    list.sort((a, b) => {
-      if (sortRule.fieldId === 'created_at') {
-        return (
-          (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) *
-          dir
-        );
-      }
-      if (sortRule.fieldId === 'name') {
-        return (
-          getDisplayName(a).localeCompare(getDisplayName(b), undefined, {
-            sensitivity: 'base',
-          }) * dir
-        );
-      }
-      if (sortRule.fieldId === 'size_bytes') {
-        return (Number(a.size_bytes) - Number(b.size_bytes)) * dir;
-      }
-      return 0;
-    });
-    return list;
-  }, [files, sortRule]);
+  const sortedFiles = files;
 
   const tableColumns = useMemo<DataColumn<SystemFileRecord>[]>(
     () => [
@@ -259,10 +182,7 @@ export function FilesWorkspaceWidget({
                   {displayName}
                 </span>
                 {hasDistinctTitle ? (
-                  <span
-                    className={styles.rowSubname}
-                    title={file.original_filename}
-                  >
+                  <span className={styles.rowSubname} title={file.original_filename}>
                     {file.original_filename}
                   </span>
                 ) : null}
@@ -383,6 +303,9 @@ export function FilesWorkspaceWidget({
     }
   };
 
+  const isBleedTable =
+    !isLoading && totalFilesCount > 0 && sortedFiles.length > 0 && viewMode === 'list';
+
   return (
     <div
       className={styles.workspace}
@@ -406,48 +329,9 @@ export function FilesWorkspaceWidget({
       />
 
       <ModuleWorkspace
-        layout="padded"
+        layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${sortedFiles.length} ${sortedFiles.length === 1 ? 'file' : 'files'}`}
-        actions={
-          <Button
-            type="button"
-            small
-            disabled={uploadMutation.isPending}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <span className={styles.buttonInner}>
-              <Icon
-                name={uploadMutation.isPending ? 'loader' : 'plus'}
-                size={14}
-              />
-              <span>{uploadMutation.isPending ? 'Adding…' : 'New file'}</span>
-            </span>
-          </Button>
-        }
-        toolbar={
-          <CollectionControls
-            search={{
-              value: searchQuery,
-              onChange: onSearchChange,
-              placeholder: 'Search files…',
-              label: 'Search files',
-            }}
-            sort={{
-              value: sortRule,
-              fields: SORT_FIELDS,
-              onChange: setSortRule,
-              label: 'Sort files',
-            }}
-          />
-        }
-        toolbarEnd={
-          <ViewModeToggle
-            options={VIEW_MODE_OPTIONS}
-            value={viewMode}
-            onChange={handleViewModeChange}
-          />
-        }
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -492,10 +376,7 @@ export function FilesWorkspaceWidget({
             {sortedFiles.map((file) => {
               const isSelected = file.id === activeFileId;
               const displayName = getDisplayName(file);
-              const extension = getFileExtension(
-                file.original_filename,
-                file.mime_type,
-              );
+              const extension = getFileExtension(file.original_filename, file.mime_type);
 
               return (
                 <div
@@ -503,9 +384,7 @@ export function FilesWorkspaceWidget({
                   role="button"
                   tabIndex={0}
                   aria-pressed={isSelected}
-                  className={
-                    isSelected ? styles.gridCardSelected : styles.gridCard
-                  }
+                  className={isSelected ? styles.gridCardSelected : styles.gridCard}
                   onClick={() => onSelectFile(file.id)}
                   onDoubleClick={() => onOpenPreview(file.id)}
                   onKeyDown={(e) => {
@@ -569,6 +448,8 @@ export function FilesWorkspaceWidget({
           </div>
         ) : (
           <DataTable<SystemFileRecord>
+            bleed
+            stickyHeader
             columns={tableColumns}
             rows={sortedFiles}
             rowKey={(file) => file.id}

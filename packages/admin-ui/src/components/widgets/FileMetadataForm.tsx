@@ -200,9 +200,7 @@ export function FileMetadataForm({
         id: 'file-action-error',
         variant: 'warning',
         message:
-          err instanceof Error
-            ? `Download failed: ${err.message}`
-            : 'Download failed.',
+          err instanceof Error ? `Download failed: ${err.message}` : 'Download failed.',
       });
     } finally {
       setDownloading(false);

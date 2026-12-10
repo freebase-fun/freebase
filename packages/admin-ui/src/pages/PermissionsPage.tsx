@@ -1,3 +1,15 @@
+import type {
+  CollectionSortField,
+  CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
@@ -29,6 +41,25 @@ export interface PermissionsPageProps {
 
 const VIRTUAL_ADMIN_ROLE_NAME = 'admin';
 
+const ROLE_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
+  {
+    id: 'name',
+    label: 'Role name',
+    type: 'text',
+    operators: ['_icontains', '_starts_with', '_eq', '_neq'],
+  },
+  {
+    id: 'description',
+    label: 'Description',
+    type: 'text',
+    operators: ['_icontains', '_nempty', '_empty'],
+  },
+];
+
+const ROLE_SORT_FIELDS: readonly CollectionSortField[] = [
+  { id: 'name', label: 'Name', kind: 'alpha' },
+];
+
 export function PermissionsPage({
   role,
   table,
@@ -39,6 +70,8 @@ export function PermissionsPage({
   const queryClient = useQueryClient();
 
   const [roleSearch, setRoleSearch] = useState('');
+  const [roleFilters, setRoleFilters] = useState<FilterGroupValue | null>(null);
+  const [roleSort, setRoleSort] = useState<CollectionSortRule | null>(null);
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
   const [creatingPublic, setCreatingPublic] = useState(false);
   const [customRuleTarget, setCustomRuleTarget] = useState<{
@@ -180,14 +213,24 @@ export function PermissionsPage({
       });
     }
 
-    for (const r of sortedRoles) {
-      if (
-        query.length > 0 &&
-        !r.name.toLowerCase().includes(query) &&
-        !(r.description ?? '').toLowerCase().includes(query)
-      ) {
-        continue;
-      }
+    const visibleRoles = sortCollection(
+      sortedRoles.filter((r) => {
+        if (!matchesCollectionFilter(r, roleFilters)) {
+          return false;
+        }
+        if (
+          query.length > 0 &&
+          !r.name.toLowerCase().includes(query) &&
+          !(r.description ?? '').toLowerCase().includes(query)
+        ) {
+          return false;
+        }
+        return true;
+      }),
+      roleSort,
+    );
+
+    for (const r of visibleRoles) {
       const isPublic = r.name === 'public';
       rows.push({
         id: r.id,
@@ -202,6 +245,8 @@ export function PermissionsPage({
     return rows;
   }, [
     roleSearch,
+    roleFilters,
+    roleSort,
     isVirtualAdminSelected,
     rolesQuery.isLoading,
     rolesQuery.isError,
@@ -236,6 +281,17 @@ export function PermissionsPage({
           searchPlaceholder="Search roles..."
           searchValue={roleSearch}
           onSearchChange={setRoleSearch}
+          collectionFilter={{
+            value: roleFilters,
+            fields: ROLE_FILTER_FIELDS,
+            onChange: setRoleFilters,
+          }}
+          collectionSort={{
+            value: roleSort,
+            fields: ROLE_SORT_FIELDS,
+            onChange: setRoleSort,
+            label: 'Sort roles',
+          }}
           rows={sidebarRows}
           emptyMessage={
             rolesQuery.isLoading

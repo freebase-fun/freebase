@@ -32,7 +32,6 @@
 .labelRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-xs);
 }
 

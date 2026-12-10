@@ -567,7 +567,7 @@ export function DataExplorerWidget({
                     canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
                   }
                   canDeleteRow={canDeleteRow && Boolean(rowPkId)}
-                  onSaveCellValue={(nextVal) => saveCellValue(rowPkId, col.name, nextVal)}
+                  onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
                   onFilterByCell={handleFilterByCell}
                   onNavigateForeignKey={
                     fk

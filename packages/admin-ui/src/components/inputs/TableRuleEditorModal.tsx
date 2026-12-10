@@ -1,5 +1,4 @@
 import { parseFilterInput } from '@freebase-fun/filters';
-import { Tabs, type TabDef } from '@ds/components/inputs/Tabs';
 import { Button } from '@ds/components/primitives/Button';
 import { Checkbox } from '@ds/components/primitives/Checkbox';
 import { Icon } from '@ds/components/primitives/Icon';
@@ -1478,147 +1477,6 @@ export function TableRuleEditorModal({
   const resetKey = `${resetEpoch}:${role.id}:${table.name}:${action}`;
   const actionMeta = CRUD_ACTION_META[action];
 
-  const stepTabs: TabDef[] = [];
-
-  if (supportsRowFilter) {
-    stepTabs.push({
-      label: 'Item Permissions',
-      content: (
-        <FilterStepEditor
-          title="Item Permissions (rowFilter)"
-          subtitle={`Choose which items in ${table.name} this role is allowed to ${action}.`}
-          emptyMessage="No item filter — applies to all items"
-          jsonHint='CamelCase @freebase-fun/filters JSON. Example: { "author_id": { "_equals": "$USER_ID" } }'
-          table={table}
-          jsonText={rowFilterText}
-          onChangeJsonText={setRowFilterText}
-          parsedError={parsedRowFilter.error}
-          onIncompleteChange={setRowBuilderIncomplete}
-          disabled={busy}
-          resetKey={`row:${resetKey}`}
-        />
-      ),
-    });
-  }
-
-  if (supportsFieldPermissions) {
-    stepTabs.push({
-      label: 'Column Permissions',
-      content: (
-        <div className={styles.stepPane}>
-          <div className={styles.fieldsToolbar}>
-            <div className={styles.fieldsSummary}>
-              {columnMode === 'all' ? (
-                <>
-                  <span>All columns allowed</span>
-                  <span className={styles.wildcardBadge}>*</span>
-                </>
-              ) : (
-                <span>
-                  {`${checkedOrderedColumns.length} of ${allColumnNames.length} columns allowed`}
-                </span>
-              )}
-            </div>
-
-            <div className={styles.fieldsQuickActions}>
-              <button
-                type="button"
-                className={styles.actionPillBtn}
-                disabled={busy}
-                onClick={handleSelectAllFields}
-              >
-                Select All (*)
-              </button>
-              <button
-                type="button"
-                className={styles.actionPillBtn}
-                disabled={busy}
-                onClick={handleDeselectAllFields}
-              >
-                Deselect All
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.fieldsGrid}>
-            {allColumnNames.map((colName) => {
-              const colMeta = table.columns.find((c) => c.name === colName);
-              const isChecked = columnMode === 'all' || selectedColumns.has(colName);
-              const sqlBadge = colMeta ? colMeta.udtName || colMeta.type : 'secret';
-
-              return (
-                <div
-                  key={colName}
-                  className={`${styles.fieldItem}${isChecked ? ` ${styles.fieldItemChecked}` : ''}`}
-                >
-                  <div className={styles.fieldCheckWrap}>
-                    <Checkbox
-                      checked={isChecked}
-                      disabled={busy}
-                      label={colName}
-                      onChange={(checked) => handleToggleColumn(colName, checked)}
-                    />
-                  </div>
-                  <div className={styles.fieldBadges}>
-                    {colMeta?.isPrimaryKey ? (
-                      <span className={styles.pkBadge}>PK</span>
-                    ) : null}
-                    <span className={styles.sqlTypeBadge}>{sqlBadge}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <Reveal open={noColumnsSelected} duration={500}>
-            {noColumnsSelected ? (
-              <div className={styles.errorText}>
-                Select at least one column, or click Select All (*) to allow all columns.
-              </div>
-            ) : null}
-          </Reveal>
-
-          <span className={styles.hint}>
-            {columnMode === 'all' ? (
-              <>
-                Grants access to every column on{' '}
-                <code className={styles.codeInline}>{table.name}</code>, including columns
-                added in the future (<code className={styles.codeInline}>*</code>).
-              </>
-            ) : (
-              <>
-                Unchecking columns restricts{' '}
-                <code className={styles.codeInline}>{action}</code> to the explicitly
-                checked column list.
-              </>
-            )}
-          </span>
-        </div>
-      ),
-    });
-  }
-
-  if (supportsCheckFilter) {
-    stepTabs.push({
-      label: 'Column Validation',
-      content: (
-        <FilterStepEditor
-          title="Column Validation (checkFilter)"
-          subtitle={`Submitted values must satisfy these rules after ${action} before the write commits.`}
-          emptyMessage="No column validation — any submitted values allowed"
-          jsonHint='Verified against the resulting row on save. Example: { "author_id": { "_equals": "$USER_ID" } }'
-          table={table}
-          jsonText={checkFilterText}
-          onChangeJsonText={setCheckFilterText}
-          parsedError={parsedCheckFilter.error}
-          onIncompleteChange={setCheckBuilderIncomplete}
-          disabled={busy}
-          resetKey={`check:${resetKey}`}
-        />
-      ),
-    });
-  }
-
   return (
     <div className={styles.drawerRoot}>
       <div className={styles.scrollBody}>
@@ -1656,13 +1514,105 @@ export function TableRuleEditorModal({
           ) : null}
         </Reveal>
 
-        <div className={styles.tabsContainer}>
-          <Tabs
-            key={`${role.id}:${table.name}:${action}`}
-            tabs={stepTabs}
-            variant="underline"
-          />
-        </div>
+        {supportsRowFilter ? (
+          <div className={styles.sectionCard}>
+            <FilterStepEditor
+              title="Item Permissions (rowFilter)"
+              subtitle={`Choose which items in ${table.name} this role is allowed to ${action}.`}
+              emptyMessage="No item filter — applies to all items"
+              jsonHint='CamelCase @freebase-fun/filters JSON. Example: { "author_id": { "_equals": "$USER_ID" } }'
+              table={table}
+              jsonText={rowFilterText}
+              onChangeJsonText={setRowFilterText}
+              parsedError={parsedRowFilter.error}
+              onIncompleteChange={setRowBuilderIncomplete}
+              disabled={busy}
+              resetKey={`row:${resetKey}`}
+            />
+          </div>
+        ) : null}
+
+        {supportsFieldPermissions ? (
+          <div className={styles.sectionCard}>
+            <div className={styles.stepPane}>
+              <div className={styles.stepHeader}>
+                <div className={styles.stepTitleStack}>
+                  <span className={styles.stepTitle}>Column Permissions</span>
+                  <span className={styles.stepSubtitle}>
+                    Checked = granted to role · Unchecked = not granted to role
+                  </span>
+                </div>
+
+                <div className={styles.fieldsQuickActions}>
+                  <button
+                    type="button"
+                    className={styles.actionPillBtn}
+                    disabled={busy}
+                    onClick={handleSelectAllFields}
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.actionPillBtn}
+                    disabled={busy}
+                    onClick={handleDeselectAllFields}
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+
+              <div className={styles.fieldsGrid}>
+                {allColumnNames.map((colName) => {
+                  const colMeta = table.columns.find((c) => c.name === colName);
+                  const isChecked = columnMode === 'all' || selectedColumns.has(colName);
+                  const sqlBadge = colMeta ? colMeta.udtName || colMeta.type : 'secret';
+
+                  return (
+                    <div
+                      key={colName}
+                      className={`${styles.fieldItem}${isChecked ? ` ${styles.fieldItemChecked}` : ''}`}
+                    >
+                      <div className={styles.fieldCheckWrap}>
+                        <Checkbox
+                          checked={isChecked}
+                          disabled={busy}
+                          label={colName}
+                          onChange={(checked) => handleToggleColumn(colName, checked)}
+                        />
+                      </div>
+                      <div className={styles.fieldBadges}>
+                        {colMeta?.isPrimaryKey ? (
+                          <span className={styles.pkBadge}>PK</span>
+                        ) : null}
+                        <span className={styles.sqlTypeBadge}>{sqlBadge}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {supportsCheckFilter ? (
+          <div className={styles.sectionCard}>
+            <FilterStepEditor
+              title="Column Validation (checkFilter)"
+              subtitle={`Submitted values must satisfy these rules after ${action} before the write commits.`}
+              emptyMessage="No column validation — any submitted values allowed"
+              jsonHint='Verified against the resulting row on save. Example: { "author_id": { "_equals": "$USER_ID" } }'
+              table={table}
+              jsonText={checkFilterText}
+              onChangeJsonText={setCheckFilterText}
+              parsedError={parsedCheckFilter.error}
+              onIncompleteChange={setCheckBuilderIncomplete}
+              disabled={busy}
+              resetKey={`check:${resetKey}`}
+            />
+          </div>
+        ) : null}
 
         <Reveal open={Boolean(serverError)} duration={500}>
           {serverError ? (

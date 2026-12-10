@@ -1,16 +1,32 @@
 import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
+import type {
+  CollectionSortField,
+  CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
+import {
+  ViewModeToggle,
+  type ViewModeOption,
+} from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Icon } from '@ds/components/primitives/Icon';
+import { IconButton } from '@ds/components/primitives/IconButton';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { queryKeys } from '../api/query-keys';
-import { createTable, fetchSchema } from '../api/schema';
+import { fetchSchema } from '../api/schema';
 import type { ManagedTableMetadata } from '../api/types';
 import { SchemaInspectorPane } from '../components/displays/SchemaInspectorPane';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
-import { InlineCreateTableFooter } from '../components/inputs/InlineCreateTableFooter';
 import { SchemaCreateTableModal } from '../components/inputs/SchemaCreateTableModal';
 import { SchemaRelationshipModal } from '../components/inputs/SchemaRelationshipModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
@@ -24,11 +40,9 @@ export interface SchemaPageProps {
   onOpenTableData: (table: string) => void;
 }
 
-type SchemaSidebarTab = 'user' | 'all';
-
-const SIDEBAR_TABS: { id: SchemaSidebarTab; label: string }[] = [
-  { id: 'user', label: 'User Tables' },
-  { id: 'all', label: 'All (+ System)' },
+const SCHEMA_VIEW_OPTIONS: readonly ViewModeOption<'data' | 'schema'>[] = [
+  { value: 'data', label: 'Data view', icon: 'table' },
+  { value: 'schema', label: 'Schema view', icon: 'network' },
 ];
 
 export function SchemaPage({
@@ -53,7 +67,6 @@ export function SchemaPage({
     [schemaQuery.data?.warnings],
   );
 
-  const [sidebarTab, setSidebarTab] = useState<SchemaSidebarTab>('user');
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(Boolean(selectedTableName));
   const [focusRequestCounter, setFocusRequestCounter] = useState(0);
@@ -109,16 +122,23 @@ export function SchemaPage({
     [allTables, selectedTableName],
   );
 
-  // Sidebar table list filtered by tab + search query
+  const [sidebarFilters, setSidebarFilters] = useState<FilterGroupValue | null>(null);
+  const [sidebarSort, setSidebarSort] = useState<CollectionSortRule | null>(null);
+
+  // Sidebar table list grouped into collapsible App tables & System tables
   const sidebarRows = useMemo<SidebarRow[]>(() => {
     const query = sidebarSearch.trim().toLowerCase();
-    const tabFiltered =
-      sidebarTab === 'all' ? allTables : allTables.filter((t) => !t.isSystem);
-    const searchFiltered = query
-      ? tabFiltered.filter((t) => t.name.toLowerCase().includes(query))
-      : tabFiltered;
+    const getTableValue = (t: ManagedTableMetadata, fieldId: string): unknown => {
+      if (fieldId === 'columnCount') return t.columns.length;
+      return (t as unknown as Record<string, unknown>)[fieldId];
+    };
+    const filtered = (
+      query ? allTables.filter((t) => t.name.toLowerCase().includes(query)) : allTables
+    ).filter((t) => matchesCollectionFilter(t, sidebarFilters, getTableValue));
 
-    return searchFiltered.map((t) => ({
+    const sorted = sortCollection(filtered, sidebarSort, getTableValue);
+
+    const toRow = (t: ManagedTableMetadata): SidebarRow => ({
       id: t.name,
       label: t.name,
       icon: <Icon name={t.isView ? 'eye' : t.isSystem ? 'shield' : 'table'} size={14} />,
@@ -129,17 +149,45 @@ export function SchemaPage({
         setInspectorOpen(true);
         setFocusRequestCounter((c) => c + 1);
       },
-    }));
-  }, [allTables, sidebarTab, sidebarSearch, selectedTableName, onSelectTable]);
+    });
+
+    const appRows = sorted.filter((t) => !t.isSystem).map(toRow);
+    const systemRows = sorted.filter((t) => t.isSystem).map(toRow);
+
+    const groups: SidebarRow[] = [];
+    if (appRows.length > 0) {
+      groups.push({
+        id: 'app-tables',
+        label: 'App tables',
+        icon: <Icon name="table" size={14} />,
+        badge: appRows.length,
+        sortable: false,
+        children: appRows,
+      });
+    }
+    if (systemRows.length > 0) {
+      groups.push({
+        id: 'system-tables',
+        label: 'System tables',
+        icon: <Icon name="shield" size={14} />,
+        badge: systemRows.length,
+        sortable: false,
+        children: systemRows,
+      });
+    }
+    return groups;
+  }, [
+    allTables,
+    sidebarSearch,
+    sidebarFilters,
+    sidebarSort,
+    selectedTableName,
+    onSelectTable,
+  ]);
 
   // Visible tables on ERD canvas:
-  // - 'all': all tables
-  // - 'user': all user tables + selected table (if system) + any system_* table referenced by a visible FK or relation
+  // all app tables + selected table (if system) + any system_* table referenced by a visible FK or relation
   const visibleCanvasTables = useMemo<ManagedTableMetadata[]>(() => {
-    if (sidebarTab === 'all') {
-      return allTables;
-    }
-
     const baseSet = new Set<string>();
     for (const t of allTables) {
       if (!t.isSystem || t.name === selectedTableName) {
@@ -169,22 +217,7 @@ export function SchemaPage({
     }
 
     return allTables.filter((t) => baseSet.has(t.name) || referencedNames.has(t.name));
-  }, [allTables, sidebarTab, selectedTableName]);
-
-  const handleInlineCreateTable = useCallback(
-    async (name: string) => {
-      const created = await createTable({
-        name,
-        primaryKey: 'uuid',
-        timestamps: true,
-      });
-      await invalidateSchema();
-      onSelectTable(created.name);
-      setInspectorOpen(true);
-      setFocusRequestCounter((c) => c + 1);
-    },
-    [invalidateSchema, onSelectTable],
-  );
+  }, [allTables, selectedTableName]);
 
   const handleCanvasSelectTable = useCallback(
     (nextTable: string | undefined) => {
@@ -210,13 +243,62 @@ export function SchemaPage({
 
   const sideBarNode = (
     <ModuleSidebar
-      title="Schema"
-      tabs={SIDEBAR_TABS}
-      activeTab={sidebarTab}
-      onTabChange={(id) => setSidebarTab(id === 'all' ? 'all' : 'user')}
+      title="Tables"
+      titleAccessory={
+        <ViewModeToggle
+          options={SCHEMA_VIEW_OPTIONS}
+          value="schema"
+          ariaLabel="Switch between Data and Schema view"
+          onChange={(next) => {
+            if (next === 'data') {
+              onOpenTableData(
+                selectedTableName ?? allTables.find((t) => !t.isSystem)?.name ?? '',
+              );
+            }
+          }}
+        />
+      }
+      headerAction={
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="ghost"
+          label="New table"
+          onClick={() => setCreateTableModalOpen(true)}
+        />
+      }
+      persistKey="studio-tables"
+      defaultExpandedIds={['app-tables']}
       searchPlaceholder="Search tables..."
       searchValue={sidebarSearch}
       onSearchChange={setSidebarSearch}
+      collectionFilter={{
+        value: sidebarFilters,
+        fields: [
+          {
+            id: 'name',
+            label: 'Table name',
+            type: 'text',
+            operators: ['_icontains', '_starts_with', '_eq', '_neq'],
+          },
+          {
+            id: 'isView',
+            label: 'SQL View',
+            type: 'boolean',
+            operators: ['_eq'],
+          },
+        ] satisfies readonly FilterFieldDefinition[],
+        onChange: setSidebarFilters,
+      }}
+      collectionSort={{
+        value: sidebarSort,
+        fields: [
+          { id: 'name', label: 'Name', kind: 'alpha' },
+          { id: 'columnCount', label: 'Columns', kind: 'numeric' },
+        ] satisfies readonly CollectionSortField[],
+        onChange: setSidebarSort,
+        label: 'Sort tables',
+      }}
       rows={sidebarRows}
       emptyMessage={
         schemaQuery.isLoading
@@ -225,11 +307,8 @@ export function SchemaPage({
             ? 'Failed to load tables.'
             : sidebarSearch.trim()
               ? 'No tables match your search.'
-              : sidebarTab === 'user'
-                ? 'No user tables yet. Create one below.'
-                : 'No tables found.'
+              : 'No tables yet.'
       }
-      footer={<InlineCreateTableFooter onCreateTable={handleInlineCreateTable} />}
     />
   );
 

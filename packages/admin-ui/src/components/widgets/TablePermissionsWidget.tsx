@@ -1,6 +1,16 @@
 import {
   CollectionControls,
+  type CollectionSortField,
+  type CollectionSortRule,
 } from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
 import {
   PermissionsGrid,
   type PermissionsGridAction,
@@ -147,33 +157,53 @@ export function TablePermissionsWidget({
 
   const normalizedQuery = collectionSearch.trim().toLowerCase();
 
+  const [tableFilters, setTableFilters] = useState<FilterGroupValue | null>(null);
+  const [tableSort, setTableSort] = useState<CollectionSortRule | null>(null);
+
+  const tableValueGetter = (t: ManagedTableMetadata, fieldId: string): unknown => {
+    if (fieldId === 'scope') return t.isSystem ? 'system' : 'user';
+    if (fieldId === 'columnCount') return t.columns.length;
+    return (t as unknown as Record<string, unknown>)[fieldId];
+  };
+
   const filteredUserTables = useMemo(
     () =>
-      tables
-        .filter((t) => !t.isSystem)
-        .filter((t) =>
-          normalizedQuery.length === 0
-            ? true
-            : t.name.toLowerCase().includes(normalizedQuery),
-        ),
-    [tables, normalizedQuery],
+      sortCollection(
+        tables
+          .filter((t) => !t.isSystem)
+          .filter((t) =>
+            normalizedQuery.length === 0
+              ? true
+              : t.name.toLowerCase().includes(normalizedQuery),
+          )
+          .filter((t) => matchesCollectionFilter(t, tableFilters, tableValueGetter)),
+        tableSort,
+        tableValueGetter,
+      ),
+    [tables, normalizedQuery, tableFilters, tableSort],
   );
 
   const filteredSystemTables = useMemo(
     () =>
-      tables
-        .filter((t) => t.isSystem)
-        .filter((t) =>
-          normalizedQuery.length === 0
-            ? true
-            : t.name.toLowerCase().includes(normalizedQuery),
-        ),
-    [tables, normalizedQuery],
+      sortCollection(
+        tables
+          .filter((t) => t.isSystem)
+          .filter((t) =>
+            normalizedQuery.length === 0
+              ? true
+              : t.name.toLowerCase().includes(normalizedQuery),
+          )
+          .filter((t) => matchesCollectionFilter(t, tableFilters, tableValueGetter)),
+        tableSort,
+        tableValueGetter,
+      ),
+    [tables, normalizedQuery, tableFilters, tableSort],
   );
 
   const isSystemOpen =
     systemExpanded ||
-    (normalizedQuery.length > 0 &&
+    ((normalizedQuery.length > 0 ||
+      Boolean(tableFilters && tableFilters.children.length > 0)) &&
       filteredUserTables.length === 0 &&
       filteredSystemTables.length > 0);
 
@@ -720,6 +750,43 @@ export function TablePermissionsWidget({
               placeholder: 'Filter tables…',
               label: 'Filter tables',
             }}
+            filter={{
+              value: tableFilters,
+              fields: [
+                {
+                  id: 'name',
+                  label: 'Table name',
+                  type: 'text',
+                  operators: ['_icontains', '_starts_with', '_eq', '_neq'],
+                },
+                {
+                  id: 'scope',
+                  label: 'Scope',
+                  type: 'enum',
+                  operators: ['_eq', '_neq'],
+                  choices: [
+                    { label: 'User', value: 'user' },
+                    { label: 'System', value: 'system' },
+                  ],
+                },
+                {
+                  id: 'isView',
+                  label: 'SQL View',
+                  type: 'boolean',
+                  operators: ['_eq'],
+                },
+              ] satisfies readonly FilterFieldDefinition[],
+              onChange: setTableFilters,
+            }}
+            sort={{
+              value: tableSort,
+              fields: [
+                { id: 'name', label: 'Name', kind: 'alpha' },
+                { id: 'columnCount', label: 'Columns', kind: 'numeric' },
+              ] satisfies readonly CollectionSortField[],
+              onChange: setTableSort,
+              label: 'Sort tables',
+            }}
           />
         }
         notices={
@@ -731,7 +798,12 @@ export function TablePermissionsWidget({
                     <div className={styles.noticeRow}>
                       <p className={styles.noticeText}>{schemaError}</p>
                       {onRetrySchema ? (
-                        <Button type="button" kind="primary" small onClick={onRetrySchema}>
+                        <Button
+                          type="button"
+                          kind="primary"
+                          small
+                          onClick={onRetrySchema}
+                        >
                           Retry
                         </Button>
                       ) : null}

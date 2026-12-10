@@ -21,13 +21,7 @@ export interface FileThumbnailProps {
 }
 
 type PreviewKind =
-  | 'raster-image'
-  | 'audio'
-  | 'video'
-  | 'pdf'
-  | 'text'
-  | 'text-too-large'
-  | 'unsupported';
+  'raster-image' | 'audio' | 'video' | 'pdf' | 'text' | 'text-too-large' | 'unsupported';
 
 const SAFE_RASTER_MIMES = new Set([
   'image/png',
@@ -131,11 +125,7 @@ function resolvePreviewKind(mimeType: string, sizeBytes: string): PreviewKind {
   return 'unsupported';
 }
 
-export function FileThumbnail({
-  file,
-  size = 'md',
-  fit = 'cover',
-}: FileThumbnailProps) {
+export function FileThumbnail({ file, size = 'md', fit = 'cover' }: FileThumbnailProps) {
   const normalizedMime = normalizeBaseMimeType(file.mime_type);
   const numericSize = Number(file.size_bytes);
   const canLoadThumb =
@@ -272,8 +262,7 @@ export function FileQuickPreview({ file }: FileQuickPreviewProps) {
       store.pushNotification({
         id: 'file-preview-pdf-warning',
         variant: 'warning',
-        message:
-          'File header does not match PDF format — download to inspect safely.',
+        message: 'File header does not match PDF format — download to inspect safely.',
       });
     } else {
       store.dismissNotification('file-preview-pdf-warning');
@@ -490,11 +479,7 @@ export function FileQuickPreview({ file }: FileQuickPreviewProps) {
             </Text>
           </div>
         ) : previewKind === 'raster-image' && objectUrl ? (
-          <img
-            src={objectUrl}
-            alt={displayName}
-            className={styles.imagePreview}
-          />
+          <img src={objectUrl} alt={displayName} className={styles.imagePreview} />
         ) : previewKind === 'audio' && objectUrl ? (
           <audio controls src={objectUrl} className={styles.audioPreview} />
         ) : previewKind === 'video' && objectUrl ? (

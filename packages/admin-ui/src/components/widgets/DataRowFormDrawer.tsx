@@ -595,11 +595,7 @@ export function DataRowFormDrawer({
           name: col.name,
           label: col.name,
           type: 'select',
-          value: draft.isNull
-            ? NULL_SELECT_SENTINEL
-            : draft.boolVal
-              ? 'true'
-              : 'false',
+          value: draft.isNull ? NULL_SELECT_SENTINEL : draft.boolVal ? 'true' : 'false',
           options: [
             { label: 'null (unset)', value: NULL_SELECT_SENTINEL },
             { label: 'true', value: 'true' },

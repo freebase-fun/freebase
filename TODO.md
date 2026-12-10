@@ -5,7 +5,6 @@ AI Instructions:
   - Follow SemVer. Track changes as we go, flag whether each batch is a patch, minor, or major bump, and confirm the version bump with me before tagging/releasing.
 ---
 
-
 # TODO
 
 > Session rules: `.cursor/rules/todo/RULE.md`
@@ -33,19 +32,20 @@ AI Instructions:
 ### Admin UI Polish
 
 > goal: Check over every part of the UI and improve.
-  - [ ] Login
-    - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
-    - [ ] "Request access" flow on invite-only login (emails an admin)
-    - [ ] Full login card redesign polish
-  - [ ] Content — table-style data browsing & editing
-    - [x] Click-to-edit inline cells & shared column read-only locks (`ui_config` on `system_tables`)
-  - [x] File management
-  - [ ] Users
-  - [ ] Roles and Policies
-  - [ ] Webhooks
-  - [ ] Settings
-  - [ ] Docs
-        **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
+
+- [ ] Login
+  - [ ] Optional Clerk `<SignIn />` swap for Admin Studio when configured
+  - [ ] "Request access" flow on invite-only login (emails an admin)
+  - [ ] Full login card redesign polish
+- [ ] Content — table-style data browsing & editing
+  - [x] Click-to-edit inline cells & shared column read-only locks (`ui_config` on `system_tables`)
+- [x] File management
+- [ ] Users
+- [ ] Roles and Policies
+- [ ] Webhooks
+- [ ] Settings
+- [ ] Docs
+      **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
 
 ### Post-V1 Roadmap
 

@@ -1,4 +1,20 @@
 import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
+import type {
+  CollectionSortField,
+  CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
+import {
+  ViewModeToggle,
+  type ViewModeOption,
+} from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
@@ -10,7 +26,10 @@ import { queryKeys } from '../api/query-keys';
 import type { SystemUserRecord } from '../api/types';
 import { CreateUserModal } from '../components/inputs/CreateUserModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
-import { UsersBrowserWidget } from '../components/widgets/UsersBrowserWidget';
+import {
+  UsersBrowserWidget,
+  type UsersViewMode,
+} from '../components/widgets/UsersBrowserWidget';
 import { UsersWorkspaceWidget } from '../components/widgets/UsersWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
@@ -30,10 +49,7 @@ const CATEGORY_LABELS: Record<UserCategory, string> = {
   suspended: 'Suspended',
 };
 
-function matchesCategory(
-  user: SystemUserRecord,
-  category: UserCategory,
-): boolean {
+function matchesCategory(user: SystemUserRecord, category: UserCategory): boolean {
   switch (category) {
     case 'all':
       return true;
@@ -48,11 +64,85 @@ function matchesCategory(
   }
 }
 
+const USER_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
+  {
+    id: 'email',
+    label: 'Email',
+    type: 'text',
+    operators: ['_icontains', '_starts_with', '_eq', '_neq'],
+  },
+  {
+    id: 'kind',
+    label: 'Type',
+    type: 'enum',
+    operators: ['_eq', '_neq'],
+    choices: [
+      { label: 'Human', value: 'human' },
+      { label: 'AI Agent', value: 'ai' },
+    ],
+  },
+  {
+    id: 'is_admin',
+    label: 'Admin Access',
+    type: 'boolean',
+    operators: ['_eq'],
+  },
+  {
+    id: 'status',
+    label: 'Status',
+    type: 'enum',
+    operators: ['_eq', '_neq'],
+    choices: [
+      { label: 'Active', value: 'active' },
+      { label: 'Suspended', value: 'suspended' },
+    ],
+  },
+];
+
+const USER_SORT_FIELDS: readonly CollectionSortField[] = [
+  { id: 'created_at', label: 'Created', kind: 'date' },
+  { id: 'email', label: 'Email', kind: 'alpha' },
+  { id: 'kind', label: 'Type', kind: 'alpha' },
+  { id: 'status', label: 'Status', kind: 'alpha' },
+];
+
+const USERS_VIEW_MODE_STORAGE_KEY = 'freebase:users:view-mode';
+
+const USERS_VIEW_MODE_OPTIONS: readonly ViewModeOption<UsersViewMode>[] = [
+  { value: 'grid', label: 'Grid view', icon: 'layout-dashboard' },
+  { value: 'list', label: 'List view', icon: 'list' },
+];
+
+function loadUsersViewMode(): UsersViewMode {
+  try {
+    const stored = localStorage.getItem(USERS_VIEW_MODE_STORAGE_KEY);
+    if (stored === 'grid' || stored === 'list') return stored;
+  } catch {
+    /* ignore storage errors */
+  }
+  return 'grid';
+}
+
 export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
   const shellProps = useAdminShellProps('users');
   const [activeCategory, setActiveCategory] = useState<UserCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [userFilters, setUserFilters] = useState<FilterGroupValue | null>(null);
+  const [userSort, setUserSort] = useState<CollectionSortRule | null>({
+    fieldId: 'created_at',
+    direction: 'desc',
+  });
+  const [viewMode, setViewMode] = useState<UsersViewMode>(loadUsersViewMode);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+
+  const handleViewModeChange = (nextMode: UsersViewMode) => {
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(USERS_VIEW_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      /* ignore storage errors */
+    }
+  };
 
   const usersQuery = useQuery({
     queryKey: queryKeys.users(),
@@ -90,8 +180,11 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
 
   const filteredUsers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return allUsers.filter((user) => {
+    const matched = allUsers.filter((user) => {
       if (!matchesCategory(user, activeCategory)) {
+        return false;
+      }
+      if (!matchesCollectionFilter(user, userFilters)) {
         return false;
       }
       if (query.length === 0) {
@@ -102,7 +195,16 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
       const kindMatch = user.kind.toLowerCase().includes(query);
       return emailMatch || idMatch || kindMatch;
     });
-  }, [allUsers, activeCategory, searchQuery]);
+    return sortCollection(matched, userSort, (u, fieldId) => {
+      if (fieldId === 'created_at') {
+        return new Date(u.created_at).getTime();
+      }
+      if (fieldId === 'email') {
+        return u.email ?? '';
+      }
+      return (u as unknown as Record<string, unknown>)[fieldId];
+    });
+  }, [allUsers, activeCategory, searchQuery, userFilters, userSort]);
 
   const selectedUser = useMemo(() => {
     if (!userId) {
@@ -175,7 +277,9 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
 
   const usersErrorMessage = usersQuery.error ? usersQuery.error.message : null;
   const hasActiveFilters =
-    activeCategory !== 'all' || searchQuery.trim().length > 0;
+    activeCategory !== 'all' ||
+    searchQuery.trim().length > 0 ||
+    Boolean(userFilters && userFilters.children.length > 0);
 
   const focusOverlayNode = selectedUser ? (
     <FocusPointOverlay
@@ -217,6 +321,13 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
       sideBar={
         <ModuleSidebar
           title="Users"
+          titleAccessory={
+            <ViewModeToggle
+              options={USERS_VIEW_MODE_OPTIONS}
+              value={viewMode}
+              onChange={handleViewModeChange}
+            />
+          }
           headerAction={
             <IconButton
               icon="user-plus"
@@ -226,6 +337,20 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
               onClick={() => setCreateModalOpen(true)}
             />
           }
+          searchPlaceholder="Search users…"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          collectionFilter={{
+            value: userFilters,
+            fields: USER_FILTER_FIELDS,
+            onChange: setUserFilters,
+          }}
+          collectionSort={{
+            value: userSort,
+            fields: USER_SORT_FIELDS,
+            onChange: setUserSort,
+            label: 'Sort users',
+          }}
           rows={categoryRows}
         />
       }
@@ -237,12 +362,12 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
         categoryLabel={CATEGORY_LABELS[activeCategory]}
         activeUserId={selectedUser?.id}
         isLoading={usersQuery.isPending}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        viewMode={viewMode}
         hasActiveFilters={hasActiveFilters}
         onClearFilters={() => {
           setActiveCategory('all');
           setSearchQuery('');
+          setUserFilters(null);
         }}
         onSelectUser={(nextUserId) => onSelectUser(nextUserId)}
         onCreateUserClick={() => setCreateModalOpen(true)}

@@ -5,3 +5,8 @@
   background: var(--bg-page);
   color: var(--fg-default);
 }
+
+.accountAnchor {
+  display: inline-flex;
+  width: auto;
+}

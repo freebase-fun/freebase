@@ -665,11 +665,7 @@ export function UsersWorkspaceWidget({
 
   const headerActions = (
     <>
-      <span
-        className={styles.saveIndicator}
-        data-status={saveStatus}
-        aria-live="polite"
-      >
+      <span className={styles.saveIndicator} data-status={saveStatus} aria-live="polite">
         {statusLabel}
       </span>
 
@@ -765,12 +761,7 @@ export function UsersWorkspaceWidget({
         <Notice type="danger" title="Failed to load roles and policies">
           <div className={styles.noticeRow}>
             <p className={styles.noticeText}>{retainedAccessQueryError}</p>
-            <Button
-              type="button"
-              kind="primary"
-              small
-              onClick={handleRetryAccessQueries}
-            >
+            <Button type="button" kind="primary" small onClick={handleRetryAccessQueries}>
               Retry
             </Button>
           </div>
@@ -904,26 +895,30 @@ export function UsersWorkspaceWidget({
       readOnly: true,
       width: 'half',
     },
-    ...(user.kind === 'human'
-      ? [
-          {
-            name: 'new_password',
-            label: 'New Password',
-            type: 'password' as const,
-            value: newPassword,
-            placeholder: 'Leave blank to keep current (8+ chars)',
-            width: 'full' as const,
-            error: passwordTooShort
-              ? 'Password must be at least 8 characters.'
-              : undefined,
-            hint: 'Changing password revokes existing browser sessions.',
-            onChange: (next: unknown) => {
+    {
+      name: 'new_password',
+      label: 'New Password',
+      type: user.kind === 'human' ? 'password' : 'text',
+      value: user.kind === 'human' ? newPassword : 'Not applicable for AI agents',
+      placeholder: 'Leave blank to keep current (8+ chars)',
+      readOnly: user.kind !== 'human',
+      width: 'full',
+      error:
+        user.kind === 'human' && passwordTooShort
+          ? 'Password must be at least 8 characters.'
+          : undefined,
+      hint:
+        user.kind === 'human'
+          ? 'Changing password revokes existing browser sessions.'
+          : 'AI agents authenticate with a Static API Token instead of a password.',
+      onChange:
+        user.kind === 'human'
+          ? (next: unknown) => {
               setNewPassword(typeof next === 'string' ? next : '');
               setAccountError(null);
-            },
-          },
-        ]
-      : []),
+            }
+          : undefined,
+    },
     {
       name: 'api_token',
       label: 'Static API Token',
@@ -1042,28 +1037,40 @@ export function UsersWorkspaceWidget({
             </div>
           </Reveal>
 
-          {user.kind === 'ai' ? (
-            <div className={styles.mcpSnippetBlock}>
-              <div className={styles.mcpSnippetHeader}>
-                <span className={styles.mcpSnippetTitle}>Cursor / MCP Config</span>
-                <button
-                  type="button"
-                  className={styles.inlineCopyBtn}
-                  onClick={() => void handleCopyMcpConfig()}
-                >
-                  <Icon name={copiedMcpConfig ? 'check' : 'copy'} size={13} />
-                  <span>{copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}</span>
-                </button>
-              </div>
-              <pre className={styles.mcpSnippetCode}>
-                <code>{mcpConfigJson}</code>
-              </pre>
-              <span className={styles.hint}>
-                Paste into <code>~/.cursor/mcp.json</code> (global) or{' '}
-                <code>.cursor/mcp.json</code> (this project, gitignored).
-              </span>
+          <div
+            className={
+              user.kind === 'ai'
+                ? styles.mcpSnippetBlock
+                : `${styles.mcpSnippetBlock} ${styles.mcpSnippetBlockObsolete}`
+            }
+            aria-disabled={user.kind !== 'ai'}
+          >
+            <div className={styles.mcpSnippetHeader}>
+              <span className={styles.mcpSnippetTitle}>Cursor / MCP Config</span>
+              <button
+                type="button"
+                className={styles.inlineCopyBtn}
+                disabled={user.kind !== 'ai'}
+                onClick={() => void handleCopyMcpConfig()}
+              >
+                <Icon name={copiedMcpConfig ? 'check' : 'copy'} size={13} />
+                <span>{copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}</span>
+              </button>
             </div>
-          ) : null}
+            <pre className={styles.mcpSnippetCode}>
+              <code>{mcpConfigJson}</code>
+            </pre>
+            <span className={styles.hint}>
+              {user.kind === 'ai' ? (
+                <>
+                  Paste into <code>~/.cursor/mcp.json</code> (global) or{' '}
+                  <code>.cursor/mcp.json</code> (this project, gitignored).
+                </>
+              ) : (
+                'Not applicable for Human accounts — only used by AI Agent accounts.'
+              )}
+            </span>
+          </div>
         </div>
       ),
     },
@@ -1072,6 +1079,7 @@ export function UsersWorkspaceWidget({
   return (
     <>
       <ModuleWorkspace
+        className={styles.cardFit}
         icon={<Icon name={user.kind === 'ai' ? 'sparkles' : 'user'} size={16} />}
         title={user.email ?? 'Unnamed account'}
         badges={headerBadges}
@@ -1080,11 +1088,7 @@ export function UsersWorkspaceWidget({
         layout="padded"
       >
         <div className={styles.workspace}>
-          <RecordFormWidget
-            fields={fields}
-            readOnly={!isEditing}
-            disabled={isSaving}
-          />
+          <RecordFormWidget fields={fields} readOnly={!isEditing} disabled={isSaving} />
         </div>
       </ModuleWorkspace>
 

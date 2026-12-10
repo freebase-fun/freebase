@@ -1,3 +1,19 @@
+import type {
+  CollectionSortField,
+  CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
+import {
+  ViewModeToggle,
+  type ViewModeOption,
+} from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Card } from '@ds/components/primitives/Card';
@@ -5,6 +21,7 @@ import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
+import { IconButton } from '@ds/components/primitives/IconButton';
 import { Input } from '@ds/components/primitives/Input';
 import { Spinner } from '@ds/components/primitives/Spinner';
 import { Text } from '@ds/components/primitives/Text';
@@ -14,27 +31,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { queryKeys } from '../api/query-keys';
 import { createTable, deleteTable, fetchSchema, renameTable } from '../api/schema';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
-import { InlineCreateTableFooter } from '../components/inputs/InlineCreateTableFooter';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useUiStore } from '../state/ui-store';
 import styles from './DataPage.module.css';
 
+const DATA_VIEW_OPTIONS: readonly ViewModeOption<'data' | 'schema'>[] = [
+  { value: 'data', label: 'Data view', icon: 'table' },
+  { value: 'schema', label: 'Schema view', icon: 'network' },
+];
+
 export interface DataPageProps {
   table?: string;
   filter?: string;
   onSelectTable: (table: string | undefined, filter?: string) => void;
+  onOpenSchema?: (table?: string) => void;
 }
 
-type TableTabId = 'user' | 'system';
-
-const SIDEBAR_TABS: Array<{ id: TableTabId; label: string }> = [
-  { id: 'user', label: 'Tables' },
-  { id: 'system', label: 'System' },
-];
-
-export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
+export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPageProps) {
   const shellProps = useAdminShellProps('data');
   const queryClient = useQueryClient();
 
@@ -79,9 +94,6 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
     }
   }, [schemaQuery.data, table, allTables, fallbackTable, filter, onSelectTable]);
 
-  const [sidebarTab, setSidebarTab] = useState<TableTabId>(() =>
-    table?.startsWith('system_') ? 'system' : 'user',
-  );
   const [searchQuery, setSearchQuery] = useState('');
   const [pageError, setPageError] = useState<string | null>(null);
 
@@ -125,21 +137,6 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
       setCreateBusy(false);
     }
   };
-
-  useEffect(() => {
-    if (!table) {
-      if (activeTable?.isSystem) {
-        setSidebarTab('system');
-      }
-      return;
-    }
-    const matched = allTables.find((t) => t.name === table);
-    if (matched) {
-      setSidebarTab(matched.isSystem ? 'system' : 'user');
-    } else if (table.startsWith('system_')) {
-      setSidebarTab('system');
-    }
-  }, [table, allTables, activeTable?.isSystem]);
 
   useEffect(() => {
     setDrawerState(null);
@@ -223,64 +220,138 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
       timestamps: true,
     });
     await queryClient.invalidateQueries({ queryKey: queryKeys.schema });
-    setSidebarTab('user');
     onSelectTable(created.name);
   };
 
+  const [tableFilters, setTableFilters] = useState<FilterGroupValue | null>(null);
+  const [tableSort, setTableSort] = useState<CollectionSortRule | null>(null);
+
   const sidebarRows: SidebarRow[] = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
-    return allTables
-      .filter((t) => (sidebarTab === 'system' ? t.isSystem : !t.isSystem))
+    const getTableValue = (t: (typeof allTables)[number], fieldId: string): unknown => {
+      if (fieldId === 'columnCount') return t.columns.length;
+      return (t as unknown as Record<string, unknown>)[fieldId];
+    };
+    const filtered = allTables
       .filter((t) =>
         normalizedSearch.length === 0
           ? true
           : t.name.toLowerCase().includes(normalizedSearch),
       )
-      .map((t): SidebarRow => {
-        const isUserMutableTable = !t.isSystem && !t.isView;
-        return {
-          id: t.name,
-          label: t.name,
-          icon: <Icon name={t.isView ? 'eye' : 'table'} size={14} />,
-          active: t.name === activeTable?.name,
-          onClick: () => onSelectTable(t.name),
-          action: isUserMutableTable ? (
-            <DropdownMenu trigger={<Icon name="more-horizontal" size={14} />}>
-              <DropdownItem onClick={() => openRenameDialog(t.name)}>
-                <Icon name="edit-2" size={14} />
-                <span>Rename table</span>
-              </DropdownItem>
-              <DropdownItem danger onClick={() => handleRequestDeleteTable(t.name)}>
-                <Icon name="trash-2" size={14} />
-                <span>Delete table</span>
-              </DropdownItem>
-            </DropdownMenu>
-          ) : undefined,
-        };
+      .filter((t) => matchesCollectionFilter(t, tableFilters, getTableValue));
+    const sorted = sortCollection(filtered, tableSort, getTableValue);
+
+    const toRow = (t: (typeof allTables)[number]): SidebarRow => {
+      const isUserMutableTable = !t.isSystem && !t.isView;
+      return {
+        id: t.name,
+        label: t.name,
+        icon: (
+          <Icon name={t.isView ? 'eye' : t.isSystem ? 'shield' : 'table'} size={14} />
+        ),
+        active: t.name === activeTable?.name,
+        onClick: () => onSelectTable(t.name),
+        action: isUserMutableTable ? (
+          <DropdownMenu trigger={<Icon name="more-horizontal" size={14} />}>
+            <DropdownItem onClick={() => openRenameDialog(t.name)}>
+              <Icon name="edit-2" size={14} />
+              <span>Rename table</span>
+            </DropdownItem>
+            <DropdownItem danger onClick={() => handleRequestDeleteTable(t.name)}>
+              <Icon name="trash-2" size={14} />
+              <span>Delete table</span>
+            </DropdownItem>
+          </DropdownMenu>
+        ) : undefined,
+      };
+    };
+
+    const appRows = sorted.filter((t) => !t.isSystem).map(toRow);
+    const systemRows = sorted.filter((t) => t.isSystem).map(toRow);
+
+    const groups: SidebarRow[] = [];
+    if (appRows.length > 0) {
+      groups.push({
+        id: 'app-tables',
+        label: 'App tables',
+        icon: <Icon name="table" size={14} />,
+        badge: appRows.length,
+        children: appRows,
       });
-  }, [allTables, sidebarTab, searchQuery, activeTable?.name, onSelectTable]);
+    }
+    if (systemRows.length > 0) {
+      groups.push({
+        id: 'system-tables',
+        label: 'System tables',
+        icon: <Icon name="shield" size={14} />,
+        badge: systemRows.length,
+        children: systemRows,
+      });
+    }
+    return groups;
+  }, [allTables, searchQuery, tableFilters, tableSort, activeTable?.name, onSelectTable]);
 
   const sideBarContent = (
     <ModuleSidebar
       title="Tables"
-      tabs={SIDEBAR_TABS}
-      activeTab={sidebarTab}
-      onTabChange={(nextId) => setSidebarTab(nextId === 'system' ? 'system' : 'user')}
+      titleAccessory={
+        <ViewModeToggle
+          options={DATA_VIEW_OPTIONS}
+          value="data"
+          ariaLabel="Switch between Data and Schema view"
+          onChange={(next) => {
+            if (next === 'schema') {
+              onOpenSchema?.(activeTable?.name);
+            }
+          }}
+        />
+      }
+      headerAction={
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="ghost"
+          label="New table"
+          onClick={openCreateDialog}
+        />
+      }
+      persistKey="studio-tables"
+      defaultExpandedIds={
+        table?.startsWith('system_') ? ['app-tables', 'system-tables'] : ['app-tables']
+      }
       searchPlaceholder="Search tables..."
       searchValue={searchQuery}
       onSearchChange={setSearchQuery}
+      collectionFilter={{
+        value: tableFilters,
+        fields: [
+          {
+            id: 'name',
+            label: 'Table name',
+            type: 'text',
+            operators: ['_icontains', '_starts_with', '_eq', '_neq'],
+          },
+          {
+            id: 'isView',
+            label: 'SQL View',
+            type: 'boolean',
+            operators: ['_eq'],
+          },
+        ] satisfies readonly FilterFieldDefinition[],
+        onChange: setTableFilters,
+      }}
+      collectionSort={{
+        value: tableSort,
+        fields: [
+          { id: 'name', label: 'Name', kind: 'alpha' },
+          { id: 'columnCount', label: 'Columns', kind: 'numeric' },
+        ] satisfies readonly CollectionSortField[],
+        onChange: setTableSort,
+        label: 'Sort tables',
+      }}
       rows={sidebarRows}
       emptyMessage={
-        searchQuery.trim().length > 0
-          ? 'No matching tables'
-          : sidebarTab === 'system'
-            ? 'No system tables exposed'
-            : 'No user tables yet'
-      }
-      footer={
-        sidebarTab === 'user' ? (
-          <InlineCreateTableFooter onCreateTable={handleCreateTable} />
-        ) : undefined
+        searchQuery.trim().length > 0 ? 'No matching tables' : 'No tables yet'
       }
     />
   );
@@ -388,7 +459,11 @@ export function DataPage({ table, filter, onSelectTable }: DataPageProps) {
               setCreateDialogOpen(false);
             }
           }}
-          title="Create your first table"
+          title={
+            allTables.some((t) => !t.isSystem)
+              ? 'Create new table'
+              : 'Create your first table'
+          }
           maxWidth="420px"
           actions={
             <>

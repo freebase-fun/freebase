@@ -6,6 +6,7 @@ import { TopBar } from '@ds/components/containers/TopBar';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Logo } from '@ds/components/primitives/Logo';
+import { Popover } from '@ds/components/primitives/Popover';
 import { AppShell } from '@ds/components/shells/AppShell';
 import { UserAuthWidget, UserNavTrigger } from '@ds/components/widgets/UserAuthWidget';
 import type { ThemeId } from '@ds/styles/themes';
@@ -75,15 +76,20 @@ export function AdminAppShell({
   const setBrainZoneWidth = useUiStore((s) => s.setBrainZoneWidth);
 
   const navigateModule = (moduleId: AdminModuleId) => {
-    if (moduleId === activeModule) {
-      if (accountOpen) {
-        setAccountOpen(false);
-        setSidebarOpen(true);
-      } else if (sideBar != null) {
+    setAccountOpen(false);
+    const isSameModule =
+      moduleId === activeModule || (moduleId === 'data' && activeModule === 'schema');
+    if (isSameModule) {
+      if (sideBar != null) {
         toggleSidebar();
       }
       return;
     }
+    setSidebarOpen(true);
+    onSelectModule(moduleId);
+  };
+
+  const navigateFromAccount = (moduleId: AdminModuleId) => {
     setAccountOpen(false);
     setSidebarOpen(true);
     onSelectModule(moduleId);
@@ -93,14 +99,8 @@ export function AdminAppShell({
     {
       label: 'Data',
       icon: <Icon name="table" size={18} />,
-      active: activeModule === 'data',
+      active: activeModule === 'data' || activeModule === 'schema',
       onClick: () => navigateModule('data'),
-    },
-    {
-      label: 'Schema',
-      icon: <Icon name="network" size={18} />,
-      active: activeModule === 'schema',
-      onClick: () => navigateModule('schema'),
     },
     {
       label: 'Files',
@@ -143,25 +143,8 @@ export function AdminAppShell({
     },
   ];
 
-  const resolvedSideBar = accountOpen ? (
-    <SideBar title="Account">
-      <UserAuthWidget
-        displayName={userEmail.split('@')[0] ?? 'Admin'}
-        email={userEmail}
-        username=""
-        isAdmin={isAdmin}
-        onNavigateSettings={() => navigateModule('settings')}
-        onNavigateUsers={() => navigateModule('users')}
-        onNavigateRoles={() => navigateModule('permissions')}
-        onSignOut={() => {
-          setAccountOpen(false);
-          onSignOut();
-        }}
-      />
-    </SideBar>
-  ) : sidebarOpen && sideBar != null ? (
-    <SideBar>{sideBar}</SideBar>
-  ) : undefined;
+  const resolvedSideBar =
+    sidebarOpen && sideBar != null ? <SideBar>{sideBar}</SideBar> : undefined;
 
   const hasInspector =
     inspectorOpen === true && (inspector != null || inspectorPanels != null);
@@ -216,12 +199,36 @@ export function AdminAppShell({
             theme={theme === 'grayscale' ? theme : 'grayscale'}
             onThemeChange={onThemeChange}
             userSlot={
-              <UserNavTrigger
-                active={accountOpen}
-                isAuthenticated
-                displayName={userEmail}
-                onClick={() => setAccountOpen((prev) => !prev)}
-              />
+              <Popover
+                open={accountOpen}
+                onOpenChange={setAccountOpen}
+                minWidth={240}
+                role="menu"
+                ariaLabel="Account menu"
+                anchorClassName={styles.accountAnchor}
+                trigger={
+                  <UserNavTrigger
+                    active={accountOpen}
+                    isAuthenticated
+                    displayName={userEmail}
+                    onClick={() => setAccountOpen((prev) => !prev)}
+                  />
+                }
+              >
+                <UserAuthWidget
+                  displayName={userEmail.split('@')[0] ?? 'Admin'}
+                  email={userEmail}
+                  username=""
+                  isAdmin={isAdmin}
+                  onNavigateSettings={() => navigateFromAccount('settings')}
+                  onNavigateUsers={() => navigateFromAccount('users')}
+                  onNavigateRoles={() => navigateFromAccount('permissions')}
+                  onSignOut={() => {
+                    setAccountOpen(false);
+                    onSignOut();
+                  }}
+                />
+              </Popover>
             }
           />
         }

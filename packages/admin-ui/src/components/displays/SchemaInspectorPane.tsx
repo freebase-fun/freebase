@@ -10,11 +10,7 @@ import { Select, type SelectOption } from '@ds/components/primitives/Select';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useEffect, useMemo, useState } from 'react';
 import { FreebaseApiError } from '../../api/client';
-import {
-  deleteRelationship,
-  deleteTable,
-  updateRelationship,
-} from '../../api/schema';
+import { deleteRelationship, deleteTable, updateRelationship } from '../../api/schema';
 import type {
   ManagedColumnMetadata,
   ManagedForeignKeyMetadata,

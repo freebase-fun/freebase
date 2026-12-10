@@ -1,5 +1,17 @@
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
-import { CollectionControls } from '@ds/components/inputs/CollectionControls';
+import {
+  CollectionControls,
+  type CollectionSortField,
+  type CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import {
+  matchesCollectionFilter,
+  sortCollection,
+} from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
 import {
   ViewModeToggle,
   type ViewModeOption,
@@ -245,6 +257,11 @@ export function WebhooksWorkspaceWidget({
 
   // Deliveries state
   const [jobSearch, setJobSearch] = useState('');
+  const [jobFilters, setJobFilters] = useState<FilterGroupValue | null>(null);
+  const [jobSort, setJobSort] = useState<CollectionSortRule | null>({
+    fieldId: 'created_at',
+    direction: 'desc',
+  });
   const [jobStatusFilter, setJobStatusFilter] = useState<JobStatusFilter>('all');
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [jobActionError, setJobActionError] = useState<string | null>(null);
@@ -298,8 +315,11 @@ export function WebhooksWorkspaceWidget({
 
   const filteredJobs = useMemo(() => {
     const q = jobSearch.trim().toLowerCase();
-    return allJobs.filter((job) => {
+    const matched = allJobs.filter((job) => {
       if (jobStatusFilter !== 'all' && job.status !== jobStatusFilter) {
+        return false;
+      }
+      if (!matchesCollectionFilter(job, jobFilters)) {
         return false;
       }
       if (q.length === 0) {
@@ -312,7 +332,11 @@ export function WebhooksWorkspaceWidget({
         job.last_status_code !== null && String(job.last_status_code).includes(q);
       return inEvent || inError || inId || inStatus;
     });
-  }, [allJobs, jobStatusFilter, jobSearch]);
+    return sortCollection(matched, jobSort, (job, fieldId) => {
+      if (fieldId === 'created_at') return new Date(job.created_at).getTime();
+      return (job as unknown as Record<string, unknown>)[fieldId];
+    });
+  }, [allJobs, jobStatusFilter, jobSearch, jobFilters, jobSort]);
 
   const writableTables = useMemo(() => {
     const candidates = tables.filter((t) => !t.isView);
@@ -380,7 +404,9 @@ export function WebhooksWorkspaceWidget({
     if (trigger.kind === 'data') {
       if (tableName !== (trigger.table_name ?? '')) return true;
       if (!sameStringSet(actions, trigger.actions ?? [])) return true;
-      if (!sameStringSet(parseWatchColumns(watchColumnsText), trigger.watch_columns ?? [])) {
+      if (
+        !sameStringSet(parseWatchColumns(watchColumnsText), trigger.watch_columns ?? [])
+      ) {
         return true;
       }
       if (filterJsonText.trim() !== formatFilterJson(trigger.filter).trim()) {
@@ -669,12 +695,7 @@ export function WebhooksWorkspaceWidget({
                   Create a data, auth, scheduled, or custom endpoint trigger to deliver
                   signed webhooks to your services.
                 </Text>
-                <Button
-                  type="button"
-                  kind="primary"
-                  small
-                  onClick={onCreateTriggerClick}
-                >
+                <Button type="button" kind="primary" small onClick={onCreateTriggerClick}>
                   <span className={styles.btnInline}>
                     <Icon name="plus" size={14} />
                     <span>New Trigger</span>
@@ -1054,12 +1075,7 @@ export function WebhooksWorkspaceWidget({
       label: 'Status',
       width: '110px',
       render: (job) => (
-        <Chip
-          label={job.status}
-          tone={getJobStatusTone(job.status)}
-          small
-          outlined
-        />
+        <Chip label={job.status} tone={getJobStatusTone(job.status)} small outlined />
       ),
     },
     {
@@ -1099,9 +1115,7 @@ export function WebhooksWorkspaceWidget({
       label: 'Created',
       width: '160px',
       render: (job) => (
-        <span className={styles.mutedCell}>
-          {formatTriggerDateTime(job.created_at)}
-        </span>
+        <span className={styles.mutedCell}>{formatTriggerDateTime(job.created_at)}</span>
       ),
     },
     {
@@ -1112,10 +1126,7 @@ export function WebhooksWorkspaceWidget({
       render: (job) => {
         const rowBusy = busyJobId === job.id;
         return (
-          <div
-            className={styles.rowActions}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className={styles.rowActions} onClick={(e) => e.stopPropagation()}>
             {job.status === 'failed' ? (
               <IconButton
                 icon="rotate-cw"
@@ -1222,10 +1233,7 @@ export function WebhooksWorkspaceWidget({
           onClick={() => void jobsQuery.refetch()}
         >
           <span className={styles.btnInline}>
-            <Icon
-              name={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
-              size={14}
-            />
+            <Icon name={jobsQuery.isFetching ? 'loader' : 'rotate-cw'} size={14} />
             <span>{jobsQuery.isFetching ? 'Refreshing…' : 'Refresh'}</span>
           </span>
         </Button>
@@ -1235,8 +1243,8 @@ export function WebhooksWorkspaceWidget({
 
   const hasNotices = Boolean(
     loadError ||
-      (viewMode === 'config' && saveError) ||
-      (viewMode === 'jobs' && (jobsQuery.isError || jobActionError)),
+    (viewMode === 'config' && saveError) ||
+    (viewMode === 'jobs' && (jobsQuery.isError || jobActionError)),
   );
 
   const workspaceNotices = hasNotices ? (
@@ -1293,6 +1301,47 @@ export function WebhooksWorkspaceWidget({
           placeholder: 'Search jobs by event or error…',
           label: 'Search delivery jobs',
         }}
+        filter={{
+          value: jobFilters,
+          fields: [
+            {
+              id: 'status',
+              label: 'Status',
+              type: 'enum',
+              operators: ['_eq', '_neq'],
+              choices: [
+                { label: 'Pending', value: 'pending' },
+                { label: 'Running', value: 'running' },
+                { label: 'Succeeded', value: 'succeeded' },
+                { label: 'Failed', value: 'failed' },
+                { label: 'Dead', value: 'dead' },
+              ],
+            },
+            {
+              id: 'event_type',
+              label: 'Event',
+              type: 'text',
+              operators: ['_icontains', '_eq'],
+            },
+            {
+              id: 'last_error',
+              label: 'Error',
+              type: 'text',
+              operators: ['_icontains', '_nempty', '_empty'],
+            },
+          ] satisfies readonly FilterFieldDefinition[],
+          onChange: setJobFilters,
+        }}
+        sort={{
+          value: jobSort,
+          fields: [
+            { id: 'created_at', label: 'Created', kind: 'date' },
+            { id: 'status', label: 'Status', kind: 'alpha' },
+            { id: 'attempts', label: 'Attempts', kind: 'numeric' },
+          ] satisfies readonly CollectionSortField[],
+          onChange: setJobSort,
+          label: 'Sort jobs',
+        }}
       />
     ) : undefined;
 
@@ -1319,6 +1368,7 @@ export function WebhooksWorkspaceWidget({
   return (
     <>
       <ModuleWorkspace
+        className={viewMode === 'config' ? styles.cardFit : undefined}
         icon={<Icon name={getTriggerKindIcon(trigger.kind)} size={16} />}
         title={trigger.name}
         badges={headerBadges}

@@ -67,6 +67,7 @@ export interface SidebarRow {
 
 export interface ModuleSidebarProps {
   title: string;
+  titleAccessory?: ReactNode;
   headerAction?: ReactNode;
   tabs?: { id: string; label: string }[];
   activeTab?: string;
@@ -277,6 +278,7 @@ function PageRow({ row, depth = 0 }: { row: SidebarRow; depth?: number }) {
 
 export function ModuleSidebar({
   title,
+  titleAccessory,
   headerAction,
   tabs,
   activeTab,
@@ -475,9 +477,12 @@ export function ModuleSidebar({
   return (
     <TreeContext.Provider value={treeCtx}>
       <div className={styles.root}>
-        {title || headerAction ? (
+        {title || titleAccessory || headerAction ? (
           <div className={styles.header}>
-            {title ? <h2 className={styles.headerTitle}>{title}</h2> : null}
+            <div className={styles.headerLeft}>
+              {title ? <h2 className={styles.headerTitle}>{title}</h2> : null}
+              {titleAccessory}
+            </div>
             {headerAction}
           </div>
         ) : null}

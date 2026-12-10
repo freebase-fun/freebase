@@ -1,32 +1,7 @@
-.tableTitleStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
-}
-
-/* Zero flex gap on cardBody so collapsed <Reveal open={false}> siblings never add phantom gaps */
-.cardBody {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-lg);
-}
-
-.cardTitleBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-}
-
 .smoothReveal {
   transition:
     grid-template-rows var(--transition-toggle),
     opacity var(--transition-toggle);
-}
-
-.revealSlot {
-  padding-top: var(--space-md);
 }
 
 .noticeActionRow {
@@ -38,36 +13,14 @@
   margin-top: var(--space-xs);
 }
 
-.masterGateBox {
-  display: flex;
+.masterSwitch {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  margin-top: var(--space-md);
-  padding: var(--space-md) var(--space-lg);
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
   background: var(--bg-highlight);
-  transition:
-    background-color var(--transition-toggle),
-    border-color var(--transition-toggle);
-}
-
-.masterSwitchControl {
-  flex-shrink: 0;
-}
-
-.singletonInfo {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.singletonTitleRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
 }
 
 .mutedDot {
@@ -79,70 +32,11 @@
   flex-shrink: 0;
 }
 
-.monoBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-default);
-  background: var(--bg-normal);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--fg-muted);
-  line-height: var(--line-height-normal);
-}
-
-.endpointHint {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
-}
-
-.tableHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-}
-
-.tableHeaderMeta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-}
-
-.gateLockedPill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border-default);
-  background: var(--bg-normal);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--fg-muted);
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-  margin-top: var(--space-lg);
-  padding-bottom: var(--space-md);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
 .toolbarFilters {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
-  flex: 1 1 auto;
 }
 
 .segmentedControl {
@@ -192,7 +86,7 @@
 
 .searchWrap {
   min-width: 200px;
-  max-width: 320px;
+  max-width: 280px;
   flex: 1 1 200px;
 }
 
@@ -201,27 +95,14 @@
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
-  transition: opacity var(--transition-toggle);
-}
-
-.bulkActionsHidden {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .tableSection {
-  margin-top: var(--space-md);
   transition: opacity var(--transition-toggle);
 }
 
 .tableSectionLocked {
-  opacity: 0.88;
-}
-
-.tableNameWrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
+  opacity: 0.72;
 }
 
 .tableNameCell {

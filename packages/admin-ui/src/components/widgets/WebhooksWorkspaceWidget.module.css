@@ -41,6 +41,12 @@
   gap: var(--space-xs);
 }
 
+.cardFit {
+  max-width: 860px;
+  min-height: auto;
+  flex: 0 0 auto;
+}
+
 /* ── Config Workspace ── */
 
 .workspace {
