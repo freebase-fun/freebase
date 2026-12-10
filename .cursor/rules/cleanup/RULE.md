@@ -23,5 +23,5 @@ If you hit design-level issues (conflicting design logic in `docs/` or plans, or
 
 AND THEN...
 - Run `pnpm build` and `pnpm test` to make sure it all builds and passes.
-- Follow SemVer — flag whether this batch is a patch, minor, or major bump and confirm the version bump with me before tagging/releasing.
+- Follow SemVer (see `CHANGELOG.md` → Versioning & Releases) — log notable changes under `[Unreleased]`, flag whether this batch is a patch, minor, or major bump, and confirm with me before tagging/releasing.
 - Commit & push.

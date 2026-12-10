@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## Versioning & Releases
+
+- **Lockstep versions** — All workspace packages (`freebase`, `@freebase-fun/server`, `@freebase-fun/admin-ui`, `@freebase-fun/filters`, `freebase-mcp`) share one version.
+- **Pre-1.0 (`0.x.y`)** — `patch` (`0.1.x`) for fixes and polish, `minor` (`0.x.0`) for new features or breaking beta changes, `1.0.0` for the stable launch.
+- **Day-to-day** — Log notable user-facing changes under `## [Unreleased]` as we go.
+- **Cutting a release** — Bump the version across all `package.json` files, move `[Unreleased]` into a dated `## [X.Y.Z]` section, and push a `vX.Y.Z` git tag (Docker CI publishes `:beta` on `main` and prerelease tags, and `:X.Y.Z` / `:latest` on stable tags).
+
 ## [Unreleased]
 
 ### Added
