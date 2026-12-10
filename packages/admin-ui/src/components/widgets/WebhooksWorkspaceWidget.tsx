@@ -1393,6 +1393,9 @@ export function WebhooksWorkspaceWidget({
           </div>
         ) : (
           <DataTable<SystemJobRecord>
+            gridLines
+            density="compact"
+            headerCase="normal"
             columns={jobColumns}
             rows={filteredJobs}
             rowKey={(job) => job.id}

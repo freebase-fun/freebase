@@ -36,6 +36,20 @@
   user-select: none;
 }
 
+.headerNormal .th {
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--fg-default);
+}
+
+.compact .th {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.gridLines .th:not(:last-child) {
+  border-right: 1px solid var(--border-subtle);
+}
+
 .stickyHeader .th {
   position: sticky;
   top: 0;
@@ -59,10 +73,118 @@
   color: var(--fg-default);
 }
 
+.thInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  width: 100%;
+  min-width: 0;
+}
+
+.thInnerRight {
+  justify-content: flex-end;
+}
+
 .thLabel {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.thSortBtn {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  background: transparent;
+  border: none;
+  padding: var(--space-2xs) 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.thSortBtn:hover .colLabel {
+  color: var(--fg-accent);
+}
+
+.colLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--transition-fast);
+}
+
+.colLockIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-subdued);
+  flex-shrink: 0;
+}
+
+.colBadge {
+  flex-shrink: 0;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--bg-accent);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.colMeta {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  color: var(--fg-subdued);
+  text-transform: none;
+}
+
+.sortIndicator {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--semantic-primary);
+}
+
+.colMenuWrap {
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.th:hover .colMenuWrap,
+.th:focus-within .colMenuWrap,
+.colMenuWrap:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+
+.colMenuTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-xl);
+  height: var(--space-xl);
+  border-radius: var(--radius-sm);
+  color: var(--fg-muted);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.colMenuTrigger:hover {
+  background: var(--bg-hover);
+  color: var(--fg-default);
 }
 
 .checkCol {
@@ -102,6 +224,59 @@
   color: var(--fg-default);
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
+  position: relative;
+  outline: none;
+}
+
+.compact .td {
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.gridLines .td:not(:last-child) {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.gridLines .td:focus,
+.gridLines .td:focus-within,
+.gridLines .td:has([aria-expanded="true"]) {
+  box-shadow: inset 0 0 0 var(--input-border-width) var(--interactive-border);
+  background: var(--bg-highlight);
+}
+
+.cellContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.cellValueArea {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cellMenuSlot {
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.td:hover .cellMenuSlot,
+.td:focus .cellMenuSlot,
+.td:focus-within .cellMenuSlot,
+.td:has([aria-expanded="true"]) .cellMenuSlot {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rowActionsWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
 }
 
 .emptyCell {

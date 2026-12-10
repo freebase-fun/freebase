@@ -166,32 +166,8 @@ export function TriggersBrowserWidget({
         cellClassName: styles.tdMuted,
         render: (trigger) => formatShortDate(trigger.created_at),
       },
-      {
-        key: 'actions',
-        label: 'Actions',
-        align: 'right',
-        width: '92px',
-        render: (trigger) => (
-          <div className={styles.rowActionGroup} onClick={(e) => e.stopPropagation()}>
-            <IconButton
-              icon="pencil"
-              size="sm"
-              variant="ghost"
-              label={`Edit ${trigger.name}`}
-              onClick={() => onSelectTrigger(trigger.id)}
-            />
-            <IconButton
-              icon="trash-2"
-              size="sm"
-              variant="ghost"
-              label={`Delete ${trigger.name}`}
-              onClick={() => setDeleteTarget(trigger)}
-            />
-          </div>
-        ),
-      },
     ],
-    [onSelectTrigger],
+    [],
   );
 
   const isBleedTable =
@@ -333,11 +309,33 @@ export function TriggersBrowserWidget({
           <DataTable<SystemTriggerRecord>
             bleed
             stickyHeader
+            gridLines
+            density="compact"
+            headerCase="normal"
             columns={tableColumns}
             rows={triggers}
             rowKey={(trigger) => trigger.id}
             activeRowKey={activeTriggerId}
             onRowClick={(trigger) => onSelectTrigger(trigger.id)}
+            rowActionsWidth="92px"
+            rowActions={(trigger) => (
+              <>
+                <IconButton
+                  icon="pencil"
+                  size="sm"
+                  variant="ghost"
+                  label={`Edit ${trigger.name}`}
+                  onClick={() => onSelectTrigger(trigger.id)}
+                />
+                <IconButton
+                  icon="trash-2"
+                  size="sm"
+                  variant="ghost"
+                  label={`Delete ${trigger.name}`}
+                  onClick={() => setDeleteTarget(trigger)}
+                />
+              </>
+            )}
           />
         )}
       </ModuleWorkspace>

@@ -239,10 +239,3 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
-
-.rowActionGroup {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-}

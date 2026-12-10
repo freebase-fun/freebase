@@ -179,49 +179,8 @@ export function UsersBrowserWidget({
         cellClassName: styles.tdMuted,
         render: (user) => formatShortDate(user.created_at),
       },
-      {
-        key: 'actions',
-        label: 'Actions',
-        align: 'right',
-        width: '92px',
-        render: (user) => {
-          const displayName = getUserDisplayName(user);
-          const isSelf = signedInUserId === user.id;
-          return (
-            <div className={styles.rowActionGroup} onClick={(e) => e.stopPropagation()}>
-              <IconButton
-                icon="pencil"
-                size="sm"
-                variant="ghost"
-                label={`View or edit ${displayName}`}
-                onClick={() => onSelectUser(user.id)}
-              />
-              <span
-                title={
-                  isSelf
-                    ? 'Cannot delete your own active admin session'
-                    : `Delete ${displayName}`
-                }
-              >
-                <IconButton
-                  icon="trash-2"
-                  size="sm"
-                  variant="ghost"
-                  disabled={isSelf}
-                  label={
-                    isSelf
-                      ? 'Cannot delete your own active admin session'
-                      : `Delete ${displayName}`
-                  }
-                  onClick={() => setDeleteTarget(user)}
-                />
-              </span>
-            </div>
-          );
-        },
-      },
     ],
-    [onSelectUser, signedInUserId],
+    [signedInUserId],
   );
 
   const isBleedTable =
@@ -384,11 +343,50 @@ export function UsersBrowserWidget({
           <DataTable<SystemUserRecord>
             bleed
             stickyHeader
+            gridLines
+            density="compact"
+            headerCase="normal"
             columns={tableColumns}
             rows={sortedUsers}
             rowKey={(user) => user.id}
             activeRowKey={activeUserId}
             onRowClick={(user) => onSelectUser(user.id)}
+            rowActionsWidth="92px"
+            rowActions={(user) => {
+              const displayName = getUserDisplayName(user);
+              const isSelf = signedInUserId === user.id;
+              return (
+                <>
+                  <IconButton
+                    icon="pencil"
+                    size="sm"
+                    variant="ghost"
+                    label={`View or edit ${displayName}`}
+                    onClick={() => onSelectUser(user.id)}
+                  />
+                  <span
+                    title={
+                      isSelf
+                        ? 'Cannot delete your own active admin session'
+                        : `Delete ${displayName}`
+                    }
+                  >
+                    <IconButton
+                      icon="trash-2"
+                      size="sm"
+                      variant="ghost"
+                      disabled={isSelf}
+                      label={
+                        isSelf
+                          ? 'Cannot delete your own active admin session'
+                          : `Delete ${displayName}`
+                      }
+                      onClick={() => setDeleteTarget(user)}
+                    />
+                  </span>
+                </>
+              );
+            }}
           />
         )}
       </ModuleWorkspace>

@@ -221,48 +221,8 @@ export function FilesWorkspaceWidget({
         cellClassName: styles.tdMuted,
         render: (file) => formatShortDate(file.created_at),
       },
-      {
-        key: 'actions',
-        label: 'Actions',
-        align: 'right',
-        width: '112px',
-        render: (file) => {
-          const displayName = getDisplayName(file);
-          return (
-            <div
-              className={styles.rowActionGroup}
-              onClick={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              <IconButton
-                icon="eye"
-                size="sm"
-                variant="ghost"
-                label={`Preview ${displayName}`}
-                onClick={() => onOpenPreview(file.id)}
-              />
-              <IconButton
-                icon="download"
-                size="sm"
-                variant="ghost"
-                label={`Download ${displayName}`}
-                onClick={() => {
-                  void handleDownload(file);
-                }}
-              />
-              <IconButton
-                icon="trash-2"
-                size="sm"
-                variant="ghost"
-                label={`Delete ${displayName}`}
-                onClick={() => setDeleteTarget(file)}
-              />
-            </div>
-          );
-        },
-      },
     ],
-    [handleDownload, onOpenPreview],
+    [],
   );
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -450,12 +410,46 @@ export function FilesWorkspaceWidget({
           <DataTable<SystemFileRecord>
             bleed
             stickyHeader
+            gridLines
+            density="compact"
+            headerCase="normal"
             columns={tableColumns}
             rows={sortedFiles}
             rowKey={(file) => file.id}
             activeRowKey={activeFileId}
             onRowClick={(file) => onSelectFile(file.id)}
             onRowDoubleClick={(file) => onOpenPreview(file.id)}
+            rowActionsWidth="112px"
+            rowActions={(file) => {
+              const displayName = getDisplayName(file);
+              return (
+                <>
+                  <IconButton
+                    icon="eye"
+                    size="sm"
+                    variant="ghost"
+                    label={`Preview ${displayName}`}
+                    onClick={() => onOpenPreview(file.id)}
+                  />
+                  <IconButton
+                    icon="download"
+                    size="sm"
+                    variant="ghost"
+                    label={`Download ${displayName}`}
+                    onClick={() => {
+                      void handleDownload(file);
+                    }}
+                  />
+                  <IconButton
+                    icon="trash-2"
+                    size="sm"
+                    variant="ghost"
+                    label={`Delete ${displayName}`}
+                    onClick={() => setDeleteTarget(file)}
+                  />
+                </>
+              );
+            }}
           />
         )}
       </ModuleWorkspace>

@@ -527,6 +527,9 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
           </div>
         ) : (
           <DataTable
+            gridLines
+            density="compact"
+            headerCase="normal"
             columns={columns}
             rows={filteredTableRows}
             rowKey={(row) => row.id}
