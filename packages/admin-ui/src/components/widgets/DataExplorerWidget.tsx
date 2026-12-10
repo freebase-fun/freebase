@@ -1,5 +1,18 @@
 import { parseFilterInput } from '@freebase-fun/filters';
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
+import {
+  CollectionControls,
+  type CollectionSortField,
+  type CollectionSortRule,
+} from '@ds/components/inputs/CollectionControls';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+  FilterNodeValue,
+  FilterOperator,
+  FilterScalarValue,
+} from '@ds/components/inputs/FilterBuilder';
+import { Pagination } from '@ds/components/inputs/Pagination';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
@@ -29,7 +42,6 @@ import type {
 import { DataCellValue, formatScalarValue } from '../displays/DataCellValue';
 import { DataCellMenu } from '../inputs/DataCellMenu';
 import { DataColumnModal } from '../inputs/DataColumnModal';
-import { DataFilterBar } from '../inputs/DataFilterBar';
 import { isColumnWritableInForm, isHiddenColumn } from './DataRowFormDrawer';
 import { InlineCellEditor } from '../inputs/InlineCellEditor';
 import styles from './DataExplorerWidget.module.css';
@@ -87,6 +99,268 @@ function compactTypeLabel(col: ManagedColumnMetadata): string {
   return udt || col.type;
 }
 
+const TEXT_UDTS = new Set(['text', 'varchar', 'bpchar', 'citext', 'name']);
+const DATE_UDTS = new Set(['date', 'timestamp', 'timestamptz']);
+
+function isTextSearchableColumn(col: ManagedColumnMetadata): boolean {
+  if (col.isEnum) return false;
+  return TEXT_UDTS.has(col.udtName.toLowerCase());
+}
+
+function isDateColumn(col: ManagedColumnMetadata): boolean {
+  return DATE_UDTS.has(col.udtName.toLowerCase());
+}
+
+function columnToFilterField(col: ManagedColumnMetadata): FilterFieldDefinition {
+  if (col.isEnum && col.enumValues && col.enumValues.length > 0) {
+    return {
+      id: col.name,
+      label: col.name,
+      type: 'enum',
+      operators: ['_eq', '_neq', '_in', '_nin', '_null', '_nnull'],
+      choices: col.enumValues.map((v) => ({ label: v, value: v })),
+    };
+  }
+  if (col.jsonType === 'boolean') {
+    return {
+      id: col.name,
+      label: col.name,
+      type: 'boolean',
+      operators: ['_eq', '_neq', '_null', '_nnull'],
+    };
+  }
+  if (col.jsonType === 'number' || col.jsonType === 'integer') {
+    return {
+      id: col.name,
+      label: col.name,
+      type: 'number',
+      operators: ['_eq', '_neq', '_gt', '_gte', '_lt', '_lte', '_null', '_nnull'],
+    };
+  }
+  if (isDateColumn(col)) {
+    return {
+      id: col.name,
+      label: col.name,
+      type: 'date',
+      operators: ['_eq', '_neq', '_gt', '_gte', '_lt', '_lte', '_null', '_nnull'],
+    };
+  }
+  if (isTextSearchableColumn(col)) {
+    return {
+      id: col.name,
+      label: col.name,
+      type: 'text',
+      operators: [
+        '_icontains',
+        '_contains',
+        '_starts_with',
+        '_ends_with',
+        '_eq',
+        '_neq',
+        '_null',
+        '_nnull',
+      ],
+    };
+  }
+  return {
+    id: col.name,
+    label: col.name,
+    type: 'text',
+    operators: ['_eq', '_neq', '_null', '_nnull'],
+  };
+}
+
+function columnToSortField(col: ManagedColumnMetadata): CollectionSortField {
+  if (col.jsonType === 'number' || col.jsonType === 'integer') {
+    return { id: col.name, label: col.name, kind: 'numeric' };
+  }
+  if (isDateColumn(col)) {
+    return { id: col.name, label: col.name, kind: 'date' };
+  }
+  return { id: col.name, label: col.name, kind: 'alpha' };
+}
+
+const DS_OP_TO_FREEBASE: Partial<Record<FilterOperator, string>> = {
+  _eq: '_equals',
+  _neq: '_notEquals',
+  _in: '_in',
+  _nin: '_notIn',
+  _lt: '_lessThan',
+  _lte: '_lessThanOrEquals',
+  _gt: '_greaterThan',
+  _gte: '_greaterThanOrEquals',
+  _contains: '_contains',
+  _icontains: '_containsInsensitive',
+  _starts_with: '_startsWith',
+  _ends_with: '_endsWith',
+};
+
+const FREEBASE_OP_TO_DS: Partial<Record<string, FilterOperator>> = {
+  _equals: '_eq',
+  _notEquals: '_neq',
+  _in: '_in',
+  _nin: '_nin',
+  _notIn: '_nin',
+  _lessThan: '_lt',
+  _lessThanOrEquals: '_lte',
+  _greaterThan: '_gt',
+  _greaterThanOrEquals: '_gte',
+  _contains: '_contains',
+  _containsInsensitive: '_icontains',
+  _startsWith: '_starts_with',
+  _endsWith: '_ends_with',
+  _isNull: '_null',
+  _isNotNull: '_nnull',
+};
+
+function coerceFilterScalar(
+  col: ManagedColumnMetadata | undefined,
+  raw: unknown,
+): unknown {
+  if (col?.jsonType === 'boolean') {
+    if (typeof raw === 'boolean') return raw;
+    return String(raw).toLowerCase() === 'true';
+  }
+  if (col?.jsonType === 'number' || col?.jsonType === 'integer') {
+    if (typeof raw === 'number') return raw;
+    const n = Number(raw);
+    return Number.isNaN(n) ? raw : n;
+  }
+  return raw;
+}
+
+function filterNodeToFreebase(
+  node: FilterNodeValue,
+  columnMap: Map<string, ManagedColumnMetadata>,
+): Record<string, unknown> | null {
+  if (node.kind === 'group') {
+    const clauses = node.children
+      .map((child) => filterNodeToFreebase(child, columnMap))
+      .filter((c): c is Record<string, unknown> => c !== null);
+    if (clauses.length === 0) return null;
+    if (clauses.length === 1) return clauses[0];
+    return { [node.logic === 'or' ? '_or' : '_and']: clauses };
+  }
+
+  if (node.operator === '_null') {
+    return { [node.fieldId]: { _isNull: true } };
+  }
+  if (node.operator === '_nnull') {
+    return { [node.fieldId]: { _isNotNull: true } };
+  }
+
+  const fbOp = DS_OP_TO_FREEBASE[node.operator];
+  if (!fbOp || node.value === undefined) {
+    return null;
+  }
+
+  const col = columnMap.get(node.fieldId);
+  if (Array.isArray(node.value)) {
+    return {
+      [node.fieldId]: {
+        [fbOp]: node.value.map((item) => coerceFilterScalar(col, item)),
+      },
+    };
+  }
+  if (typeof node.value === 'object') {
+    return null;
+  }
+  return {
+    [node.fieldId]: {
+      [fbOp]: coerceFilterScalar(col, node.value),
+    },
+  };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toFilterScalar(value: unknown): FilterScalarValue {
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return value;
+  }
+  return JSON.stringify(value);
+}
+
+function freebaseJsonToFilterGroup(
+  obj: Record<string, unknown> | null,
+): FilterGroupValue | null {
+  if (!obj) return null;
+  let seq = 0;
+
+  const convertClause = (clause: Record<string, unknown>): FilterNodeValue[] => {
+    const nodes: FilterNodeValue[] = [];
+    for (const [key, val] of Object.entries(clause)) {
+      if ((key === '_and' || key === '_or') && Array.isArray(val)) {
+        const groupChildren: FilterNodeValue[] = [];
+        for (const item of val) {
+          if (isPlainRecord(item)) {
+            groupChildren.push(...convertClause(item));
+          }
+        }
+        if (groupChildren.length > 0) {
+          seq += 1;
+          nodes.push({
+            kind: 'group',
+            id: `url-group-${seq}`,
+            logic: key === '_or' ? 'or' : 'and',
+            children: groupChildren,
+          });
+        }
+        continue;
+      }
+      if (!isPlainRecord(val)) continue;
+      for (const [fbOp, operand] of Object.entries(val)) {
+        const dsOp = FREEBASE_OP_TO_DS[fbOp];
+        if (!dsOp) continue;
+        seq += 1;
+        if (dsOp === '_null' || dsOp === '_nnull') {
+          nodes.push({
+            kind: 'condition',
+            id: `url-cond-${seq}`,
+            fieldId: key,
+            operator: dsOp,
+          });
+        } else if (Array.isArray(operand)) {
+          nodes.push({
+            kind: 'condition',
+            id: `url-cond-${seq}`,
+            fieldId: key,
+            operator: dsOp,
+            value: operand.map(toFilterScalar),
+          });
+        } else {
+          nodes.push({
+            kind: 'condition',
+            id: `url-cond-${seq}`,
+            fieldId: key,
+            operator: dsOp,
+            value: toFilterScalar(operand),
+          });
+        }
+      }
+    }
+    return nodes;
+  };
+
+  const topNodes = convertClause(obj);
+  if (topNodes.length === 0) return null;
+  if (topNodes.length === 1 && topNodes[0].kind === 'group') {
+    return topNodes[0];
+  }
+  return {
+    kind: 'group',
+    id: 'root',
+    logic: 'and',
+    children: topNodes,
+  };
+}
+
 export function DataExplorerWidget({
   table,
   allTables,
@@ -100,6 +374,7 @@ export function DataExplorerWidget({
 }: DataExplorerWidgetProps) {
   const queryClient = useQueryClient();
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [sort, setSort] = useState<string | undefined>(undefined);
   const [offset, setOffset] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -114,6 +389,7 @@ export function DataExplorerWidget({
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   useEffect(() => {
+    setSearchQuery('');
     setSort(undefined);
     setOffset(0);
     setSelectedIds(new Set());
@@ -131,6 +407,26 @@ export function DataExplorerWidget({
   const visibleColumns = useMemo(
     () => table.columns.filter((col) => !isHiddenColumn(table.name, col.name)),
     [table.columns, table.name],
+  );
+
+  const columnMap = useMemo(
+    () => new Map(visibleColumns.map((col) => [col.name, col])),
+    [visibleColumns],
+  );
+
+  const filterFields = useMemo(
+    () => visibleColumns.map(columnToFilterField),
+    [visibleColumns],
+  );
+
+  const sortFields = useMemo(
+    () => visibleColumns.map(columnToSortField),
+    [visibleColumns],
+  );
+
+  const textSearchColumns = useMemo(
+    () => visibleColumns.filter(isTextSearchableColumn),
+    [visibleColumns],
   );
 
   const { parsedFilterObject, filterParseError } = useMemo(() => {
@@ -158,9 +454,46 @@ export function DataExplorerWidget({
     }
   }, [filter]);
 
+  const filterGroupValue = useMemo(
+    () => freebaseJsonToFilterGroup(parsedFilterObject),
+    [parsedFilterObject],
+  );
+
+  const sortRule = useMemo<CollectionSortRule | null>(() => {
+    if (!sort) return null;
+    if (sort.startsWith('-')) {
+      return { fieldId: sort.slice(1), direction: 'desc' };
+    }
+    return { fieldId: sort, direction: 'asc' };
+  }, [sort]);
+
+  const trimmedSearch = searchQuery.trim();
+  const effectiveServerFilter = useMemo<Record<string, unknown> | null>(() => {
+    const searchClause: Record<string, unknown> | null =
+      trimmedSearch.length > 0 && textSearchColumns.length > 0
+        ? textSearchColumns.length === 1
+          ? { [textSearchColumns[0].name]: { _containsInsensitive: trimmedSearch } }
+          : {
+              _or: textSearchColumns.map((col) => ({
+                [col.name]: { _containsInsensitive: trimmedSearch },
+              })),
+            }
+        : null;
+
+    if (parsedFilterObject && searchClause) {
+      return { _and: [parsedFilterObject, searchClause] };
+    }
+    return parsedFilterObject ?? searchClause;
+  }, [parsedFilterObject, textSearchColumns, trimmedSearch]);
+
+  const effectiveFilterKey = useMemo(
+    () => (effectiveServerFilter ? JSON.stringify(effectiveServerFilter) : null),
+    [effectiveServerFilter],
+  );
+
   const rowsQuery = useQuery<ListResponse<Record<string, unknown>>>({
     queryKey: queryKeys.tableRows(table.routePath, {
-      filter: filter ?? null,
+      filter: effectiveFilterKey,
       sort: sort ?? null,
       limit: PAGE_LIMIT,
       offset,
@@ -175,7 +508,7 @@ export function DataExplorerWidget({
         };
       }
       return listRecords(table.routePath, {
-        filter: parsedFilterObject,
+        filter: effectiveServerFilter,
         sort,
         limit: PAGE_LIMIT,
         offset,
@@ -184,7 +517,18 @@ export function DataExplorerWidget({
     },
   });
 
-  const rows = rowsQuery.data?.data ?? [];
+  const rows = useMemo(() => {
+    const rawRows = rowsQuery.data?.data ?? [];
+    if (trimmedSearch.length > 0 && textSearchColumns.length === 0) {
+      const needle = trimmedSearch.toLowerCase();
+      return rawRows.filter((row) =>
+        visibleColumns.some((col) =>
+          formatScalarValue(row[col.name]).toLowerCase().includes(needle),
+        ),
+      );
+    }
+    return rawRows;
+  }, [rowsQuery.data?.data, textSearchColumns.length, trimmedSearch, visibleColumns]);
   const rowsErrorMessage = rowsQuery.error
     ? rowsQuery.error instanceof Error
       ? rowsQuery.error.message
@@ -714,6 +1058,12 @@ export function DataExplorerWidget({
     </>
   ) : undefined;
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_LIMIT));
+  const currentPage = Math.min(totalPages, Math.floor(offset / PAGE_LIMIT) + 1);
+  const rangeStart = totalCount === 0 ? 0 : offset + 1;
+  const rangeEnd = Math.min(totalCount, offset + PAGE_LIMIT);
+  const hasActiveFilterOrSearch = Boolean(filter || trimmedSearch.length > 0);
+
   return (
     <>
       <ModuleWorkspace
@@ -723,21 +1073,63 @@ export function DataExplorerWidget({
         actions={headerActions}
         toolbar={
           table.name !== 'system_settings' ? (
-            <DataFilterBar
-              embedded
-              columns={visibleColumns}
-              filterJson={filter}
-              onChangeFilter={onChangeFilter}
-              sort={sort}
-              onChangeSort={(nextSort) => {
-                setOffset(0);
-                setSort(nextSort);
-              }}
-              limit={PAGE_LIMIT}
-              offset={offset}
-              totalCount={totalCount}
-              onChangeOffset={setOffset}
-            />
+            <div className={styles.toolbarControls}>
+              <CollectionControls
+                compact
+                search={{
+                  value: searchQuery,
+                  onChange: (next) => {
+                    setOffset(0);
+                    setSearchQuery(next);
+                  },
+                  placeholder: `Search ${table.name}…`,
+                  label: `Search ${table.name}`,
+                }}
+                filter={{
+                  value: filterGroupValue,
+                  fields: filterFields,
+                  onChange: (nextGroup) => {
+                    setOffset(0);
+                    const fbFilter = nextGroup
+                      ? filterNodeToFreebase(nextGroup, columnMap)
+                      : null;
+                    onChangeFilter(fbFilter ? JSON.stringify(fbFilter) : undefined);
+                  },
+                }}
+                sort={{
+                  value: sortRule,
+                  fields: sortFields,
+                  onChange: (nextSort) => {
+                    setOffset(0);
+                    setSort(
+                      nextSort
+                        ? nextSort.direction === 'desc'
+                          ? `-${nextSort.fieldId}`
+                          : nextSort.fieldId
+                        : undefined,
+                    );
+                  },
+                }}
+              />
+            </div>
+          ) : undefined
+        }
+        toolbarEnd={
+          table.name !== 'system_settings' ? (
+            <div className={styles.paginationGroup}>
+              <span className={styles.paginationSummary}>
+                {totalCount === 0
+                  ? '0 rows'
+                  : `${rangeStart}–${rangeEnd} of ${totalCount}`}
+              </span>
+              {totalPages > 1 ? (
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onChange={(nextPage) => setOffset((nextPage - 1) * PAGE_LIMIT)}
+                />
+              ) : null}
+            </div>
           ) : undefined
         }
         notices={workspaceNotices}
@@ -764,23 +1156,26 @@ export function DataExplorerWidget({
             emptyState={
               <div className={styles.emptyState}>
                 <p className={styles.emptyTitle}>
-                  {filter ? 'No matching rows' : 'No rows yet'}
+                  {hasActiveFilterOrSearch ? 'No matching rows' : 'No rows yet'}
                 </p>
                 <p className={styles.emptyDesc}>
-                  {filter
-                    ? 'No rows matched the active filter criteria.'
+                  {hasActiveFilterOrSearch
+                    ? 'No rows matched your search or filter criteria.'
                     : canCreateRow
                       ? 'Click "+ Row" to insert the first row.'
                       : 'This table currently has zero rows.'}
                 </p>
-                {filter ? (
+                {hasActiveFilterOrSearch ? (
                   <Button
                     kind="info"
                     outlined
                     small
-                    onClick={() => onChangeFilter(undefined)}
+                    onClick={() => {
+                      setSearchQuery('');
+                      onChangeFilter(undefined);
+                    }}
                   >
-                    Clear filter
+                    Clear search &amp; filter
                   </Button>
                 ) : null}
               </div>

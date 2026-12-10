@@ -1,3 +1,21 @@
+.toolbarControls {
+  width: 100%;
+  max-width: 420px;
+}
+
+.paginationGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+
+.paginationSummary {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
 .btnContent {
   display: inline-flex;
   align-items: center;

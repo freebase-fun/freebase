@@ -299,11 +299,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
             checked={globalEnabled}
             disabled={settingsQuery.isPending || updateSettingsMutation.isPending}
             label={
-              settingsQuery.isPending
-                ? 'Loading…'
-                : globalEnabled
-                  ? 'Online'
-                  : 'Paused'
+              settingsQuery.isPending ? 'Loading…' : globalEnabled ? 'Online' : 'Paused'
             }
             onChange={(next) => {
               updateSettingsMutation.mutate(next);
