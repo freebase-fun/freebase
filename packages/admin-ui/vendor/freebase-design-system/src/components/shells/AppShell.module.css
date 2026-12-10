@@ -70,6 +70,10 @@
   flex-direction: column;
 }
 
+.sideSlotEnd {
+  align-self: end;
+}
+
 .side {
   min-height: 0;
   max-height: 100%;

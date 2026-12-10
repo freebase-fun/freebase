@@ -22,6 +22,7 @@ export interface AppShellProps {
   topBar?: ReactNode;
   navigator: ReactNode;
   sideBar?: ReactNode;
+  sideBarAlign?: "start" | "end";
   sideBarWidth?: number;
   sideBarResizable?: boolean;
   sideBarMinWidth?: number;
@@ -49,6 +50,7 @@ export function AppShell({
   topBar,
   navigator: navigatorNode,
   sideBar,
+  sideBarAlign = "start",
   sideBarWidth,
   sideBarResizable = false,
   sideBarMinWidth = DEFAULT_SIDEBAR_MIN_WIDTH,
@@ -280,7 +282,14 @@ export function AppShell({
         {topBar != null ? <div className={styles.topBar}>{topBar}</div> : null}
         <div ref={contentRef} className={contentCls} style={contentStyle}>
           {sideBar != null ? (
-            <div className={styles.sideSlot}>
+            <div
+              className={[
+                styles.sideSlot,
+                sideBarAlign === "end" ? styles.sideSlotEnd : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
               <div className={styles.side}>{sideBar}</div>
               {sideBarResizable ? (
                 <div
