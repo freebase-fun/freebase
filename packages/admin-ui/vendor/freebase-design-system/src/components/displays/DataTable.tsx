@@ -1,8 +1,18 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Checkbox } from "../primitives/Checkbox";
 import { DropdownItem, DropdownMenu } from "../primitives/DropdownMenu";
 import { Icon } from "../primitives/Icon";
 import styles from "./DataTable.module.css";
+
+export type DataTableDisplayMode = "styled" | "raw";
+
+export interface DataCellEditContext<T = Record<string, unknown>> {
+  row: T;
+  index: number;
+  value: unknown;
+  commit: (nextValue: string) => Promise<void>;
+  cancel: () => void;
+}
 
 export interface DataColumn<T = Record<string, unknown>> {
   key: string;
@@ -19,7 +29,18 @@ export interface DataColumn<T = Record<string, unknown>> {
   locked?: boolean;
   /** Hover-revealed column dropdown items (rendered inside a DropdownMenu). */
   headerMenu?: () => ReactNode;
+  /** Styled cell renderer (alias for renderStyled). */
   render?: (row: T, index: number) => ReactNode;
+  /** Rich styled cell renderer (used when displayMode === "styled"). */
+  renderStyled?: (row: T, index: number) => ReactNode;
+  /** Raw literal cell renderer (used when displayMode === "raw"; defaults to monospace raw value). */
+  renderRaw?: (row: T, index: number) => ReactNode;
+  /** Allow double-clicking cells in this column to enter inline edit mode. */
+  editable?: boolean | ((row: T) => boolean);
+  /** Custom inline cell editor (defaults to built-in raw text input when editable). */
+  renderEdit?: (ctx: DataCellEditContext<T>) => ReactNode;
+  /** Called when the built-in raw inline editor commits a new value. */
+  onCommitEdit?: (row: T, nextRawValue: string) => Promise<void> | void;
   /** Hover/focus-revealed action slot pinned to the right edge of each cell. */
   cellMenu?: (row: T, index: number) => ReactNode;
   headerRender?: () => ReactNode;
@@ -40,6 +61,8 @@ export interface DataTableProps<T = Record<string, unknown>> {
   onSort?: (column: string) => void;
   onSortChange?: (column: string, direction: "asc" | "desc") => void;
   onRowClick?: (row: T) => void;
+  /** Toggle cells between rich styled rendering and raw literal monospace values. */
+  displayMode?: DataTableDisplayMode;
   stickyHeader?: boolean;
   bleed?: boolean;
   /** Show vertical borders between columns and cell focus highlights. */
@@ -48,10 +71,6 @@ export interface DataTableProps<T = Record<string, unknown>> {
   density?: "comfortable" | "compact";
   /** Column header text transform. */
   headerCase?: "uppercase" | "normal";
-  /** Optional trailing Actions column with click propagation stopped. */
-  rowActions?: (row: T, index: number) => ReactNode;
-  rowActionsLabel?: string;
-  rowActionsWidth?: string;
   activeRowKey?: string;
   onRowDoubleClick?: (row: T) => void;
   rowClassName?: (row: T) => string | undefined;
@@ -64,6 +83,23 @@ function getAlignClass(align?: "left" | "center" | "right"): string | undefined 
   return undefined;
 }
 
+function formatRawValue(value: unknown): string {
+  if (value === null) return "null";
+  if (value === undefined) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * Composable data grid with Styled/Raw cell modes and inline editing.
+ * Never add a per-row Actions column — put selection-scoped IconButtons once in the ModuleWorkspace header (inert until rows are selected).
+ */
 export function DataTable<T extends Record<string, unknown>>({
   columns,
   rows,
@@ -76,19 +112,21 @@ export function DataTable<T extends Record<string, unknown>>({
   onSort,
   onSortChange,
   onRowClick,
-  stickyHeader = false,
-  bleed = false,
-  gridLines = false,
-  density = "comfortable",
-  headerCase = "uppercase",
-  rowActions,
-  rowActionsLabel = "Actions",
-  rowActionsWidth = "112px",
+  displayMode = "styled",
+  stickyHeader = true,
+  bleed = true,
+  gridLines = true,
+  density = "compact",
+  headerCase = "normal",
   activeRowKey,
   onRowDoubleClick,
   rowClassName,
   emptyState,
 }: DataTableProps<T>) {
+  const [editingCell, setEditingCell] = useState<{ rowId: string; colKey: string } | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+
   const selectedCount = selectedKeys
     ? rows.reduce((count, row) => count + (selectedKeys.has(rowKey(row)) ? 1 : 0), 0)
     : 0;
@@ -116,6 +154,41 @@ export function DataTable<T extends Record<string, unknown>>({
     onSelectChange(next);
   };
 
+  const startCellEdit = (rowId: string, col: DataColumn<T>, row: T) => {
+    const canEdit =
+      typeof col.editable === "function" ? col.editable(row) : Boolean(col.editable);
+    if (!canEdit || col.locked) return;
+    const raw = row[col.key];
+    setEditDraft(raw === null || raw === undefined ? "" : formatRawValue(raw));
+    setEditingCell({ rowId, colKey: col.key });
+  };
+
+  const cancelCellEdit = () => {
+    setEditingCell(null);
+    setEditDraft("");
+  };
+
+  const commitCellEdit = async (col: DataColumn<T>, row: T, nextValue: string) => {
+    if (editSaving) return;
+    const prevRaw = row[col.key];
+    const prevStr = prevRaw === null || prevRaw === undefined ? "" : formatRawValue(prevRaw);
+    if (nextValue === prevStr) {
+      cancelCellEdit();
+      return;
+    }
+    if (!col.onCommitEdit) {
+      cancelCellEdit();
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await col.onCommitEdit(row, nextValue);
+      cancelCellEdit();
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const wrapCls = [
     styles.wrap,
     bleed && styles.bleed,
@@ -127,9 +200,7 @@ export function DataTable<T extends Record<string, unknown>>({
     .filter(Boolean)
     .join(" ");
 
-  const hasRowActions = rowActions != null;
-  const totalColSpan =
-    columns.length + (selectable ? 1 : 0) + (hasRowActions ? 1 : 0);
+  const totalColSpan = columns.length + (selectable ? 1 : 0);
 
   return (
     <div className={wrapCls}>
@@ -263,16 +334,6 @@ export function DataTable<T extends Record<string, unknown>>({
                 </th>
               );
             })}
-            {hasRowActions ? (
-              <th
-                className={styles.th}
-                style={{ width: rowActionsWidth }}
-              >
-                <div className={styles.thInner}>
-                  <span className={styles.thLabel}>{rowActionsLabel}</span>
-                </div>
-              </th>
-            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -316,10 +377,19 @@ export function DataTable<T extends Record<string, unknown>>({
                     </td>
                   )}
                   {columns.map((col) => {
+                    const isEditing =
+                      editingCell?.rowId === key && editingCell.colKey === col.key;
+                    const canEdit =
+                      !col.locked &&
+                      (typeof col.editable === "function"
+                        ? col.editable(row)
+                        : Boolean(col.editable));
                     const tdCls = [
                       styles.td,
                       getAlignClass(col.align),
                       col.cellClassName,
+                      canEdit && styles.tdEditable,
+                      isEditing && styles.tdEditing,
                     ]
                       .filter(Boolean)
                       .join(" ");
@@ -327,13 +397,83 @@ export function DataTable<T extends Record<string, unknown>>({
                       col.minWidth || col.maxWidth
                         ? { minWidth: col.minWidth, maxWidth: col.maxWidth }
                         : undefined;
-                    const rendered = col.render
-                      ? col.render(row, i)
-                      : String(row[col.key] ?? "");
-                    const cellMenuNode = col.cellMenu?.(row, i);
+
+                    let rendered: ReactNode;
+                    if (isEditing) {
+                      if (col.renderEdit) {
+                        rendered = col.renderEdit({
+                          row,
+                          index: i,
+                          value: row[col.key],
+                          commit: (nextVal) => commitCellEdit(col, row, nextVal),
+                          cancel: cancelCellEdit,
+                        });
+                      } else {
+                        rendered = (
+                          <input
+                            type="text"
+                            autoFocus
+                            className={styles.inlineEditInput}
+                            value={editDraft}
+                            disabled={editSaving}
+                            onChange={(e) => setEditDraft(e.target.value)}
+                            onBlur={() => {
+                              void commitCellEdit(col, row, editDraft);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void commitCellEdit(col, row, editDraft);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                cancelCellEdit();
+                              }
+                            }}
+                          />
+                        );
+                      }
+                    } else if (displayMode === "raw") {
+                      rendered = col.renderRaw ? (
+                        col.renderRaw(row, i)
+                      ) : (
+                        <span
+                          className={
+                            row[col.key] === null || row[col.key] === undefined
+                              ? styles.rawNull
+                              : styles.rawValue
+                          }
+                        >
+                          {formatRawValue(row[col.key])}
+                        </span>
+                      );
+                    } else {
+                      const styledRenderer = col.renderStyled ?? col.render;
+                      rendered = styledRenderer ? (
+                        styledRenderer(row, i)
+                      ) : (
+                        <span className={styles.rawValue}>
+                          {formatRawValue(row[col.key])}
+                        </span>
+                      );
+                    }
+
+                    const cellMenuNode = !isEditing ? col.cellMenu?.(row, i) : null;
 
                     return (
-                      <td key={col.key} className={tdCls} style={colStyle}>
+                      <td
+                        key={col.key}
+                        className={tdCls}
+                        style={colStyle}
+                        onClick={isEditing ? (e) => e.stopPropagation() : undefined}
+                        onDoubleClick={
+                          canEdit
+                            ? (e) => {
+                                e.stopPropagation();
+                                startCellEdit(key, col, row);
+                              }
+                            : undefined
+                        }
+                      >
                         {cellMenuNode ? (
                           <div className={styles.cellContent}>
                             <div className={styles.cellValueArea}>{rendered}</div>
@@ -351,17 +491,6 @@ export function DataTable<T extends Record<string, unknown>>({
                       </td>
                     );
                   })}
-                  {hasRowActions ? (
-                    <td
-                      className={styles.td}
-                      onClick={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                    >
-                      <div className={styles.rowActionsWrap}>
-                        {rowActions(row, i)}
-                      </div>
-                    </td>
-                  ) : null}
                 </tr>
               );
             })

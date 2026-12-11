@@ -51,7 +51,7 @@ Complete end-to-end tasks combining inputs and displays.
 - `DiscussionSwitcher` (`widgets/DiscussionSwitcher.tsx`)
 - `DiscussionWidget` (`widgets/DiscussionWidget.tsx`)
 - `EmptyState` (`widgets/EmptyState.tsx`)
-- `ErdTableWidget` (`widgets/ErdTableWidget.tsx`) — L3 Widget: Interactive ERD Table Schema Editor.
+- `ErdTableWidget` (`widgets/ErdTableWidget.tsx`) — L3 Widget: Interactive ERD Table Schema Editor. Composed strictly from L4 Parts (`ErdFieldRow`, `ErdFieldEditor`, `ErdIndexRow`, `ErdIndexEditor`) and L5 Primitives (`Input`, `Button`, `IconButton`, `Icon`, `Text`, `G...
 - `ExerciseShell` (`widgets/ExerciseShell.tsx`)
 - `ExploreContentListPage` (`widgets/ExploreContentListPage.tsx`) — Grid page for one Explore content type (/explore/articles, /courses, /videos).
 - `ExploreHub` (`widgets/ExploreHub.tsx`)
@@ -117,8 +117,8 @@ Single-direction components that capture user input.
 - `CreateMenu` (`inputs/CreateMenu.tsx`)
 - `EditorToolbar` (`inputs/EditorToolbar.tsx`)
 - `EmojiPicker` (`inputs/EmojiPicker.tsx`)
-- `ErdFieldEditor` (`inputs/ErdFieldEditor.tsx`) — L4 Input: Schema column row editor composed strictly from L5 Primitives (`Select`, `Input`, `Chip`, `IconBu...
-- `ErdIndexEditor` (`inputs/ErdIndexEditor.tsx`) — L4 Input: Editable ERD schema index row composed from L4 `InputSelectMultipleDropdown` and L5 Primitives (`...
+- `ErdFieldEditor` (`inputs/ErdFieldEditor.tsx`) — L4 Input: Schema column row editor composed strictly from L5 Primitives (`Select`, `Input`, `Chip`, `IconButton`).
+- `ErdIndexEditor` (`inputs/ErdIndexEditor.tsx`) — L4 Input: Editable ERD schema index row composed from L4 `InputSelectMultipleDropdown` and L5 Primitives (`Input`, `IconButton`). Presents only the table's actual fields.
 - `ExploreCategories` (`inputs/ExploreCategories.tsx`)
 - `FancySelect` (`inputs/FancySelect.tsx`)
 - `FileUpload` (`inputs/FileUpload.tsx`)
@@ -204,13 +204,13 @@ Single-direction components that render data.
 - `ConversationRow` (`displays/ConversationRow.tsx`)
 - `CourseCard` (`displays/CourseCard.tsx`)
 - `CourseRow` (`displays/CourseRow.tsx`)
-- `DataTable` (`displays/DataTable.tsx`)
+- `DataTable` (`displays/DataTable.tsx`) — Composable data grid with Styled/Raw cell modes and inline editing. Never add a per-row Actions column — put selection-scoped IconButtons once in the ModuleWorkspace header (inert until rows are selected).
 - `DictionaryEntry` (`displays/DictionaryEntry.tsx`)
 - `DiscussionAvatar` (`displays/DiscussionAvatar.tsx`)
 - `DisplayLabel` (`displays/DisplayLabel.tsx`)
 - `DrilldownBitePanel` (`displays/DrilldownBitePanel.tsx`)
 - `DrilldownOverlay` (`displays/DrilldownOverlay.tsx`)
-- `ErdFieldRow` (`displays/ErdFieldRow.tsx`) — L4 Display: Read-only ERD schema column row composed strictly from L5 Primitives (`Chip`, `Text`).
+- `ErdFieldRow` (`displays/ErdFieldRow.tsx`) — L4 Display: Read-only ERD schema column row composed strictly from L5 Primitives (`Chip`, `Text`). Uses fixed column widths and renders both `null?` and `indexed` in every row so all columns align vertically.
 - `ErdIndexRow` (`displays/ErdIndexRow.tsx`) — L4 Display: Read-only ERD schema index row composed strictly from L5 Primitives (`Chip`, `Text`).
 - `ErdTable` (`displays/ErdTable.tsx`)
 - `ExampleCarousel` (`displays/ExampleCarousel.tsx`)
@@ -248,7 +248,7 @@ Single-direction components that render data.
 - `ScoreBadge` (`displays/ScoreBadge.tsx`)
 - `SentenceExamplesNav` (`displays/SentenceExamplesNav.tsx`)
 - `SessionResults` (`displays/SessionResults.tsx`)
-- `SpeakingContentDisplay` (`displays/SpeakingContentDisplay.tsx`) — Display-only speaking prompt (title / sentence / audio / L1).
+- `SpeakingContentDisplay` (`displays/SpeakingContentDisplay.tsx`) — Display-only speaking prompt (title / sentence / audio / L1). Recording + self-score live in SpeakingComposition via RecordingBar.
 - `StatCard` (+ `PanelMetric`) (`displays/StatCard.tsx`)
 - `SubtitleDisplay` (`displays/SubtitleDisplay.tsx`)
 - `SummaryList` (`displays/SummaryList.tsx`)
@@ -328,12 +328,12 @@ Content-agnostic building blocks.
 - `ProgressCircular` (`primitives/ProgressCircular.tsx`)
 - `ProgressLinear` (`primitives/ProgressLinear.tsx`)
 - `Radio` (`primitives/Radio.tsx`)
-- `Reveal` (`primitives/Reveal.tsx`) — Smoothly reveals/collapses children using CSS grid height animation + fade.
-- `SafeImage` (`primitives/SafeImage.tsx`) — Drop-in `<img>` replacement that handles broken/missing sources.
+- `Reveal` (`primitives/Reveal.tsx`) — Smoothly reveals/collapses children using CSS grid height animation + fade. Content stays in the DOM so transitions work in both directions.
+- `SafeImage` (`primitives/SafeImage.tsx`) — Drop-in `<img>` replacement that handles broken/missing sources. Renders `fallback` (or nothing) when `src` is falsy or the image fails to load.
 - `Select` (`primitives/Select.tsx`)
 - `Sheet` (`primitives/Sheet.tsx`)
 - `SkeletonLoader` (`primitives/SkeletonLoader.tsx`)
-- `SlideTransition` (`primitives/SlideTransition.tsx`) — Animates children in/out when `activeKey` changes.
+- `SlideTransition` (`primitives/SlideTransition.tsx`) — Animates children in/out when `activeKey` changes. The outgoing child slides out and the incoming child slides in.
 - `Slider` (`primitives/Slider.tsx`)
 - `Spinner` (`primitives/Spinner.tsx`)
 - `StatusIndicator` (`primitives/StatusIndicator.tsx`)

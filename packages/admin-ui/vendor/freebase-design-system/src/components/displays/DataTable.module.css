@@ -275,11 +275,38 @@
   pointer-events: auto;
 }
 
-.rowActionsWrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-2xs);
+.tdEditable {
+  cursor: text;
+}
+
+.tdEditing {
+  padding: 2px 6px;
+}
+
+.rawValue {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+}
+
+.rawNull {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-style: italic;
+}
+
+.inlineEditInput {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  background: var(--bg-input);
+  border: var(--input-border-width) solid var(--interactive-border);
+  border-radius: var(--radius-xs);
+  outline: none;
 }
 
 .emptyCell {

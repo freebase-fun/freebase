@@ -1,4 +1,8 @@
-import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
+import {
+  DataTable,
+  type DataColumn,
+  type DataTableDisplayMode,
+} from '@ds/components/displays/DataTable';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -9,7 +13,7 @@ import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { queryKeys } from '../../api/query-keys';
-import { deleteTrigger } from '../../api/triggers';
+import { deleteTrigger, updateTrigger } from '../../api/triggers';
 import type { SystemTriggerRecord, TriggerKind } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
 import { getTriggerKindIcon } from './WebhooksWorkspaceWidget';
@@ -85,6 +89,7 @@ export function TriggersBrowserWidget({
   const [deleteTarget, setDeleteTarget] = useState<SystemTriggerRecord | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [displayMode, setDisplayMode] = useState<DataTableDisplayMode>('styled');
 
   const deleteMutation = useMutation({
     mutationFn: (target: SystemTriggerRecord) => deleteTrigger(target.id),
@@ -113,26 +118,18 @@ export function TriggersBrowserWidget({
   const tableColumns = useMemo<DataColumn<SystemTriggerRecord>[]>(
     () => [
       {
-        key: '__open',
-        label: '',
-        width: '44px',
-        render: (trigger) => (
-          <span onClick={(e) => e.stopPropagation()}>
-            <IconButton
-              icon="panel-right"
-              size="sm"
-              variant="ghost"
-              label={`Open ${trigger.name} in panel`}
-              onClick={() => onSelectTrigger(trigger.id)}
-            />
-          </span>
-        ),
-      },
-      {
         key: 'name',
         label: 'Name',
+        meta: 'text',
         cellClassName: styles.tdName,
-        render: (trigger) => (
+        editable: true,
+        onCommitEdit: async (trigger, nextRaw) => {
+          const trimmed = nextRaw.trim();
+          if (!trimmed) return;
+          await updateTrigger(trigger.id, { name: trimmed });
+          await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
+        },
+        renderStyled: (trigger) => (
           <span className={styles.rowTitle} title={trigger.name}>
             {trigger.name}
           </span>
@@ -141,15 +138,28 @@ export function TriggersBrowserWidget({
       {
         key: 'kind',
         label: 'Kind',
-        render: (trigger) => (
+        meta: 'text',
+        renderStyled: (trigger) => (
           <Chip label={KIND_LABELS[trigger.kind]} tone="neutral" small outlined />
         ),
       },
       {
         key: 'source',
         label: 'Source',
+        meta: 'text',
         cellClassName: styles.tdMuted,
-        render: (trigger) => {
+        renderRaw: (trigger) => {
+          const source =
+            trigger.kind === 'data'
+              ? trigger.table_name
+              : trigger.kind === 'schedule'
+                ? trigger.cron
+                : trigger.kind === 'endpoint'
+                  ? trigger.slug
+                  : null;
+          return <span className={styles.monoTrunc}>{source ?? 'null'}</span>;
+        },
+        renderStyled: (trigger) => {
           const source =
             trigger.kind === 'data'
               ? trigger.table_name
@@ -168,10 +178,11 @@ export function TriggersBrowserWidget({
         },
       },
       {
-        key: 'events',
+        key: 'actions',
         label: 'Events',
+        meta: 'text[]',
         cellClassName: styles.tdMuted,
-        render: (trigger) =>
+        renderStyled: (trigger) =>
           trigger.actions && trigger.actions.length > 0
             ? trigger.actions.join(', ')
             : '—',
@@ -179,7 +190,8 @@ export function TriggersBrowserWidget({
       {
         key: 'enabled',
         label: 'Status',
-        render: (trigger) => (
+        meta: 'bool',
+        renderStyled: (trigger) => (
           <Chip
             label={trigger.enabled ? 'Enabled' : 'Paused'}
             tone="neutral"
@@ -192,8 +204,16 @@ export function TriggersBrowserWidget({
       {
         key: 'target_url',
         label: 'Target URL',
+        meta: 'text',
         cellClassName: styles.tdMuted,
-        render: (trigger) => (
+        editable: true,
+        onCommitEdit: async (trigger, nextRaw) => {
+          const trimmed = nextRaw.trim();
+          if (!trimmed) return;
+          await updateTrigger(trigger.id, { target_url: trimmed });
+          await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
+        },
+        renderStyled: (trigger) => (
           <span className={styles.monoTrunc} title={trigger.target_url}>
             {trigger.target_url}
           </span>
@@ -202,11 +222,12 @@ export function TriggersBrowserWidget({
       {
         key: 'created_at',
         label: 'Created',
+        meta: 'timestamptz',
         cellClassName: styles.tdMuted,
-        render: (trigger) => formatShortDate(trigger.created_at),
+        renderStyled: (trigger) => formatShortDate(trigger.created_at),
       },
     ],
-    [onSelectTrigger],
+    [queryClient],
   );
 
   const handleBulkDelete = async () => {
@@ -222,20 +243,48 @@ export function TriggersBrowserWidget({
   const isBleedTable =
     !isLoading && totalTriggersCount > 0 && triggers.length > 0 && viewMode === 'list';
 
-  const bulkActions =
-    selectedIds.size > 0 ? (
-      <Button
-        type="button"
-        kind="danger"
-        small
+  const selectedTriggers = triggers.filter((t) => selectedIds.has(t.id));
+  const singleSelectedTrigger =
+    selectedTriggers.length === 1 ? selectedTriggers[0] : undefined;
+
+  const headerActions = (
+    <>
+      <IconButton
+        icon="code"
+        size="sm"
+        variant={displayMode === 'raw' ? 'default' : 'ghost'}
+        label={displayMode === 'raw' ? 'Show styled cells' : 'Show raw values'}
+        disabled={viewMode !== 'list'}
+        onClick={() => setDisplayMode((m) => (m === 'raw' ? 'styled' : 'raw'))}
+      />
+      <IconButton
+        icon="pencil"
+        size="sm"
+        variant="ghost"
+        label={
+          singleSelectedTrigger
+            ? `Edit ${singleSelectedTrigger.name}`
+            : 'Select a trigger to edit'
+        }
+        disabled={!singleSelectedTrigger}
+        onClick={() => {
+          if (singleSelectedTrigger) onSelectTrigger(singleSelectedTrigger.id);
+        }}
+      />
+      <IconButton
+        icon="trash-2"
+        size="sm"
+        variant="ghost"
+        label={
+          selectedTriggers.length > 0
+            ? `Delete ${selectedTriggers.length} selected ${selectedTriggers.length === 1 ? 'trigger' : 'triggers'}`
+            : 'Select triggers to delete'
+        }
+        disabled={selectedTriggers.length === 0}
         onClick={() => setBulkDeleteOpen(true)}
-      >
-        <span className={styles.buttonInner}>
-          <Icon name="trash-2" size={14} />
-          <span>Delete ({selectedIds.size})</span>
-        </span>
-      </Button>
-    ) : undefined;
+      />
+    </>
+  );
 
   return (
     <div className={styles.workspace}>
@@ -243,7 +292,7 @@ export function TriggersBrowserWidget({
         layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${triggers.length} ${triggers.length === 1 ? 'trigger' : 'triggers'}`}
-        actions={bulkActions}
+        actions={headerActions}
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -372,11 +421,7 @@ export function TriggersBrowserWidget({
           </div>
         ) : (
           <DataTable<SystemTriggerRecord>
-            bleed
-            stickyHeader
-            gridLines
-            density="compact"
-            headerCase="normal"
+            displayMode={displayMode}
             selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}

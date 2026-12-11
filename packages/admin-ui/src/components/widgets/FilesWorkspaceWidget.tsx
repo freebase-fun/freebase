@@ -1,4 +1,8 @@
-import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
+import {
+  DataTable,
+  type DataColumn,
+  type DataTableDisplayMode,
+} from '@ds/components/displays/DataTable';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -16,7 +20,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { deleteFile, fetchFileContentBlob, uploadFile } from '../../api/files';
+import {
+  deleteFile,
+  fetchFileContentBlob,
+  updateFileMetadata,
+  uploadFile,
+} from '../../api/files';
 import { queryKeys } from '../../api/query-keys';
 import type { SystemFileRecord } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
@@ -83,6 +92,7 @@ export function FilesWorkspaceWidget({
   const [deleteTarget, setDeleteTarget] = useState<SystemFileRecord | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [displayMode, setDisplayMode] = useState<DataTableDisplayMode>('styled');
 
   const uploadMutation = useMutation({
     mutationFn: async (incomingFiles: File[]) => {
@@ -167,32 +177,23 @@ export function FilesWorkspaceWidget({
   const tableColumns = useMemo<DataColumn<SystemFileRecord>[]>(
     () => [
       {
-        key: '__open',
-        label: '',
-        width: '44px',
-        render: (file) => (
-          <span onClick={(e) => e.stopPropagation()}>
-            <IconButton
-              icon="panel-right"
-              size="sm"
-              variant="ghost"
-              label={`Open ${getDisplayName(file)} in panel`}
-              onClick={() => onSelectFile(file.id)}
-            />
-          </span>
-        ),
-      },
-      {
         key: 'preview',
         label: 'Preview',
         width: '56px',
-        render: (file) => <FileThumbnail file={file} size="sm" fit="cover" />,
+        renderStyled: (file) => <FileThumbnail file={file} size="sm" fit="cover" />,
+        renderRaw: (file) => <span className={styles.tdMono}>{file.id.slice(0, 8)}</span>,
       },
       {
         key: 'title',
         label: 'Title',
+        meta: 'text',
         cellClassName: styles.tdName,
-        render: (file) =>
+        editable: true,
+        onCommitEdit: async (file, nextRaw) => {
+          await updateFileMetadata(file.id, { title: nextRaw.trim() || null });
+          await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
+        },
+        renderStyled: (file) =>
           file.title && file.title.trim().length > 0 ? (
             <span className={styles.rowTitle} title={file.title}>
               {file.title}
@@ -204,8 +205,9 @@ export function FilesWorkspaceWidget({
       {
         key: 'original_filename',
         label: 'Filename',
+        meta: 'text',
         cellClassName: styles.tdName,
-        render: (file) => (
+        renderStyled: (file) => (
           <span className={styles.rowTitle} title={file.original_filename}>
             {file.original_filename}
           </span>
@@ -214,19 +216,22 @@ export function FilesWorkspaceWidget({
       {
         key: 'mime_type',
         label: 'MIME',
+        meta: 'text',
         cellClassName: styles.tdMono,
-        render: (file) => file.mime_type,
+        renderStyled: (file) => file.mime_type,
       },
       {
         key: 'size_bytes',
         label: 'Size',
+        meta: 'int8',
         cellClassName: styles.tdMuted,
-        render: (file) => formatHumanBytes(file.size_bytes),
+        renderStyled: (file) => formatHumanBytes(file.size_bytes),
       },
       {
         key: 'storage',
         label: 'Storage',
-        render: (file) => (
+        meta: 'text',
+        renderStyled: (file) => (
           <Chip
             label={file.storage === 'local' ? 'LOCAL' : 'S3'}
             tone={file.storage === 'local' ? 'info' : 'neutral'}
@@ -238,11 +243,12 @@ export function FilesWorkspaceWidget({
       {
         key: 'created_at',
         label: 'Created',
+        meta: 'timestamptz',
         cellClassName: styles.tdMuted,
-        render: (file) => formatShortDate(file.created_at),
+        renderStyled: (file) => formatShortDate(file.created_at),
       },
     ],
-    [onSelectFile],
+    [queryClient],
   );
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -303,35 +309,75 @@ export function FilesWorkspaceWidget({
   const isBleedTable =
     !isLoading && totalFilesCount > 0 && sortedFiles.length > 0 && viewMode === 'list';
 
-  const bulkActions =
-    selectedIds.size > 0 ? (
-      <>
-        <Button
-          type="button"
-          outlined
-          small
-          onClick={() => {
-            void handleBulkDownload();
-          }}
-        >
-          <span className={styles.buttonInner}>
-            <Icon name="download" size={14} />
-            <span>Download ({selectedIds.size})</span>
-          </span>
-        </Button>
-        <Button
-          type="button"
-          kind="danger"
-          small
-          onClick={() => setBulkDeleteOpen(true)}
-        >
-          <span className={styles.buttonInner}>
-            <Icon name="trash-2" size={14} />
-            <span>Delete ({selectedIds.size})</span>
-          </span>
-        </Button>
-      </>
-    ) : undefined;
+  const selectedFiles = sortedFiles.filter((f) => selectedIds.has(f.id));
+  const singleSelectedFile = selectedFiles.length === 1 ? selectedFiles[0] : undefined;
+
+  const headerActions = (
+    <>
+      <IconButton
+        icon="code"
+        size="sm"
+        variant={displayMode === 'raw' ? 'default' : 'ghost'}
+        label={displayMode === 'raw' ? 'Show styled cells' : 'Show raw values'}
+        disabled={viewMode !== 'list'}
+        onClick={() => setDisplayMode((m) => (m === 'raw' ? 'styled' : 'raw'))}
+      />
+      <IconButton
+        icon="eye"
+        size="sm"
+        variant="ghost"
+        label={
+          singleSelectedFile
+            ? `Preview ${getDisplayName(singleSelectedFile)}`
+            : 'Select a file to preview'
+        }
+        disabled={!singleSelectedFile}
+        onClick={() => {
+          if (singleSelectedFile) onOpenPreview(singleSelectedFile.id);
+        }}
+      />
+      <IconButton
+        icon="download"
+        size="sm"
+        variant="ghost"
+        label={
+          selectedFiles.length > 0
+            ? `Download ${selectedFiles.length} selected ${selectedFiles.length === 1 ? 'file' : 'files'}`
+            : 'Select files to download'
+        }
+        disabled={selectedFiles.length === 0}
+        onClick={() => {
+          void handleBulkDownload();
+        }}
+      />
+      <IconButton
+        icon="pencil"
+        size="sm"
+        variant="ghost"
+        label={
+          singleSelectedFile
+            ? `Edit ${getDisplayName(singleSelectedFile)}`
+            : 'Select a file to edit'
+        }
+        disabled={!singleSelectedFile}
+        onClick={() => {
+          if (singleSelectedFile) onSelectFile(singleSelectedFile.id);
+        }}
+      />
+      <IconButton
+        icon="trash-2"
+        size="sm"
+        variant="ghost"
+        label={
+          selectedFiles.length > 0
+            ? `Delete ${selectedFiles.length} selected ${selectedFiles.length === 1 ? 'file' : 'files'}`
+            : 'Select files to delete'
+        }
+        disabled={selectedFiles.length === 0}
+        onClick={() => setBulkDeleteOpen(true)}
+      />
+    </>
+  );
 
   return (
     <div
@@ -359,7 +405,7 @@ export function FilesWorkspaceWidget({
         layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${sortedFiles.length} ${sortedFiles.length === 1 ? 'file' : 'files'}`}
-        actions={bulkActions}
+        actions={headerActions}
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -476,11 +522,7 @@ export function FilesWorkspaceWidget({
           </div>
         ) : (
           <DataTable<SystemFileRecord>
-            bleed
-            stickyHeader
-            gridLines
-            density="compact"
-            headerCase="normal"
+            displayMode={displayMode}
             selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}

@@ -40,7 +40,12 @@ export type { CourseCardProps } from "./components/displays/CourseCard";
 export { CourseRow } from "./components/displays/CourseRow";
 export type { CourseRowProps } from "./components/displays/CourseRow";
 export { DataTable } from "./components/displays/DataTable";
-export type { DataColumn, DataTableProps } from "./components/displays/DataTable";
+export type {
+  DataCellEditContext,
+  DataColumn,
+  DataTableDisplayMode,
+  DataTableProps,
+} from "./components/displays/DataTable";
 export { DictionaryEntry } from "./components/displays/DictionaryEntry";
 export type { DictionaryEntryProps } from "./components/displays/DictionaryEntry";
 export { DiscussionAvatar } from "./components/displays/DiscussionAvatar";
