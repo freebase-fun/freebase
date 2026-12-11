@@ -59,6 +59,7 @@ export const BUILTIN_SYSTEM_TABLE_COLUMNS: ReadonlyMap<
       'kind',
       'is_admin',
       'status',
+      'avatar_file_id',
       'created_at',
       'updated_at',
     ]),
@@ -535,6 +536,17 @@ export async function bootstrapSystemTables(
     await sql`
       CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_files_uploaded_by')}
       ON ${sql.id(schema, 'system_files')} (uploaded_by)
+    `.execute(trx);
+
+    await sql`
+      ALTER TABLE ${sql.id(schema, 'system_users')}
+      ADD COLUMN IF NOT EXISTS avatar_file_id uuid
+      REFERENCES ${sql.id(schema, 'system_files')}(id) ON DELETE SET NULL
+    `.execute(trx);
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_users_avatar_file_id')}
+      ON ${sql.id(schema, 'system_users')} (avatar_file_id)
     `.execute(trx);
 
     // Idempotent column rename for databases bootstrapped before API naming cleanup.

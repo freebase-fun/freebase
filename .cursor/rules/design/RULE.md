@@ -6,6 +6,19 @@ alwaysApply: false
 
 # Design (Admin UI)
 
+> **Operating Rule:** The Freebase Design System *is* the visual direction. Read `packages/admin-ui/vendor/freebase-design-system/DESIGN.md` and check `packages/admin-ui/vendor/freebase-design-system/COMPONENTS.md` **before** building or modifying any UI. Deviating from the design system is a failure mode.
+
+## UI Contract (Non-Negotiable)
+
+- **Keep control buttons onscreen & inert** — never show/hide control buttons; render them disabled/inert when unavailable.
+- **One button per action on screen** — never show duplicate buttons that do the same thing (e.g. two "+ Create item" buttons).
+- **Icon buttons by default** — prefer L5 `IconButton` (with `aria-label` / tooltip) over text buttons wherever possible.
+- **Collapse tightly related actions into one streamlined flow:**
+  - Joined toolbar units (e.g. `CollectionControls`: search + filter + sort as one unit).
+  - In-place mode flips (e.g. edit icon in a card header flipping to cancel + save in place).
+  - Direct click-to-popover menus (e.g. permission cell opening a compact `Popover` menu for All / None / Custom).
+- **Reuse before inventing** — always check `COMPONENTS.md`, existing widgets, and L1–L5 hierarchies before creating new components.
+
 ## Stack
 - React
 - CSS Modules + CSS custom properties (design tokens)
@@ -46,10 +59,20 @@ CRITICAL: Go review relevant component examples to learn the pattern before buil
 
 ## Before Creating ANY UI Component
 
-1. Determine its **level** using the taxonomy above
-2. Check if it already exists in the correct directory
-3. Place it in the correct directory based on level
-4. Create a co-located `ComponentName.module.css` for styles
+1. Read `packages/admin-ui/vendor/freebase-design-system/COMPONENTS.md` — reuse an existing L1–L5 component or widget if one fits.
+2. Determine its **level** using the taxonomy above.
+3. Check if a similar component already exists in `packages/admin-ui/src/components/` or `vendor/freebase-design-system/src/components/`.
+4. Place it in the correct directory based on level with a co-located `ComponentName.module.css`.
+5. Use L5 primitives (`IconButton`, `Button`, `Input`, `Select`, `Textarea`, `Popover`, `DropdownMenu`, `Dialog`) — not raw `<button>`, `<input>`, `<select>`, `<textarea>`, or inline `style={{ ... }}`.
+
+## Before Finishing Any UI Change
+
+Run `pnpm lint` and `pnpm --filter @freebase-fun/admin-ui typecheck`, and verify:
+- No popping/hidden control buttons (inert when unavailable).
+- No duplicate buttons for the same action on screen.
+- Icon buttons used wherever appropriate.
+- Tightly related actions collapsed into a single streamlined flow.
+- Zero new UI contract ESLint warnings introduced.
 
 ## Styling
 

@@ -270,3 +270,66 @@
   overflow-x: auto;
   user-select: all;
 }
+
+.avatarDropzone {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.avatarDropzoneEditable {
+  border-style: dashed;
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.avatarDropzoneEditable:hover,
+.avatarDropzoneActive {
+  border-color: var(--fg-default);
+  background: var(--bg-subtle);
+}
+
+.avatarEmptyText {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.avatarFieldMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.avatarFieldStatus {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+  font-family: var(--font-mono);
+}
+
+.avatarFieldActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.readOnlyChipBox {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  box-sizing: border-box;
+}

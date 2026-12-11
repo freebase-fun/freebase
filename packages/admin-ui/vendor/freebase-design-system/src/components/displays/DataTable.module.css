@@ -43,7 +43,8 @@
 }
 
 .compact .th {
-  padding: var(--space-xs) var(--space-sm);
+  padding: 8px 12px;
+  line-height: 1.4;
 }
 
 .gridLines .th:not(:last-child) {
@@ -101,7 +102,7 @@
   gap: var(--space-xs);
   background: transparent;
   border: none;
-  padding: var(--space-2xs) 0;
+  padding: 0;
   cursor: pointer;
   text-align: left;
   font: inherit;
@@ -229,7 +230,9 @@
 }
 
 .compact .td {
-  padding: var(--space-xs) var(--space-sm);
+  padding: 8px 12px;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
 }
 
 .gridLines .td:not(:last-child) {
@@ -275,7 +278,7 @@
 .rowActionsWrap {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: var(--space-2xs);
 }
 

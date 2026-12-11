@@ -227,7 +227,7 @@
 
 .tdMuted {
   color: var(--fg-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 
 .monoTrunc {

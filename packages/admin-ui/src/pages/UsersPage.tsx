@@ -1,4 +1,3 @@
-import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
 import type {
   CollectionSortField,
   CollectionSortRule,
@@ -33,6 +32,8 @@ import {
 import { UsersWorkspaceWidget } from '../components/widgets/UsersWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
+
+const INSPECTOR_TABS = [{ id: 'details', label: 'Details', icon: 'user' }];
 
 export interface UsersPageProps {
   userId?: string;
@@ -281,25 +282,6 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
     searchQuery.trim().length > 0 ||
     Boolean(userFilters && userFilters.children.length > 0);
 
-  const focusOverlayNode = selectedUser ? (
-    <FocusPointOverlay
-      open
-      fullWidth
-      backLabel="Back to Users"
-      ariaLabel={`Edit ${selectedUser.email ?? selectedUser.id.slice(0, 8)}`}
-      onClose={() => onSelectUser(undefined)}
-    >
-      <UsersWorkspaceWidget
-        user={selectedUser}
-        isLoading={usersQuery.isLoading}
-        loadError={usersErrorMessage}
-        onRetryLoad={() => void usersQuery.refetch()}
-        onCreateUserClick={() => setCreateModalOpen(true)}
-        onUserDeleted={handleUserDeletedFromOverlay}
-      />
-    </FocusPointOverlay>
-  ) : undefined;
-
   return (
     <AdminAppShell
       {...shellProps}
@@ -354,7 +336,32 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
           rows={categoryRows}
         />
       }
-      focusOverlay={focusOverlayNode}
+      inspectorTitle={
+        selectedUser ? (selectedUser.email ?? selectedUser.id.slice(0, 8)) : 'Details'
+      }
+      inspectorOpen={Boolean(selectedUser)}
+      onInspectorOpenChange={(open) => {
+        if (!open) {
+          onSelectUser(undefined);
+        }
+      }}
+      inspectorTabs={INSPECTOR_TABS}
+      inspectorPanels={
+        selectedUser
+          ? {
+              details: (
+                <UsersWorkspaceWidget
+                  user={selectedUser}
+                  isLoading={usersQuery.isLoading}
+                  loadError={usersErrorMessage}
+                  onRetryLoad={() => void usersQuery.refetch()}
+                  onCreateUserClick={() => setCreateModalOpen(true)}
+                  onUserDeleted={handleUserDeletedFromOverlay}
+                />
+              ),
+            }
+          : undefined
+      }
     >
       <UsersBrowserWidget
         users={filteredUsers}

@@ -23,6 +23,12 @@
   background: var(--bg-highlight);
 }
 
+.masterHeaderSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .mutedDot {
   display: inline-block;
   width: var(--space-sm);
@@ -98,6 +104,7 @@
 }
 
 .tableSection {
+  height: 100%;
   transition: opacity var(--transition-toggle);
 }
 
@@ -107,7 +114,7 @@
 
 .tableNameCell {
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-default);
 }
 

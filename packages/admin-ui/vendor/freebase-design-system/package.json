@@ -1,0 +1,78 @@
+{
+  "name": "@freebase-fun/design-system",
+  "version": "0.1.0",
+  "description": "Five-level (L1–L5) composable React design system.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "DESIGN.md",
+    "DESIGN-SYSTEM.md",
+    "COMPONENTS.md",
+    "eslint-ui-contract.mjs"
+  ],
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"src/components/**/*.{ts,tsx}\"",
+    "lint:css": "npx stylelint \"src/components/**/*.css\"",
+    "docs:components": "node scripts/generate-component-index.mjs",
+    "docs:components:check": "node scripts/generate-component-index.mjs --check"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@blocknote/core": "^0.47.3",
+    "@blocknote/mantine": "^0.47.3",
+    "@blocknote/react": "^0.47.3",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.41.0",
+    "@emoji-mart/data": "^1.2.1",
+    "@emoji-mart/react": "^1.1.1",
+    "@tiptap/extension-link": "^3.22.2",
+    "@tiptap/extension-underline": "^3.22.2",
+    "@tiptap/react": "^3.22.2",
+    "@tiptap/starter-kit": "^3.22.2",
+    "@types/leaflet": "^1.9.21",
+    "codemirror": "^6.0.2",
+    "emoji-mart": "^5.6.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.562.0",
+    "react-leaflet": "^5.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "@vitejs/plugin-react": "^4.5.2",
+    "eslint": "^8.57.0",
+    "eslint-import-resolver-typescript": "^3.6.3",
+    "eslint-plugin-boundaries": "5.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "stylelint": "^16.0.0",
+    "typescript": "^5.0.0",
+    "vite": "^6.3.5"
+  }
+}

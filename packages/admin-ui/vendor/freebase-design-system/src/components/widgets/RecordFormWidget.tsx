@@ -38,7 +38,7 @@ export interface RecordFieldDef {
   badgeTone?: "neutral" | "info" | "success" | "warning" | "danger";
   booleanLabel?: string;
   rows?: number;
-  render?: () => ReactNode;
+  render?: (readOnly?: boolean) => ReactNode;
 }
 
 export interface RecordFormWidgetProps {
@@ -107,21 +107,31 @@ export function RecordFormWidget({
     onSubmit?.();
   };
 
-  const renderControl = (field: RecordFieldDef, isFieldReadOnly: boolean) => {
+  const renderControl = (
+    field: RecordFieldDef,
+    isFieldReadOnly: boolean,
+    isPermanentlyLocked: boolean,
+  ) => {
     const fieldId = `rf-${field.name}`;
     const strValue =
       field.value === null || field.value === undefined
         ? ""
         : String(field.value);
     const isDisabled = disabled || isSaving;
+    const readOnlyInputCls = isPermanentlyLocked
+      ? styles.inertInput
+      : styles.displayInput;
+    const readOnlyBoxCls = isPermanentlyLocked
+      ? styles.inertBox
+      : styles.displayBox;
 
     if (field.type === "custom" && field.render) {
-      return field.render();
+      return field.render(isFieldReadOnly);
     }
 
     if (field.type === "badge") {
       return (
-        <div className={styles.inertBox} aria-readonly="true">
+        <div className={readOnlyBoxCls} aria-readonly="true">
           <Chip
             label={strValue || "—"}
             tone={field.badgeTone ?? "neutral"}
@@ -137,7 +147,7 @@ export function RecordFormWidget({
 
     if (field.type === "boolean") {
       return (
-        <div className={isFieldReadOnly ? styles.inertBox : styles.boolBox}>
+        <div className={isFieldReadOnly ? readOnlyBoxCls : styles.boolBox}>
           <InputBoolean
             checked={Boolean(field.value)}
             disabled={isFieldReadOnly || isDisabled}
@@ -155,7 +165,7 @@ export function RecordFormWidget({
           <Input
             id={fieldId}
             small
-            className={styles.inertInput}
+            className={readOnlyInputCls}
             value={matched?.label ?? strValue}
             placeholder="—"
             readOnly
@@ -177,7 +187,7 @@ export function RecordFormWidget({
       const textareaCls = [
         styles.textarea,
         (field.mono || field.type === "json") && styles.mono,
-        isFieldReadOnly && styles.inertInput,
+        isFieldReadOnly && readOnlyInputCls,
       ]
         .filter(Boolean)
         .join(" ");
@@ -187,7 +197,7 @@ export function RecordFormWidget({
           id={fieldId}
           className={textareaCls}
           value={strValue}
-          placeholder={field.placeholder}
+          placeholder={isFieldReadOnly ? "—" : field.placeholder}
           readOnly={isFieldReadOnly}
           disabled={!isFieldReadOnly && isDisabled}
           spellCheck={field.type === "json" ? false : undefined}
@@ -203,7 +213,7 @@ export function RecordFormWidget({
 
     const inputCls = [
       field.mono && styles.mono,
-      isFieldReadOnly && styles.inertInput,
+      isFieldReadOnly && readOnlyInputCls,
     ]
       .filter(Boolean)
       .join(" ");
@@ -240,6 +250,7 @@ export function RecordFormWidget({
       <div className={styles.grid}>
         {fields.map((field) => {
           const isFieldReadOnly = formReadOnly || Boolean(field.readOnly);
+          const isPermanentlyLocked = !formReadOnly && Boolean(field.readOnly);
           const fieldCls =
             field.width === "half" ? styles.fieldHalf : styles.fieldFull;
 
@@ -251,7 +262,7 @@ export function RecordFormWidget({
                     {field.label}
                   </Text>
                 </label>
-                {isFieldReadOnly ? (
+                {isPermanentlyLocked ? (
                   <span
                     className={styles.lockBadge}
                     title="Read-only"
@@ -262,7 +273,7 @@ export function RecordFormWidget({
                 ) : null}
               </div>
 
-              {renderControl(field, isFieldReadOnly)}
+              {renderControl(field, isFieldReadOnly, isPermanentlyLocked)}
 
               {field.error ? (
                 <span className={styles.errorText}>{field.error}</span>

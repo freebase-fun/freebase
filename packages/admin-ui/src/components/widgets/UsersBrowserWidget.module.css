@@ -224,7 +224,7 @@
 }
 
 .tdMuted {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-muted);
 }
 
@@ -249,7 +249,7 @@
 }
 
 .rowTitle {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--fg-default);
   white-space: nowrap;

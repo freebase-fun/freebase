@@ -1,9 +1,5 @@
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
-import { Button } from '@ds/components/primitives/Button';
-import {
-  RecordFormWidget,
-  type RecordFieldDef,
-} from '@ds/components/widgets/RecordFormWidget';
+import type { RecordFieldDef } from '@ds/components/widgets/RecordFormWidget';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { queryKeys } from '../../api/query-keys';
@@ -11,7 +7,7 @@ import { createRecord, updateRecord } from '../../api/records';
 import { updateSettings } from '../../api/settings';
 import type { ManagedColumnMetadata, ManagedTableMetadata } from '../../api/types';
 import { formatScalarValue } from '../displays/DataCellValue';
-import styles from './DataRowFormDrawer.module.css';
+import { ItemDetailsWidget } from './ItemDetailsWidget';
 
 export interface DataRowFormDrawerProps {
   table: ManagedTableMetadata;
@@ -833,38 +829,104 @@ export function DataRowFormDrawer({
   }
 
   const hasWritableFields = fields.some((field) => !field.readOnly);
+  const pkSummary =
+    mode === 'edit' && initialRow
+      ? table.primaryKey
+          .map((pk) => {
+            const val = initialRow[pk];
+            if (val === null || val === undefined) return null;
+            const formatted =
+              typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean'
+                ? String(val)
+                : JSON.stringify(val);
+            return `${pk}:${formatted}`;
+          })
+          .filter(Boolean)
+          .join('|')
+      : 'create';
+
+  const writableColNames = new Set(
+    table.columns
+      .filter((col) => isColumnWritableInForm(table, col, mode))
+      .map((col) => col.name),
+  );
+
+  const validateRowJson = (parsed: Record<string, unknown>): string | null => {
+    const knownCols = new Set(table.columns.map((c) => c.name));
+    for (const key of Object.keys(parsed)) {
+      if (!knownCols.has(key)) {
+        return `Unknown column "${key}" on table "${table.name}".`;
+      }
+    }
+    return null;
+  };
+
+  const handleSaveRowJson = async (
+    parsed: Record<string, unknown>,
+  ): Promise<boolean> => {
+    if (!hasWritableFields || mode !== 'edit' || !initialRow) {
+      return false;
+    }
+    const patch: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (writableColNames.has(key) && initialRow[key] !== val) {
+        patch[key] = val;
+      }
+    }
+    if (Object.keys(patch).length === 0) {
+      return true;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      if (table.name === 'system_settings') {
+        await updateSettings(patch);
+      } else {
+        const pk = table.primaryKey[0];
+        const pkVal = pk ? initialRow[pk] : undefined;
+        if (pkVal === undefined || pkVal === null) {
+          throw new Error('Cannot update row without a primary key value.');
+        }
+        const pkId =
+          typeof pkVal === 'string' || typeof pkVal === 'number'
+            ? String(pkVal)
+            : JSON.stringify(pkVal);
+        await updateRecord(table.name, pkId, patch);
+      }
+      await queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] });
+      onSaved?.();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save JSON changes.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className={styles.drawerRoot}>
-      {error ? (
-        <AlertBanner variant="warning" onDismiss={() => setError(null)}>
-          {error}
-        </AlertBanner>
-      ) : null}
-
-      <RecordFormWidget
-        fields={fields}
-        isDirty={mode === 'create' ? true : hasAnyTouchedField}
-        isSaving={busy}
-        submitLabel={mode === 'create' ? 'Create row' : 'Save changes'}
-        onReset={mode === 'edit' ? handleReset : undefined}
-        onSubmit={() => {
-          void handleSubmit();
-        }}
-        footerExtra={
-          <Button kind="info" outlined small disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-        }
-      />
-
-      {!hasWritableFields ? (
-        <div className={styles.readOnlyFooter}>
-          <Button kind="info" outlined small onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      ) : null}
-    </div>
+    <ItemDetailsWidget
+      itemKey={`${table.name}:${pkSummary}`}
+      initialEditing={mode === 'create'}
+      canEdit={hasWritableFields}
+      notices={
+        error ? (
+          <AlertBanner variant="warning" onDismiss={() => setError(null)}>
+            {error}
+          </AlertBanner>
+        ) : undefined
+      }
+      fields={fields}
+      rawJson={mode === 'edit' ? initialRow : undefined}
+      isDirty={mode === 'create' ? true : hasAnyTouchedField}
+      isSaving={busy}
+      onDiscard={mode === 'edit' ? handleReset : onClose}
+      onSave={async () => {
+        await handleSubmit();
+      }}
+      validateJson={mode === 'edit' && hasWritableFields ? validateRowJson : undefined}
+      onSaveJson={mode === 'edit' && hasWritableFields ? handleSaveRowJson : undefined}
+    />
   );
 }

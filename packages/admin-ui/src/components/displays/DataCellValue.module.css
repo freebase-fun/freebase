@@ -24,7 +24,7 @@
 
 .fkText {
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-default);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -33,21 +33,21 @@
 
 .boolTrue {
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--fg-default);
 }
 
 .boolFalse {
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-muted);
 }
 
 .jsonValue {
   display: block;
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,7 +73,7 @@
 .monoValue {
   display: block;
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--fg-default);
   overflow: hidden;
   text-overflow: ellipsis;

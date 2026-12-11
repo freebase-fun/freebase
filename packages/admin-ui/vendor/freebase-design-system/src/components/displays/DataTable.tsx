@@ -265,10 +265,10 @@ export function DataTable<T extends Record<string, unknown>>({
             })}
             {hasRowActions ? (
               <th
-                className={`${styles.th} ${styles.alignRight}`}
+                className={styles.th}
                 style={{ width: rowActionsWidth }}
               >
-                <div className={`${styles.thInner} ${styles.thInnerRight}`}>
+                <div className={styles.thInner}>
                   <span className={styles.thLabel}>{rowActionsLabel}</span>
                 </div>
               </th>
@@ -353,7 +353,7 @@ export function DataTable<T extends Record<string, unknown>>({
                   })}
                   {hasRowActions ? (
                     <td
-                      className={`${styles.td} ${styles.alignRight}`}
+                      className={styles.td}
                       onClick={(e) => e.stopPropagation()}
                       onDoubleClick={(e) => e.stopPropagation()}
                     >

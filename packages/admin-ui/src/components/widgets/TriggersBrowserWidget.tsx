@@ -83,6 +83,8 @@ export function TriggersBrowserWidget({
 }: TriggersBrowserWidgetProps) {
   const queryClient = useQueryClient();
   const [deleteTarget, setDeleteTarget] = useState<SystemTriggerRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const deleteMutation = useMutation({
     mutationFn: (target: SystemTriggerRecord) => deleteTrigger(target.id),
@@ -111,23 +113,29 @@ export function TriggersBrowserWidget({
   const tableColumns = useMemo<DataColumn<SystemTriggerRecord>[]>(
     () => [
       {
+        key: '__open',
+        label: '',
+        width: '44px',
+        render: (trigger) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <IconButton
+              icon="panel-right"
+              size="sm"
+              variant="ghost"
+              label={`Open ${trigger.name} in panel`}
+              onClick={() => onSelectTrigger(trigger.id)}
+            />
+          </span>
+        ),
+      },
+      {
         key: 'name',
-        label: 'Trigger',
+        label: 'Name',
         cellClassName: styles.tdName,
         render: (trigger) => (
-          <div className={styles.nameCell}>
-            <span className={styles.avatarSm} aria-hidden>
-              <Icon name={getTriggerKindIcon(trigger.kind)} size={13} />
-            </span>
-            <div className={styles.nameStack}>
-              <span className={styles.rowTitle} title={trigger.name}>
-                {trigger.name}
-              </span>
-              <span className={styles.rowSubname} title={getTriggerSubtitle(trigger)}>
-                {getTriggerSubtitle(trigger)}
-              </span>
-            </div>
-          </div>
+          <span className={styles.rowTitle} title={trigger.name}>
+            {trigger.name}
+          </span>
         ),
       },
       {
@@ -136,6 +144,37 @@ export function TriggersBrowserWidget({
         render: (trigger) => (
           <Chip label={KIND_LABELS[trigger.kind]} tone="neutral" small outlined />
         ),
+      },
+      {
+        key: 'source',
+        label: 'Source',
+        cellClassName: styles.tdMuted,
+        render: (trigger) => {
+          const source =
+            trigger.kind === 'data'
+              ? trigger.table_name
+              : trigger.kind === 'schedule'
+                ? trigger.cron
+                : trigger.kind === 'endpoint'
+                  ? trigger.slug
+                  : null;
+          return source ? (
+            <span className={styles.monoTrunc} title={source}>
+              {source}
+            </span>
+          ) : (
+            <span>—</span>
+          );
+        },
+      },
+      {
+        key: 'events',
+        label: 'Events',
+        cellClassName: styles.tdMuted,
+        render: (trigger) =>
+          trigger.actions && trigger.actions.length > 0
+            ? trigger.actions.join(', ')
+            : '—',
       },
       {
         key: 'enabled',
@@ -167,11 +206,36 @@ export function TriggersBrowserWidget({
         render: (trigger) => formatShortDate(trigger.created_at),
       },
     ],
-    [],
+    [onSelectTrigger],
   );
+
+  const handleBulkDelete = async () => {
+    const targets = triggers.filter((t) => selectedIds.has(t.id));
+    await Promise.all(targets.map((t) => deleteTrigger(t.id)));
+    for (const t of targets) {
+      onDeletedTrigger(t.id);
+    }
+    setSelectedIds(new Set());
+    await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
+  };
 
   const isBleedTable =
     !isLoading && totalTriggersCount > 0 && triggers.length > 0 && viewMode === 'list';
+
+  const bulkActions =
+    selectedIds.size > 0 ? (
+      <Button
+        type="button"
+        kind="danger"
+        small
+        onClick={() => setBulkDeleteOpen(true)}
+      >
+        <span className={styles.buttonInner}>
+          <Icon name="trash-2" size={14} />
+          <span>Delete ({selectedIds.size})</span>
+        </span>
+      </Button>
+    ) : undefined;
 
   return (
     <div className={styles.workspace}>
@@ -179,6 +243,7 @@ export function TriggersBrowserWidget({
         layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${triggers.length} ${triggers.length === 1 ? 'trigger' : 'triggers'}`}
+        actions={bulkActions}
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -312,30 +377,14 @@ export function TriggersBrowserWidget({
             gridLines
             density="compact"
             headerCase="normal"
+            selectable
+            selectedKeys={selectedIds}
+            onSelectChange={setSelectedIds}
             columns={tableColumns}
             rows={triggers}
             rowKey={(trigger) => trigger.id}
             activeRowKey={activeTriggerId}
             onRowClick={(trigger) => onSelectTrigger(trigger.id)}
-            rowActionsWidth="92px"
-            rowActions={(trigger) => (
-              <>
-                <IconButton
-                  icon="pencil"
-                  size="sm"
-                  variant="ghost"
-                  label={`Edit ${trigger.name}`}
-                  onClick={() => onSelectTrigger(trigger.id)}
-                />
-                <IconButton
-                  icon="trash-2"
-                  size="sm"
-                  variant="ghost"
-                  label={`Delete ${trigger.name}`}
-                  onClick={() => setDeleteTarget(trigger)}
-                />
-              </>
-            )}
           />
         )}
       </ModuleWorkspace>
@@ -360,6 +409,16 @@ export function TriggersBrowserWidget({
             await deleteMutation.mutateAsync(deleteTarget);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title={`Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'trigger' : 'triggers'}?`}
+        description="Permanently delete the selected triggers and their delivery configurations? This cannot be undone."
+        confirmLabel={`Delete ${selectedIds.size} ${selectedIds.size === 1 ? 'trigger' : 'triggers'}`}
+        variant="destructive"
+        onConfirm={handleBulkDelete}
       />
     </div>
   );

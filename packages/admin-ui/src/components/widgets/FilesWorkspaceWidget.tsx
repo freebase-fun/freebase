@@ -81,6 +81,8 @@ export function FilesWorkspaceWidget({
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SystemFileRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const uploadMutation = useMutation({
     mutationFn: async (incomingFiles: File[]) => {
@@ -165,35 +167,53 @@ export function FilesWorkspaceWidget({
   const tableColumns = useMemo<DataColumn<SystemFileRecord>[]>(
     () => [
       {
-        key: 'name',
-        label: 'Name',
+        key: '__open',
+        label: '',
+        width: '44px',
+        render: (file) => (
+          <span onClick={(e) => e.stopPropagation()}>
+            <IconButton
+              icon="panel-right"
+              size="sm"
+              variant="ghost"
+              label={`Open ${getDisplayName(file)} in panel`}
+              onClick={() => onSelectFile(file.id)}
+            />
+          </span>
+        ),
+      },
+      {
+        key: 'preview',
+        label: 'Preview',
+        width: '56px',
+        render: (file) => <FileThumbnail file={file} size="sm" fit="cover" />,
+      },
+      {
+        key: 'title',
+        label: 'Title',
         cellClassName: styles.tdName,
-        render: (file) => {
-          const displayName = getDisplayName(file);
-          const hasDistinctTitle =
-            file.title !== null &&
-            file.title.trim().length > 0 &&
-            file.title.trim() !== file.original_filename;
-          return (
-            <div className={styles.nameCell}>
-              <FileThumbnail file={file} size="sm" fit="cover" />
-              <div className={styles.nameStack}>
-                <span className={styles.rowTitle} title={displayName}>
-                  {displayName}
-                </span>
-                {hasDistinctTitle ? (
-                  <span className={styles.rowSubname} title={file.original_filename}>
-                    {file.original_filename}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          );
-        },
+        render: (file) =>
+          file.title && file.title.trim().length > 0 ? (
+            <span className={styles.rowTitle} title={file.title}>
+              {file.title}
+            </span>
+          ) : (
+            <span className={styles.tdMuted}>—</span>
+          ),
+      },
+      {
+        key: 'original_filename',
+        label: 'Filename',
+        cellClassName: styles.tdName,
+        render: (file) => (
+          <span className={styles.rowTitle} title={file.original_filename}>
+            {file.original_filename}
+          </span>
+        ),
       },
       {
         key: 'mime_type',
-        label: 'Type',
+        label: 'MIME',
         cellClassName: styles.tdMono,
         render: (file) => file.mime_type,
       },
@@ -222,7 +242,7 @@ export function FilesWorkspaceWidget({
         render: (file) => formatShortDate(file.created_at),
       },
     ],
-    [],
+    [onSelectFile],
   );
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -263,8 +283,55 @@ export function FilesWorkspaceWidget({
     }
   };
 
+  const handleBulkDownload = async () => {
+    const selectedFiles = sortedFiles.filter((f) => selectedIds.has(f.id));
+    for (const file of selectedFiles) {
+      await handleDownload(file);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const targets = sortedFiles.filter((f) => selectedIds.has(f.id));
+    await Promise.all(targets.map((file) => deleteFile(file.id)));
+    for (const file of targets) {
+      onDeletedFile(file.id);
+    }
+    setSelectedIds(new Set());
+    await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
+  };
+
   const isBleedTable =
     !isLoading && totalFilesCount > 0 && sortedFiles.length > 0 && viewMode === 'list';
+
+  const bulkActions =
+    selectedIds.size > 0 ? (
+      <>
+        <Button
+          type="button"
+          outlined
+          small
+          onClick={() => {
+            void handleBulkDownload();
+          }}
+        >
+          <span className={styles.buttonInner}>
+            <Icon name="download" size={14} />
+            <span>Download ({selectedIds.size})</span>
+          </span>
+        </Button>
+        <Button
+          type="button"
+          kind="danger"
+          small
+          onClick={() => setBulkDeleteOpen(true)}
+        >
+          <span className={styles.buttonInner}>
+            <Icon name="trash-2" size={14} />
+            <span>Delete ({selectedIds.size})</span>
+          </span>
+        </Button>
+      </>
+    ) : undefined;
 
   return (
     <div
@@ -292,6 +359,7 @@ export function FilesWorkspaceWidget({
         layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
         count={`${sortedFiles.length} ${sortedFiles.length === 1 ? 'file' : 'files'}`}
+        actions={bulkActions}
       >
         {isLoading ? (
           <div className={styles.emptyState}>
@@ -413,43 +481,15 @@ export function FilesWorkspaceWidget({
             gridLines
             density="compact"
             headerCase="normal"
+            selectable
+            selectedKeys={selectedIds}
+            onSelectChange={setSelectedIds}
             columns={tableColumns}
             rows={sortedFiles}
             rowKey={(file) => file.id}
             activeRowKey={activeFileId}
             onRowClick={(file) => onSelectFile(file.id)}
             onRowDoubleClick={(file) => onOpenPreview(file.id)}
-            rowActionsWidth="112px"
-            rowActions={(file) => {
-              const displayName = getDisplayName(file);
-              return (
-                <>
-                  <IconButton
-                    icon="eye"
-                    size="sm"
-                    variant="ghost"
-                    label={`Preview ${displayName}`}
-                    onClick={() => onOpenPreview(file.id)}
-                  />
-                  <IconButton
-                    icon="download"
-                    size="sm"
-                    variant="ghost"
-                    label={`Download ${displayName}`}
-                    onClick={() => {
-                      void handleDownload(file);
-                    }}
-                  />
-                  <IconButton
-                    icon="trash-2"
-                    size="sm"
-                    variant="ghost"
-                    label={`Delete ${displayName}`}
-                    onClick={() => setDeleteTarget(file)}
-                  />
-                </>
-              );
-            }}
           />
         )}
       </ModuleWorkspace>
@@ -488,6 +528,16 @@ export function FilesWorkspaceWidget({
             await deleteMutation.mutateAsync(deleteTarget);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title={`Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'file' : 'files'}?`}
+        description="Permanently delete the selected files from storage and system_files? This cannot be undone."
+        confirmLabel={`Delete ${selectedIds.size} ${selectedIds.size === 1 ? 'file' : 'files'}`}
+        variant="destructive"
+        onConfirm={handleBulkDelete}
       />
     </div>
   );

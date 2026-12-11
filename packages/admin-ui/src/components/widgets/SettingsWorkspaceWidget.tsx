@@ -101,7 +101,9 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
         ]);
       } catch (err: unknown) {
         setTableSwitchError(
-          err instanceof Error ? err.message : 'Failed to update table broadcast switch.',
+          err instanceof Error
+            ? err.message
+            : 'Failed to update table WebSockets switch.',
         );
       } finally {
         setPendingTableIds((prev) => {
@@ -134,7 +136,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
         setTableSwitchError(
           err instanceof Error
             ? err.message
-            : 'Failed to update one or more table broadcast switches.',
+            : 'Failed to update one or more table WebSockets switches.',
         );
       } finally {
         await Promise.all([
@@ -214,6 +216,28 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
   const latchedTablesLoadError = useLatchedText(tablesLoadError);
   const latchedTableSwitchError = useLatchedText(tableSwitchError);
 
+  const masterSwitchNode = (
+    <div className={styles.masterHeaderSwitch}>
+      <InputBoolean
+        checked={globalEnabled}
+        disabled={settingsQuery.isPending || updateSettingsMutation.isPending}
+        label={
+          settingsQuery.isPending ? 'Loading…' : globalEnabled ? 'Online' : 'Paused'
+        }
+        onChange={(next) => {
+          updateSettingsMutation.mutate(next);
+        }}
+      />
+      {settingsQuery.isPending ? (
+        <span className={styles.mutedDot} aria-hidden />
+      ) : globalEnabled ? (
+        <StatusIndicator variant="live" size="sm" label="WebSockets online" />
+      ) : (
+        <span className={styles.mutedDot} aria-hidden />
+      )}
+    </div>
+  );
+
   const columns: DataColumn<SystemTableSwitchRecord>[] = useMemo(
     () => [
       {
@@ -234,8 +258,9 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
       },
       {
         key: 'websockets_enabled',
-        label: 'Broadcast',
+        label: 'WebSockets',
         width: '180px',
+        headerRender: () => masterSwitchNode,
         render: (row) => {
           const isRowBusy = pendingTableIds.has(row.id) || bulkPending;
           return (
@@ -258,7 +283,15 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
         },
       },
     ],
-    [isGateLocked, pendingTableIds, bulkPending, handleToggleTableSwitch],
+    [
+      isGateLocked,
+      pendingTableIds,
+      bulkPending,
+      handleToggleTableSwitch,
+      globalEnabled,
+      settingsQuery.isPending,
+      updateSettingsMutation.isPending,
+    ],
   );
 
   if (section === 'health') {
@@ -275,38 +308,19 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
   }
 
   const isPaused = !settingsQuery.isPending && !globalEnabled;
+  const isBleedTable = !tableSwitchesQuery.isPending && filteredTableRows.length > 0;
   const hasAnyNotice = Boolean(
     settingsError || tablesLoadError || tableSwitchError || isPaused,
   );
 
   return (
     <ModuleWorkspace
-      layout="padded"
+      layout={isBleedTable ? 'bleed' : 'padded'}
       icon={<Icon name="sliders" size={18} />}
-      title="Realtime"
+      title="WebSockets"
       subtitle="Control server-wide WebSockets and choose which tables stream live row events."
       count={`${enabledTableCount} / ${tableRows.length} enabled`}
-      actions={
-        <div className={styles.masterSwitch}>
-          {settingsQuery.isPending ? (
-            <span className={styles.mutedDot} aria-hidden />
-          ) : globalEnabled ? (
-            <StatusIndicator variant="live" size="sm" label="Realtime online" />
-          ) : (
-            <span className={styles.mutedDot} aria-hidden />
-          )}
-          <InputBoolean
-            checked={globalEnabled}
-            disabled={settingsQuery.isPending || updateSettingsMutation.isPending}
-            label={
-              settingsQuery.isPending ? 'Loading…' : globalEnabled ? 'Online' : 'Paused'
-            }
-            onChange={(next) => {
-              updateSettingsMutation.mutate(next);
-            }}
-          />
-        </div>
-      }
+      actions={!isBleedTable ? <div className={styles.masterSwitch}>{masterSwitchNode}</div> : undefined}
       toolbar={
         <div className={styles.toolbarFilters}>
           <div
@@ -417,7 +431,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
               duration={500}
               className={styles.smoothReveal}
             >
-              <Notice type="danger" title="Realtime settings error">
+              <Notice type="danger" title="WebSockets settings error">
                 <div className={styles.noticeActionRow}>
                   <Text preset="body-sm">{latchedSettingsError}</Text>
                   <Button
@@ -461,7 +475,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
               duration={500}
               className={styles.smoothReveal}
             >
-              <Notice type="danger" title="Unable to update table broadcast">
+              <Notice type="danger" title="Unable to update table WebSockets">
                 <div className={styles.noticeActionRow}>
                   <Text preset="body-sm">{latchedTableSwitchError}</Text>
                   <Button
@@ -479,7 +493,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
             </Reveal>
 
             <Reveal open={isPaused} duration={500} className={styles.smoothReveal}>
-              <Notice type="warning" title="Realtime is paused">
+              <Notice type="warning" title="WebSockets are paused">
                 <Text preset="body-sm">
                   WebSocket connections are closed and table switches are locked. Saved
                   opt-ins resume automatically when turned back on.
@@ -527,6 +541,8 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
           </div>
         ) : (
           <DataTable
+            bleed
+            stickyHeader
             gridLines
             density="compact"
             headerCase="normal"

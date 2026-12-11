@@ -19,6 +19,7 @@ import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
+import { IconButton } from '@ds/components/primitives/IconButton';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import { Spinner } from '@ds/components/primitives/Spinner';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
@@ -755,7 +756,26 @@ export function DataExplorerWidget({
     onChangeFilter(JSON.stringify(clause));
   };
 
-  const tableColumns: DataColumn[] = visibleColumns.map((col) => {
+  const openRowColumn: DataColumn = {
+    key: '__open',
+    label: '',
+    width: '44px',
+    render: (row) => (
+      <span onClick={(e) => e.stopPropagation()}>
+        <IconButton
+          icon="panel-right"
+          size="sm"
+          variant="ghost"
+          label="Open row in panel"
+          onClick={() => onOpenEditRow(row)}
+        />
+      </span>
+    ),
+  };
+
+  const tableColumns: DataColumn[] = [
+    openRowColumn,
+    ...visibleColumns.map<DataColumn>((col) => {
     const fk = table.foreignKeys.find(
       (f) => f.columns.length === 1 && f.columns[0] === col.name,
     );
@@ -921,7 +941,8 @@ export function DataExplorerWidget({
         );
       },
     };
-  });
+  }),
+  ];
 
   const headerBadges =
     table.isView || table.isSystem ? (

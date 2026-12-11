@@ -19,7 +19,7 @@ export function SettingsPage({ section, onSelectSection }: SettingsPageProps) {
   const sidebarRows: SidebarRow[] = [
     {
       id: 'singleton',
-      label: 'Realtime',
+      label: 'WebSockets',
       icon: <Icon name="sliders" size={14} />,
       active: activeSection === 'singleton',
       onClick: () => onSelectSection('singleton'),

@@ -245,6 +245,7 @@ export interface SystemUserRecord extends Record<string, unknown> {
   kind: 'human' | 'ai';
   is_admin: boolean;
   status: 'active' | 'suspended';
+  avatar_file_id?: string | null;
   created_at: string;
   updated_at: string;
 }

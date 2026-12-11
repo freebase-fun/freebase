@@ -1,11 +1,5 @@
-import { Button } from '@ds/components/primitives/Button';
-import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
-import { Divider } from '@ds/components/primitives/Divider';
 import { Icon } from '@ds/components/primitives/Icon';
-import {
-  RecordFormWidget,
-  type RecordFieldDef,
-} from '@ds/components/widgets/RecordFormWidget';
+import { IconButton } from '@ds/components/primitives/IconButton';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
@@ -19,6 +13,7 @@ import type { SystemFileRecord } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
 import { FileThumbnail, formatHumanBytes } from '../displays/FileQuickPreview';
 import styles from './FileMetadataForm.module.css';
+import { ItemDetailsWidget, type ItemFieldDef } from './ItemDetailsWidget';
 
 export { formatHumanBytes };
 
@@ -66,7 +61,6 @@ export function FileMetadataForm({
   );
   const [downloading, setDownloading] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
     setTitle(file.title ?? '');
@@ -140,7 +134,7 @@ export function FileMetadataForm({
     setMetadataText(formatMetadataJson(file.metadata));
   };
 
-  const handleSave = () => {
+  const handleSave = async (): Promise<boolean> => {
     const trimmedFilename = filenameDownload.trim();
     if (trimmedFilename.length === 0) {
       useNotificationsStore.getState().pushNotification({
@@ -148,7 +142,7 @@ export function FileMetadataForm({
         variant: 'warning',
         message: 'Download filename cannot be empty.',
       });
-      return;
+      return false;
     }
 
     let parsedMetadata: Record<string, unknown>;
@@ -160,7 +154,7 @@ export function FileMetadataForm({
           variant: 'warning',
           message: 'Metadata must be a JSON object (e.g. {"tag": "hero"}).',
         });
-        return;
+        return false;
       }
       parsedMetadata = parsed;
     } catch (err: unknown) {
@@ -172,15 +166,70 @@ export function FileMetadataForm({
             ? `Invalid metadata JSON: ${err.message}`
             : 'Metadata must be valid JSON.',
       });
-      return;
+      return false;
     }
 
     const normalizedTitle = title.trim().length > 0 ? title.trim() : null;
-    saveMutation.mutate({
-      title: normalizedTitle,
-      original_filename: trimmedFilename,
-      metadata: parsedMetadata,
-    });
+    try {
+      await saveMutation.mutateAsync({
+        title: normalizedTitle,
+        original_filename: trimmedFilename,
+        metadata: parsedMetadata,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const validateFileJson = (parsed: Record<string, unknown>): string | null => {
+    if (
+      parsed.title !== undefined &&
+      parsed.title !== null &&
+      typeof parsed.title !== 'string'
+    ) {
+      return '"title" must be a string or null.';
+    }
+    if (
+      parsed.original_filename !== undefined &&
+      (typeof parsed.original_filename !== 'string' ||
+        parsed.original_filename.trim().length === 0)
+    ) {
+      return '"original_filename" must be a non-empty string.';
+    }
+    if (parsed.metadata !== undefined && !isPlainObject(parsed.metadata)) {
+      return '"metadata" must be a JSON object.';
+    }
+    return null;
+  };
+
+  const handleSaveJson = async (
+    parsed: Record<string, unknown>,
+  ): Promise<boolean> => {
+    const nextTitle =
+      typeof parsed.title === 'string' && parsed.title.trim().length > 0
+        ? parsed.title.trim()
+        : parsed.title === null
+          ? null
+          : file.title;
+    const nextFilename =
+      typeof parsed.original_filename === 'string'
+        ? parsed.original_filename.trim()
+        : file.original_filename;
+    const nextMetadata = isPlainObject(parsed.metadata)
+      ? parsed.metadata
+      : file.metadata;
+
+    try {
+      await saveMutation.mutateAsync({
+        title: nextTitle,
+        original_filename: nextFilename,
+        metadata: nextMetadata,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const handleDownload = async () => {
@@ -229,168 +278,142 @@ export function FileMetadataForm({
   const displayName =
     file.title && file.title.trim().length > 0 ? file.title : file.original_filename;
 
+  const fields: ItemFieldDef[] = [
+    {
+      name: 'title',
+      label: 'Title',
+      type: 'text',
+      value: title,
+      placeholder: 'Optional display title',
+      onChange: (next) => setTitle(String(next)),
+    },
+    {
+      name: 'original_filename',
+      label: 'Download filename',
+      type: 'text',
+      value: filenameDownload,
+      placeholder: 'example.png',
+      onChange: (next) => setFilenameDownload(String(next)),
+    },
+    {
+      name: 'metadata',
+      label: 'Metadata JSON',
+      type: 'json',
+      value: metadataText,
+      rows: 4,
+      onChange: (next) => setMetadataText(String(next)),
+    },
+    {
+      name: 'id',
+      label: 'ID',
+      type: 'text',
+      value: file.id,
+      readOnly: true,
+      mono: true,
+      copyable: true,
+    },
+    {
+      name: 'storage',
+      label: 'Storage',
+      type: 'badge',
+      value: file.storage === 'local' ? 'LOCAL' : 'S3',
+      badgeTone: file.storage === 'local' ? 'info' : 'neutral',
+      readOnly: true,
+      width: 'half',
+    },
+    {
+      name: 'size_bytes',
+      label: 'Size',
+      type: 'text',
+      value: formatHumanBytes(file.size_bytes),
+      readOnly: true,
+      width: 'half',
+    },
+    {
+      name: 'mime_type',
+      label: 'MIME',
+      type: 'text',
+      value: file.mime_type,
+      readOnly: true,
+      mono: true,
+      width: 'half',
+    },
+    {
+      name: 'created_at',
+      label: 'Created',
+      type: 'text',
+      value: formatTimestamp(file.created_at),
+      readOnly: true,
+      width: 'half',
+    },
+    {
+      name: 'checksum_sha256',
+      label: 'SHA-256',
+      type: 'text',
+      value: file.checksum_sha256,
+      readOnly: true,
+      mono: true,
+      copyable: true,
+    },
+  ];
+
   return (
-    <div className={styles.inspectorRoot}>
-      <button
-        type="button"
-        className={styles.previewButton}
-        onClick={onOpenPreview}
-        aria-label={`Open full preview of ${displayName}`}
-      >
-        <div className={styles.previewBox}>
-          <FileThumbnail file={file} size="md" fit="contain" />
-          <span className={styles.previewExpandHint}>
-            <Icon name="maximize-2" size={12} />
-            <span>Expand</span>
-          </span>
-        </div>
-      </button>
-
-      <div className={styles.actionRow}>
-        <Button
+    <ItemDetailsWidget
+      itemKey={file.id}
+      hero={
+        <button
           type="button"
-          outlined
-          small
-          disabled={downloading}
-          onClick={() => {
-            void handleDownload();
-          }}
+          className={styles.previewButton}
+          onClick={onOpenPreview}
+          aria-label={`Open full preview of ${displayName}`}
         >
-          <span className={styles.buttonInner}>
-            <Icon name="download" size={13} />
-            <span>{downloading ? 'Saving…' : 'Download'}</span>
-          </span>
-        </Button>
-
-        <Button
-          type="button"
-          outlined
-          small
-          onClick={() => {
-            void handleCopyUrl();
-          }}
-        >
-          <span className={styles.buttonInner}>
-            <Icon name={copiedUrl ? 'check' : 'copy'} size={13} />
-            <span>{copiedUrl ? 'Copied' : 'Copy URL'}</span>
-          </span>
-        </Button>
-
-        <Button
-          type="button"
-          kind="danger"
-          outlined
-          small
-          disabled={deleteMutation.isPending}
-          onClick={() => setConfirmDeleteOpen(true)}
-        >
-          <span className={styles.buttonInner}>
-            <Icon name="trash-2" size={13} />
-            <span>Delete</span>
-          </span>
-        </Button>
-      </div>
-
-      <Divider />
-
-      <RecordFormWidget
-        fields={
-          [
-            {
-              name: 'title',
-              label: 'Title',
-              type: 'text',
-              value: title,
-              placeholder: 'Optional display title',
-              onChange: (next) => setTitle(String(next)),
-            },
-            {
-              name: 'original_filename',
-              label: 'Download filename',
-              type: 'text',
-              value: filenameDownload,
-              placeholder: 'example.png',
-              onChange: (next) => setFilenameDownload(String(next)),
-            },
-            {
-              name: 'metadata',
-              label: 'Metadata JSON',
-              type: 'json',
-              value: metadataText,
-              rows: 4,
-              onChange: (next) => setMetadataText(String(next)),
-            },
-            {
-              name: 'id',
-              label: 'ID',
-              type: 'text',
-              value: file.id,
-              readOnly: true,
-              mono: true,
-              copyable: true,
-            },
-            {
-              name: 'storage',
-              label: 'Storage',
-              type: 'badge',
-              value: file.storage === 'local' ? 'LOCAL' : 'S3',
-              badgeTone: file.storage === 'local' ? 'info' : 'neutral',
-              readOnly: true,
-              width: 'half',
-            },
-            {
-              name: 'size_bytes',
-              label: 'Size',
-              type: 'text',
-              value: formatHumanBytes(file.size_bytes),
-              readOnly: true,
-              width: 'half',
-            },
-            {
-              name: 'mime_type',
-              label: 'MIME',
-              type: 'text',
-              value: file.mime_type,
-              readOnly: true,
-              mono: true,
-              width: 'half',
-            },
-            {
-              name: 'created_at',
-              label: 'Created',
-              type: 'text',
-              value: formatTimestamp(file.created_at),
-              readOnly: true,
-              width: 'half',
-            },
-            {
-              name: 'checksum_sha256',
-              label: 'SHA-256',
-              type: 'text',
-              value: file.checksum_sha256,
-              readOnly: true,
-              mono: true,
-              copyable: true,
-            },
-          ] satisfies RecordFieldDef[]
-        }
-        isDirty={isDirty}
-        isSaving={saveMutation.isPending}
-        onReset={handleReset}
-        onSubmit={handleSave}
-      />
-
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        onOpenChange={setConfirmDeleteOpen}
-        title="Delete file?"
-        description={`Permanently delete "${file.original_filename}" from ${file.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`}
-        confirmLabel="Delete file"
-        variant="destructive"
-        onConfirm={async () => {
-          await deleteMutation.mutateAsync();
-        }}
-      />
-    </div>
+          <div className={styles.previewBox}>
+            <FileThumbnail file={file} size="md" fit="contain" />
+            <span className={styles.previewExpandHint}>
+              <Icon name="maximize-2" size={12} />
+              <span>Expand</span>
+            </span>
+          </div>
+        </button>
+      }
+      extraActions={
+        <>
+          <IconButton
+            icon="download"
+            size="sm"
+            variant="ghost"
+            disabled={downloading}
+            label={downloading ? 'Downloading…' : 'Download file'}
+            onClick={() => {
+              void handleDownload();
+            }}
+          />
+          <IconButton
+            icon={copiedUrl ? 'check' : 'copy'}
+            size="sm"
+            variant="ghost"
+            label={copiedUrl ? 'Copied URL' : 'Copy content URL'}
+            onClick={() => {
+              void handleCopyUrl();
+            }}
+          />
+        </>
+      }
+      fields={fields}
+      rawJson={file}
+      isDirty={isDirty}
+      isSaving={saveMutation.isPending}
+      onSave={handleSave}
+      onDiscard={handleReset}
+      validateJson={validateFileJson}
+      onSaveJson={handleSaveJson}
+      onDelete={async () => {
+        await deleteMutation.mutateAsync();
+      }}
+      deleteTitle="Delete file?"
+      deleteDescription={`Permanently delete "${file.original_filename}" from ${file.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`}
+      deleteConfirmLabel="Delete file"
+      deleteDisabled={deleteMutation.isPending}
+    />
   );
 }

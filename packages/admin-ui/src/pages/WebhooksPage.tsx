@@ -1,4 +1,3 @@
-import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
 import type {
   CollectionSortField,
   CollectionSortRule,
@@ -16,14 +15,10 @@ import {
   type ViewModeOption,
 } from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
-import { Button } from '@ds/components/primitives/Button';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
-import {
-  RecordFormWidget,
-  type RecordFieldDef,
-} from '@ds/components/widgets/RecordFormWidget';
+import type { RecordFieldDef } from '@ds/components/widgets/RecordFormWidget';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { listUsers } from '../api/access';
@@ -33,6 +28,7 @@ import { listTriggers, retryJob } from '../api/triggers';
 import type { SystemJobRecord, SystemTriggerRecord, TriggerKind } from '../api/types';
 import { CreateTriggerModal } from '../components/inputs/CreateTriggerModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
+import { ItemDetailsWidget } from '../components/widgets/ItemDetailsWidget';
 import {
   TriggersBrowserWidget,
   type TriggersViewMode,
@@ -92,7 +88,7 @@ function matchesCategory(
   }
 }
 
-const INSPECTOR_TABS = [{ id: 'details', label: 'Delivery', icon: 'activity' }];
+const INSPECTOR_TABS = [{ id: 'details', label: 'Details', icon: 'sliders' }];
 
 function formatJsonBlock(value: Record<string, unknown> | null): string {
   if (!value) {
@@ -214,7 +210,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       {
         id: 'data',
         label: 'Data',
-        icon: <Icon name="database" size={14} />,
+        icon: <Icon name="table" size={14} />,
         badge: triggerStats.data,
         active: activeCategory === 'data',
         onClick: () => setActiveCategory('data'),
@@ -246,7 +242,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       {
         id: 'paused',
         label: 'Paused',
-        icon: <Icon name="pause-circle" size={14} />,
+        icon: <Icon name="eye-off" size={14} />,
         badge: triggerStats.paused,
         active: activeCategory === 'paused',
         onClick: () => setActiveCategory('paused'),
@@ -383,38 +379,6 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
     search.trim().length > 0 ||
     Boolean(triggerFilters && triggerFilters.children.length > 0);
 
-  const focusOverlayNode = selectedTrigger ? (
-    <FocusPointOverlay
-      open
-      fullWidth
-      backLabel="Back to Triggers"
-      ariaLabel={`Edit ${selectedTrigger.name}`}
-      onClose={() => {
-        setSelectedJob(null);
-        onSelectTrigger(undefined);
-      }}
-    >
-      <WebhooksWorkspaceWidget
-        trigger={selectedTrigger}
-        tables={allTables}
-        users={allUsers}
-        isLoading={triggersQuery.isLoading}
-        loadError={triggersErrorMessage}
-        onRetryLoad={() => void triggersQuery.refetch()}
-        onCreateTriggerClick={() => setCreateModalOpen(true)}
-        onTriggerDeleted={handleTriggerDeletedFromOverlay}
-        selectedJobId={selectedJob?.id}
-        onSelectJob={(job) => setSelectedJob(job)}
-        onJobUpdated={(updated) => {
-          setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
-        }}
-        onJobDeleted={(deletedId) => {
-          setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
-        }}
-      />
-    </FocusPointOverlay>
-  ) : undefined;
-
   return (
     <AdminAppShell
       {...shellProps}
@@ -504,54 +468,79 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           rows={categoryRows}
         />
       }
-      inspectorTitle={selectedJob ? `Delivery ${selectedJob.id.slice(0, 8)}` : 'Delivery'}
-      inspectorOpen={Boolean(selectedJob)}
+      inspectorTitle={
+        selectedJob
+          ? `Delivery ${selectedJob.id.slice(0, 8)}`
+          : (selectedTrigger?.name ?? 'Details')
+      }
+      inspectorOpen={Boolean(selectedTrigger)}
       onInspectorOpenChange={(open) => {
         if (!open) {
           setSelectedJob(null);
+          onSelectTrigger(undefined);
         }
       }}
-      inspectorTabs={INSPECTOR_TABS}
-      inspectorPanels={
+      inspectorTabs={
         selectedJob
+          ? [{ id: 'details', label: 'Delivery', icon: 'send' }]
+          : INSPECTOR_TABS
+      }
+      inspectorPanels={
+        selectedTrigger
           ? {
-              details: (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-md)',
-                  }}
-                >
-                  {selectedJob.status === 'failed' ? (
-                    <div>
-                      <Button
-                        type="button"
-                        kind="primary"
-                        small
+              details: selectedJob ? (
+                <ItemDetailsWidget
+                  itemKey={`job:${selectedJob.id}`}
+                  canEdit={false}
+                  topBarExtra={
+                    <IconButton
+                      icon="arrow-left"
+                      size="sm"
+                      variant="ghost"
+                      label="Back to trigger"
+                      onClick={() => setSelectedJob(null)}
+                    />
+                  }
+                  extraActions={
+                    selectedJob.status === 'failed' ? (
+                      <IconButton
+                        icon={retryingJob ? 'loader' : 'rotate-cw'}
+                        size="sm"
+                        variant="ghost"
                         disabled={retryingJob}
+                        label={retryingJob ? 'Retrying…' : 'Retry job'}
                         onClick={() => void handleInspectorRetry()}
-                      >
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 'var(--space-xs)',
-                          }}
-                        >
-                          <Icon name={retryingJob ? 'loader' : 'rotate-cw'} size={14} />
-                          <span>{retryingJob ? 'Retrying…' : 'Retry Job'}</span>
-                        </span>
-                      </Button>
-                    </div>
-                  ) : null}
-                  <RecordFormWidget fields={jobInspectorFields} readOnly />
-                </div>
+                      />
+                    ) : undefined
+                  }
+                  fields={jobInspectorFields}
+                  rawJson={selectedJob}
+                />
+              ) : (
+                <WebhooksWorkspaceWidget
+                  trigger={selectedTrigger}
+                  tables={allTables}
+                  users={allUsers}
+                  isLoading={triggersQuery.isLoading}
+                  loadError={triggersErrorMessage}
+                  onRetryLoad={() => void triggersQuery.refetch()}
+                  onCreateTriggerClick={() => setCreateModalOpen(true)}
+                  onTriggerDeleted={handleTriggerDeletedFromOverlay}
+                  selectedJobId={undefined}
+                  onSelectJob={(job) => setSelectedJob(job)}
+                  onJobUpdated={(updated) => {
+                    setSelectedJob((prev) =>
+                      prev?.id === updated.id ? updated : prev,
+                    );
+                  }}
+                  onJobDeleted={(deletedId) => {
+                    setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
+                  }}
+                />
               ),
             }
           : undefined
       }
-      focusOverlay={focusOverlayNode}
     >
       <TriggersBrowserWidget
         triggers={filteredTriggers}

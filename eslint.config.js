@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import boundaries from 'eslint-plugin-boundaries';
 import tseslint from 'typescript-eslint';
+import { createUiContractRules } from './packages/admin-ui/vendor/freebase-design-system/eslint-ui-contract.mjs';
 
 export default tseslint.config(
   {
@@ -120,6 +121,13 @@ export default tseslint.config(
         'error',
         { checksVoidReturn: { attributes: false } },
       ],
+    },
+  },
+  {
+    files: ['packages/admin-ui/src/**/*.tsx'],
+    ignores: ['packages/admin-ui/src/components/primitives/**/*.tsx'],
+    rules: {
+      ...createUiContractRules('warn'),
     },
   },
   {

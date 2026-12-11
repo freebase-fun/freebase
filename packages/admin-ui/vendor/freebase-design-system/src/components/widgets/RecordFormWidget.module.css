@@ -58,6 +58,32 @@
   resize: vertical;
 }
 
+.displayInput {
+  background: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--fg-default);
+  cursor: default;
+}
+
+.displayInput:focus,
+.displayInput:focus-within {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.displayBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  box-sizing: border-box;
+}
+
 .inertInput {
   background: var(--bg-subtle);
   border-color: var(--border-subtle);

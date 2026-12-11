@@ -44,6 +44,7 @@ export async function updateUser(
     password?: string;
     is_admin?: boolean;
     status?: 'active' | 'suspended';
+    avatar_file_id?: string | null;
   },
 ): Promise<SystemUserRecord> {
   const res = await apiRequest<SingleResponse<SystemUserRecord>>(
