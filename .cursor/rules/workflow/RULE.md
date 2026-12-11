@@ -1,81 +1,34 @@
 ---
-description: "SDLC workflow - ALWAYS create TodoWrite for coding tasks"
+description: "How we plan, build, verify, and ship in Freebase"
 alwaysApply: true
 ---
 
-# Vibe Code SDLC
-
-## MANDATORY: Create TodoWrite for Every Coding Task
-
-**Format (always include these checkpoints):**
-```
-[ ] Review TODO.md and relevant specs
-[ ] Search for similar features/patterns
-[ ] Propose implementation plan
-[ ] ⚠️ WAIT FOR USER APPROVAL ⚠️
-[ ] Implement increment 1: [describe]
-[ ] PAUSE - Test increment 1 with user
-[ ] Implement increment 2: [describe]
-[ ] PAUSE - Test increment 2 with user
-[ ] Update TODO.md (mark complete, add new tasks)
-[ ] Update docs & CHANGELOG.md (under [Unreleased] for notable user-facing changes)
-[ ] Commit changes
-```
-
-## TodoWrite Rules
-
-1. **Create at start** - Before any code, create TodoWrite with checkpoints
-2. **Break into increments** - Max 3 files per increment, add PAUSE checkpoints
-3. **Update as you go** - Mark TODOs completed in real-time
-4. **User sees progress** - TODOs are visible in Cursor UI
-
-## Workflow Steps
-
-**1. Review & Plan:**
-- Read `TODO.md`, `docs/architecture.md`, and relevant guides in `docs/`
-- Ask if unclear, confirm edge cases
-
-**2. Propose:**
-- List files to create/modify/delete
-- Identify dependencies, cruft to remove
-- Break into small increments (max 3 files each)
-- **Create TodoWrite with checkpoints above**
-
-**3. Get Approval:**
-- Share plan and TodoWrite structure
-- **WAIT for user confirmation before coding**
-
-**4. Implement:**
-- Follow TodoWrite checkpoints
-- Mark in_progress → completed as you go
-- **Delegate bulk edits, multi-file refactors, and test/doc sweeps to subagents** (`Task` tool) — oversee, verify, and keep the main context window clean
-- PAUSE after each increment for user testing
-
-**5. Document & Commit:**
-- **Never commit or push directly to `main`** — we have collaborators now. Always create a feature branch (e.g. `git checkout -b <branch>`) and open a PR.
-- Update `TODO.md` (mark completed, add new tasks)
-- Add notable user-facing changes to `CHANGELOG.md` under `## [Unreleased]`
-- Update docs, remove cruft
-- Commit with a clear, plain-English message
-
-**6. Verify CI (after every push):**
-- Run `gh run list --branch <branch> --limit 3` to check workflow status
-- If a run is in progress, run `gh run watch` to tail it live
-- If a run failed, immediately diagnose the failure with `gh run view <id> --log-failed`
-- Fix the issue and push again — do NOT move on to new work until CI is green
-- If the fix requires user action (secrets, env vars, external config), flag it clearly
-
-## Red Flags (PAUSE)
-
-- No TodoWrite created for coding task
-- No specs exist for feature
-- Plan >3 files per increment
-- Creating duplicate modules
-- Coding before user approval
-- Skipping PAUSE checkpoints
+# Freebase Workflow
 
 ## Decision Authority
 
-**Ask first:** New features, `system_` schema changes, architecture, new deps, deleting code
+- **Full autonomy:** Bug fixes, formatting, and refactoring toward cleaner code.
+- **Propose first:** New features, architecture changes, `system_` schema changes, new dependencies, deleting code.
 
-**Full autonomy:** Bug fixes, code style, refactoring (but still create TodoWrite)
+## How We Work
+
+- **Plan before coding**
+  - Check `TODO.md` and `docs/architecture.md` first.
+  - Share a concise plan and wait for approval on non-trivial work.
+  - Use `TodoWrite` for multi-step coding tasks; break work into small, testable increments.
+  - Delegate bulk edits, refactors, or doc/test sweeps to subagents when helpful.
+  - Commit implementation atomically.
+- **Branch & GitHub hygiene**
+  - Work on a feature branch and open a PR — don't push directly to `main` unless asked.
+  - **Never delete anything on GitHub** — only delete local branches; leave remote cleanup to the user.
+- **Verify CI after every push**
+  - Check `gh run list --branch <branch> --limit 3` and watch/fix any failing run before moving on.
+
+## Before Shipping (Prod-Readiness Sweep)
+
+- **No fake/placeholder code:** everything wired end-to-end.
+- **Follow the Backend Patterns:** Every new route goes through the access check and parameterized Kysely queries.
+- **Test Everything:** Integration tests against real Postgres cover new backend behavior.
+- **Make sure it starts up:** Run `pnpm build`, `pnpm lint`, and `pnpm test`.
+- **Document your work:** Update `TODO.md`, `docs/` (and `.env.example` for new env vars), and log notable user-facing changes under `[Unreleased]` in `CHANGELOG.md`.
+- **Update SemVer:** (patch / minor / major) and confirm before tagging a release.

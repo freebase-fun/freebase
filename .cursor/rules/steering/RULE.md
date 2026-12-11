@@ -1,55 +1,48 @@
 ---
-description: "Steering file: ambient architectural context every agent loads. Trust this and ADRs; don't re-derive decisions."
+description: "Freebase architecture, stack, locked decisions, and landmines"
 alwaysApply: true
 ---
 
-# Freebase steering context
+# Freebase Steering Context
 
-Durable ground truth loaded into every agent's context. Full detail lives in `docs/architecture.md`. When an architectural decision changes, update this file (or add an ADR under `docs/architecture/adr/`) — do NOT let truth drift across docs.
+Durable ground truth loaded into every session. Full details live in `docs/architecture.md` and `docs/reference.md`. Update this file (or add an ADR) when a decision changes.
 
-## What it is
+## What It Is
 
-Freebase is a fully open-source backend in a box: point it at an existing Postgres, get an instant backend. AI-first (everything manageable through API/CLI), config stored as data, spreadsheet-style admin UI. Modular & extensible.
+- Open-source backend in a box: point at Postgres, get an instant backend.
+- AI-first (full API + MCP), config stored as data, spreadsheet-style Studio UI.
 
-## Stack
+## Stack & Shape
 
-- **Server:** TypeScript on Node; SQL built on the fly by Kysely from the introspected table structure
-- **Database:** Postgres 14+ only; `pg` driver; one `DATABASE_URL`
-- **Admin UI:** `packages/admin-ui` (`@baas/admin-ui`) — React 19, Vite, TanStack Router & Query, Zustand, React Flow (`@xyflow/react`), and `@freetalk/design-system` (L1–L5 CSS Modules)
-- **Deploy:** Docker image, env-var config
+- **Server:** TypeScript on Node; dynamic SQL via Kysely + `pg` (Postgres 14+).
+- **Admin UI:** React 19, Vite, TanStack Router & Query, Zustand, React Flow, Freebase Design System (L1–L5 CSS Modules).
+- **Deploy:** Single Docker image; all operator config via `.env` vars (documented in `.env.example` and `docs/reference.md`).
+- **Tests:** Integration tests against real Postgres.
 
-## Foundational decisions (locked unless an ADR overrides)
+## Locked Architecture Decisions
 
-1. **One access check for every request** before the query or write engine. Realtime and workflows plug into the same server later.
-2. **Nothing to set up on the user's database.** We read the live schema. The DB user needs create rights only for `system_` tables.
-3. **Platform tables are `system_*` in the same schema.** Users can't create, rename, or drop `system_` tables; admins can add custom columns and links to `system_users`, `system_files`, and `system_roles` while built-in columns and links stay locked.
-4. **Config is data, not code.** Policies, flows, settings, polymorphic links (`system_relations`), and synced table switches (`system_tables`) live in `system_` tables while Postgres stays the physical source of truth for schema structure.
-5. **Permissions allow-only.** Policy = rules per table + action; role = group of policies; users get several roles plus direct policies. Rules = allowed columns + row filter + after-save check. Enforced by the server at every nesting level. No database roles, no RLS.
-6. **"Not allowed" and "not found" look the same** to the caller.
-7. **One filter format everywhere** — full-word camelCase JSON filters (like `_equals` and `_lessThanOrEquals`) for API queries, permissions, AI tools, and the grid. Placeholders like `$USER_ID` are filled on the server and bound as SQL parameters — never pasted into SQL.
-8. **Nested reads are a single query** of nested subqueries, with per-link sort/limit and guaranteed order.
-9. **One core write function**; batches and nested writes reuse it. Batches are all-or-nothing.
-10. **Pluggable sign-in, uniform after.** Every method returns the same verified user. Short JWT (15 min default, user ID only) + DB-stored rotating refresh token (30 days default). Policies looked up per request.
-11. **AI is a user** with kind "AI", on the same roles and policies. The MCP server only acts as its AI user.
-12. **Pooler-safe.** No reliance on session settings (PgBouncer, Supabase pooler).
-13. **No Redis required.** Trigger delivery queue (`system_jobs`) lives in Postgres while multi-step workflow execution offloads to external tools via signed events and short-lived user/bot tokens; Valkey cache is optional and late.
+- **One access check for every request** before any query or write — no bypass routes.
+- **"Not allowed" looks identical to "not found"** to the caller.
+- **No setup on user tables** — read the live Postgres schema; DB user only needs create rights for `system_` tables.
+- **Config is data, not code** — runtime settings, policies, triggers, and links live in `system_` tables; Postgres owns physical schema.
+- **Allow-only permissions** — roles group policies; server enforces column allowlists, row filters, and after-save checks at every nesting level (no DB roles, no RLS).
+- **One filter format everywhere** — camelCase JSON filters (`_equals`, `_lessThanOrEquals`) with server-bound `$USER_ID` / `$NOW` params.
+- **Single-query nested reads** with guaranteed ordering; **one core write function** reused by batches (all-or-nothing) and nested writes.
+- **Pluggable auth, uniform after** — short JWT + rotating DB refresh token; policies resolved per request.
+- **AI is a user** (`kind = "ai"`) governed by the same roles and policies; MCP acts only as its AI user.
+- **Pooler-safe & no Redis required** — no session-level Postgres settings; job queue lives in `system_jobs`.
 
-## Naming canon
+## Code & Security Standards
 
-- User tables at the root: `posts` → `/posts`
-- Platform tables and actions under `/system`, `system_` prefix stripped, underscores kept: `system_user_roles` → `/system/user_roles`
-- Platform actions built in V1: `/system/health`, `/system/docs`, `/system/openapi.json`, `/system/schema`, `/system/schema/*`, `/system/schema/refresh`, `/system/settings`, `/system/tables`, `/system/websockets`, `/system/triggers`, `/system/jobs`, `/system/jobs/:id/retry`, `/system/automations/:idOrSlug`, `/system/emails/send`, `/system/emails`, `/system/batch`, `/system/files/upload`, `/system/files/:id/content`, `/system/api_tokens`, `/system/mcp`, `/system/login`, `/system/magic_link/request`, `/system/oauth/:provider`, `/system/oauth/:provider/callback`, `/system/refresh`, `/system/logout`, `/system/password_reset/request`, `/system/password_reset/confirm`
-- Internal tables with no route: `system_sessions`, `system_password_resets`, `system_identities`, `system_auth_codes`, `system_relations`
-- Exact system tables per future feature are picked when that feature is built
+- DRY, modular, extensible code ("future-proofed YAGNI") — reuse existing abstractions before inventing new ones.
+- Strictly typed TypeScript; named exports; interfaces over types; maps over enums.
+- Parameterized Kysely SQL only — never concatenate user input or filter values.
+- Index every column used for relations or lookups in `system_` tables.
+- Startup retries Postgres with graceful shutdown; health check pings DB.
 
 ## Landmines
 
-- **Large IDs** must be serialized as strings or they get rounded in JS clients.
-- **Bookmark pagination** must append the ID as the last sort tiebreaker, handle mixed directions and nulls, and be signed; tampered or mismatched bookmarks are rejected.
-- **Deep pages** need the first-sort-column hint (~2.5 ms vs ~149 ms on 200k rows).
-- **Polymorphic IDs** must guard format and range before casting so dirty rows return `null` instead of crashing queries while keeping primary-key index scans.
-- **Verified baseline:** 305+ unit and real-Postgres integration tests across Postgres 14, 16, and 17 (including Schema Management, External OIDC/SSO, Passwordless & OAuth, Email, Triggers & Automations, WebSockets, AI/MCP, file storage, concurrent nested writes, and polymorphic edge cases).
-
-## Open decisions
-
-- Frontend framework choice (React vs Svelte) for Admin UI and public docs site
+- **Large IDs:** Always serialize as strings so JS clients don't round them.
+- **Bookmark pagination:** Append ID tiebreaker, handle mixed directions/nulls, and sign bookmarks; reject tampered ones.
+- **Deep pages:** Keep the first-sort-column hint so 200k-row pages stay fast.
+- **Polymorphic IDs:** Validate format/range before casting so dirty rows return `null` instead of crashing.
