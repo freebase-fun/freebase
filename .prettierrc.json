@@ -2,5 +2,6 @@
   "singleQuote": true,
   "trailingComma": "all",
   "printWidth": 90,
-  "semi": true
+  "semi": true,
+  "singleAttributePerLine": true
 }
