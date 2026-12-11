@@ -17,11 +17,13 @@ import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
-import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
+import { DropdownItem } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Popover } from '@ds/components/primitives/Popover';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import { Spinner } from '@ds/components/primitives/Spinner';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -388,6 +390,7 @@ export function DataExplorerWidget({
   const [pendingFieldDelete, setPendingFieldDelete] = useState<string | null>(null);
 
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
 
   useEffect(() => {
     setSearchQuery('');
@@ -398,6 +401,7 @@ export function DataExplorerWidget({
     setColumnModalState(null);
     setPendingFieldDelete(null);
     setBulkDeleteOpen(false);
+    setTableMenuOpen(false);
   }, [table.name]);
 
   useEffect(() => {
@@ -756,26 +760,7 @@ export function DataExplorerWidget({
     onChangeFilter(JSON.stringify(clause));
   };
 
-  const openRowColumn: DataColumn = {
-    key: '__open',
-    label: '',
-    width: '44px',
-    render: (row) => (
-      <span onClick={(e) => e.stopPropagation()}>
-        <IconButton
-          icon="panel-right"
-          size="sm"
-          variant="ghost"
-          label="Open row in panel"
-          onClick={() => onOpenEditRow(row)}
-        />
-      </span>
-    ),
-  };
-
-  const tableColumns: DataColumn[] = [
-    openRowColumn,
-    ...visibleColumns.map<DataColumn>((col) => {
+  const tableColumns: DataColumn[] = visibleColumns.map<DataColumn>((col) => {
     const fk = table.foreignKeys.find(
       (f) => f.columns.length === 1 && f.columns[0] === col.name,
     );
@@ -941,8 +926,7 @@ export function DataExplorerWidget({
         );
       },
     };
-  }),
-  ];
+  });
 
   const headerBadges =
     table.isView || table.isSystem ? (
@@ -954,64 +938,132 @@ export function DataExplorerWidget({
       </>
     ) : undefined;
 
+  const selectedRow =
+    selectedIds.size === 1
+      ? rows.find((row) => selectedIds.has(getRowKey(row)))
+      : undefined;
+
+  const canOpenSelectedRow = selectedRow !== undefined;
+  const canDeleteSelected = canDeleteRow && selectedIds.size > 0;
+
   const headerActions = (
     <>
-      {selectedIds.size > 0 && canDeleteRow ? (
-        <Button kind="danger" small onClick={() => setBulkDeleteOpen(true)}>
-          <span className={styles.btnContent}>
-            <Icon name="trash-2" size={14} />
-            <span>Delete selected ({selectedIds.size})</span>
-          </span>
-        </Button>
-      ) : null}
+      <Tooltip
+        side="bottom"
+        content={canOpenSelectedRow ? 'Edit selected row' : 'Select 1 row to edit'}
+      >
+        <IconButton
+          icon="panel-right"
+          size="sm"
+          variant="ghost"
+          label="Edit selected row"
+          disabled={!canOpenSelectedRow}
+          onClick={() => {
+            if (selectedRow) {
+              onOpenEditRow(selectedRow);
+            }
+          }}
+        />
+      </Tooltip>
 
-      {canManageColumns ? (
-        <Button
-          kind="info"
-          outlined
-          small
-          onClick={() => setColumnModalState({ mode: 'create' })}
-        >
-          <span className={styles.btnContent}>
-            <Icon name="plus" size={14} />
-            <span>Column</span>
-          </span>
-        </Button>
-      ) : null}
-
-      {canCreateRow ? (
-        <Button kind="primary" small onClick={onOpenCreateRow}>
-          <span className={styles.btnContent}>
-            <Icon name="plus" size={14} />
-            <span>Row</span>
-          </span>
-        </Button>
-      ) : null}
-
-      <DropdownMenu
-        trigger={
-          <span className={styles.moreMenuBtn} title="Table actions">
-            <Icon name="more-vertical" size={15} />
-          </span>
+      <Tooltip
+        side="bottom"
+        content={
+          !canDeleteRow
+            ? 'Rows cannot be deleted in this table'
+            : selectedIds.size === 0
+              ? 'Select rows to delete'
+              : `Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'row' : 'rows'}`
         }
       >
-        <DropdownItem onClick={() => void handleRefresh()}>
-          <Icon name="rotate-cw" size={14} />
-          <span>Refresh rows</span>
-        </DropdownItem>
-        {isUserTable && onRequestRenameTable ? (
-          <DropdownItem onClick={() => onRequestRenameTable(table.name)}>
-            <Icon name="edit-2" size={14} />
-            <span>Rename table</span>
+        <IconButton
+          icon="trash-2"
+          size="sm"
+          variant={canDeleteSelected ? 'danger' : 'ghost'}
+          label="Delete selected rows"
+          disabled={!canDeleteSelected}
+          onClick={() => setBulkDeleteOpen(true)}
+        />
+      </Tooltip>
+
+      <Tooltip
+        side="bottom"
+        content={
+          canManageColumns
+            ? 'Add column'
+            : table.isView
+              ? 'Views are read-only'
+              : 'Columns cannot be added to this system table'
+        }
+      >
+        <IconButton
+          icon="columns-3"
+          size="sm"
+          variant="ghost"
+          label="Add column"
+          disabled={!canManageColumns}
+          onClick={() => setColumnModalState({ mode: 'create' })}
+        />
+      </Tooltip>
+
+      <Tooltip
+        side="bottom"
+        content={
+          canCreateRow
+            ? 'Add row'
+            : table.isView
+              ? 'Views are read-only'
+              : 'Rows cannot be inserted directly into this system table'
+        }
+      >
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="default"
+          label="Add row"
+          disabled={!canCreateRow}
+          onClick={onOpenCreateRow}
+        />
+      </Tooltip>
+
+      <Popover
+        open={tableMenuOpen}
+        onOpenChange={setTableMenuOpen}
+        align="end"
+        minWidth={160}
+        role="menu"
+        panelClassName={styles.menuPanel}
+        trigger={
+          <Tooltip side="bottom" content="Table actions">
+            <IconButton
+              icon="more-vertical"
+              size="sm"
+              variant="ghost"
+              label="Table actions"
+              onClick={() => setTableMenuOpen((open) => !open)}
+            />
+          </Tooltip>
+        }
+      >
+        <div className={styles.menuItems} onClick={() => setTableMenuOpen(false)}>
+          <DropdownItem onClick={() => void handleRefresh()}>
+            <Icon name="rotate-cw" size={14} />
+            <span>Refresh rows</span>
           </DropdownItem>
-        ) : null}
-        {isUserTable && onRequestDeleteTable ? (
-          <DropdownItem danger onClick={() => onRequestDeleteTable(table.name)}>
-            <Icon name="trash-2" size={14} />
-            <span>Delete table</span>
-          </DropdownItem>
-        ) : null}
-      </DropdownMenu>
+          {isUserTable && onRequestRenameTable ? (
+            <DropdownItem onClick={() => onRequestRenameTable(table.name)}>
+              <Icon name="edit-2" size={14} />
+              <span>Rename table</span>
+            </DropdownItem>
+          ) : null}
+          {isUserTable && onRequestDeleteTable ? (
+            <DropdownItem danger onClick={() => onRequestDeleteTable(table.name)}>
+              <Icon name="trash-2" size={14} />
+              <span>Delete table</span>
+            </DropdownItem>
+          ) : null}
+        </div>
+      </Popover>
     </>
   );
 
@@ -1140,14 +1192,10 @@ export function DataExplorerWidget({
           </div>
         ) : (
           <DataTable
-            bleed
-            stickyHeader
-            gridLines
-            density="compact"
-            headerCase="normal"
-            selectable={canDeleteRow}
+            selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}
+            onRowDoubleClick={onOpenEditRow}
             sortColumn={sortRule?.fieldId}
             sortDirection={sortRule?.direction}
             onSort={handleHeaderSortClick}

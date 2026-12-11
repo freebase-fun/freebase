@@ -13,9 +13,9 @@ import type {
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createRole, listPolicies, listRolePolicies, listRoles } from '../api/access';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { listPolicies, listRolePolicies, listRoles } from '../api/access';
 import { queryKeys } from '../api/query-keys';
 import { fetchSchema } from '../api/schema';
 import type { ManagedTableMetadata, SystemRoleRecord } from '../api/types';
@@ -67,13 +67,11 @@ export function PermissionsPage({
   onSelectTable,
 }: PermissionsPageProps) {
   const shellProps = useAdminShellProps('permissions');
-  const queryClient = useQueryClient();
 
   const [roleSearch, setRoleSearch] = useState('');
   const [roleFilters, setRoleFilters] = useState<FilterGroupValue | null>(null);
   const [roleSort, setRoleSort] = useState<CollectionSortRule | null>(null);
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
-  const [creatingPublic, setCreatingPublic] = useState(false);
   const [customRuleTarget, setCustomRuleTarget] = useState<{
     tableName: string;
     action: TableCrudAction;
@@ -115,11 +113,6 @@ export function PermissionsPage({
     return publicRole ? [publicRole, ...others] : others;
   }, [rolesQuery.data]);
 
-  const hasPublicRole = useMemo(
-    () => sortedRoles.some((r) => r.name === 'public'),
-    [sortedRoles],
-  );
-
   const isVirtualAdminSelected = role !== undefined && isReservedAdminRoleName(role);
 
   const selectedRole = useMemo<SystemRoleRecord | null>(() => {
@@ -160,25 +153,6 @@ export function PermissionsPage({
     }
   }, [role, isVirtualAdminSelected, sortedRoles, rolesQuery.isLoading, onSelectRole]);
 
-  const handleQuickCreatePublic = useCallback(async () => {
-    if (creatingPublic || hasPublicRole) {
-      return;
-    }
-    setCreatingPublic(true);
-    try {
-      const created = await createRole({
-        name: 'public',
-        description: 'Baseline access for anonymous and signed-in callers',
-      });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.roles });
-      onSelectRole(created.name);
-    } catch {
-      setCreateRoleOpen(true);
-    } finally {
-      setCreatingPublic(false);
-    }
-  }, [creatingPublic, hasPublicRole, queryClient, onSelectRole]);
-
   const sidebarRows = useMemo<SidebarRow[]>(() => {
     const query = roleSearch.trim().toLowerCase();
     const rows: SidebarRow[] = [];
@@ -195,21 +169,6 @@ export function PermissionsPage({
         active: isVirtualAdminSelected,
         sortable: false,
         onClick: () => onSelectRole(VIRTUAL_ADMIN_ROLE_NAME),
-      });
-    }
-
-    if (
-      !rolesQuery.isLoading &&
-      !rolesQuery.isError &&
-      !hasPublicRole &&
-      (query.length === 0 || 'public'.includes(query))
-    ) {
-      rows.push({
-        id: '__quick_create_public__',
-        icon: <Icon name="plus" size={14} />,
-        label: creatingPublic ? 'Creating public…' : 'Create "public" role',
-        sortable: false,
-        onClick: () => void handleQuickCreatePublic(),
       });
     }
 
@@ -248,11 +207,6 @@ export function PermissionsPage({
     roleFilters,
     roleSort,
     isVirtualAdminSelected,
-    rolesQuery.isLoading,
-    rolesQuery.isError,
-    hasPublicRole,
-    creatingPublic,
-    handleQuickCreatePublic,
     sortedRoles,
     selectedRole?.id,
     onSelectRole,
@@ -346,7 +300,6 @@ export function PermissionsPage({
         isSchemaLoading={schemaQuery.isLoading}
         schemaError={schemaErrorMessage}
         onRetrySchema={() => void schemaQuery.refetch()}
-        onOpenCreateRole={() => setCreateRoleOpen(true)}
         onSelectRole={(nextRole) => onSelectRole(nextRole)}
         activeCustomTarget={customRuleTarget}
         onOpenCustomRule={(targetTable, action) => {

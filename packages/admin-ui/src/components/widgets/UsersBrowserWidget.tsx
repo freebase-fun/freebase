@@ -1,8 +1,4 @@
-import {
-  DataTable,
-  type DataColumn,
-  type DataTableDisplayMode,
-} from '@ds/components/displays/DataTable';
+import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -10,13 +6,12 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Text } from '@ds/components/primitives/Text';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { deleteUser, updateUser } from '../../api/access';
 import { queryKeys } from '../../api/query-keys';
 import type { SystemUserRecord } from '../../api/types';
 import { useAuthStore } from '../../state/auth-store';
-import { useNotificationsStore } from '../../state/notifications-store';
 import { UserAvatar } from '../displays/UserAvatar';
 import styles from './UsersBrowserWidget.module.css';
 
@@ -32,7 +27,6 @@ export interface UsersBrowserWidgetProps {
   hasActiveFilters: boolean;
   onClearFilters: () => void;
   onSelectUser: (userId: string) => void;
-  onCreateUserClick: () => void;
   onDeletedUser: (deletedId: string) => void;
 }
 
@@ -62,40 +56,13 @@ export function UsersBrowserWidget({
   hasActiveFilters,
   onClearFilters,
   onSelectUser,
-  onCreateUserClick,
   onDeletedUser,
 }: UsersBrowserWidgetProps) {
   const queryClient = useQueryClient();
   const signedInUserId = useAuthStore((s) => s.user?.id);
 
-  const [deleteTarget, setDeleteTarget] = useState<SystemUserRecord | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [displayMode, setDisplayMode] = useState<DataTableDisplayMode>('styled');
-
-  const deleteMutation = useMutation({
-    mutationFn: (target: SystemUserRecord) => deleteUser(target.id),
-    onSuccess: async (_data, target) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users() });
-      onDeletedUser(target.id);
-      setDeleteTarget(null);
-      useNotificationsStore.getState().pushNotification({
-        id: 'user-delete',
-        variant: 'info',
-        message: `Deleted ${getUserDisplayName(target)}.`,
-      });
-    },
-    onError: (err: unknown) => {
-      useNotificationsStore.getState().pushNotification({
-        id: 'user-delete',
-        variant: 'warning',
-        message:
-          err instanceof Error
-            ? `Failed to delete user: ${err.message}`
-            : 'Failed to delete user.',
-      });
-    },
-  });
 
   const sortedUsers = users;
 
@@ -105,7 +72,7 @@ export function UsersBrowserWidget({
         key: 'avatar_file_id',
         label: 'Avatar',
         width: '56px',
-        renderStyled: (user) => <UserAvatar user={user} size="sm" />,
+        render: (user) => <UserAvatar user={user} size="sm" />,
       },
       {
         key: 'email',
@@ -117,11 +84,6 @@ export function UsersBrowserWidget({
           await updateUser(user.id, { email: nextRaw.trim() || null });
           await queryClient.invalidateQueries({ queryKey: queryKeys.users() });
         },
-        renderStyled: (user) => (
-          <span className={styles.rowTitle} title={getUserDisplayName(user)}>
-            {getUserDisplayName(user)}
-          </span>
-        ),
       },
       {
         key: 'id',
@@ -129,59 +91,27 @@ export function UsersBrowserWidget({
         badge: 'PK',
         meta: 'uuid',
         cellClassName: styles.tdMuted,
-        renderStyled: (user) => (
-          <span className={styles.rowSubname} title={user.id}>
-            {user.id.slice(0, 8)}
-          </span>
-        ),
       },
       {
         key: 'kind',
         label: 'Type',
         meta: 'text',
-        renderStyled: (user) => (
-          <Chip
-            label={user.kind === 'ai' ? 'AI Agent' : 'Human'}
-            tone="neutral"
-            small
-            outlined={user.kind === 'human'}
-          />
-        ),
       },
       {
         key: 'is_admin',
         label: 'Access',
         meta: 'bool',
-        renderStyled: (user) =>
-          user.is_admin ? (
-            <Chip label="Admin" tone="neutral" small active />
-          ) : (
-            <span className={styles.tdMuted}>Standard</span>
-          ),
       },
       {
         key: 'status',
         label: 'Status',
         meta: 'text',
-        renderStyled: (user) => {
-          const suspended = user.status === 'suspended';
-          return (
-            <Chip
-              label={suspended ? 'Suspended' : 'Active'}
-              tone="neutral"
-              small
-              active={suspended}
-              outlined={!suspended}
-            />
-          );
-        },
       },
       {
         key: 'created_at',
         label: 'Created',
         meta: 'timestamptz',
         cellClassName: styles.tdMuted,
-        renderStyled: (user) => formatShortDate(user.created_at),
       },
     ],
     [queryClient],
@@ -208,14 +138,6 @@ export function UsersBrowserWidget({
 
   const headerActions = (
     <>
-      <IconButton
-        icon="code"
-        size="sm"
-        variant={displayMode === 'raw' ? 'default' : 'ghost'}
-        label={displayMode === 'raw' ? 'Show styled cells' : 'Show raw values'}
-        disabled={viewMode !== 'list'}
-        onClick={() => setDisplayMode((m) => (m === 'raw' ? 'styled' : 'raw'))}
-      />
       <IconButton
         icon="pencil"
         size="sm"
@@ -271,12 +193,6 @@ export function UsersBrowserWidget({
             <Text preset="body-sm" color="muted">
               Create your first human account or AI agent to manage access and API tokens.
             </Text>
-            <Button type="button" kind="primary" small onClick={onCreateUserClick}>
-              <span className={styles.buttonInner}>
-                <Icon name="user-plus" size={14} />
-                <span>New user</span>
-              </span>
-            </Button>
           </div>
         ) : sortedUsers.length === 0 ? (
           <div className={styles.emptyState}>
@@ -308,10 +224,14 @@ export function UsersBrowserWidget({
                   tabIndex={0}
                   aria-pressed={isSelected}
                   className={isSelected ? styles.gridCardSelected : styles.gridCard}
-                  onClick={() => onSelectUser(user.id)}
+                  onClick={() => {
+                    setSelectedIds(new Set([user.id]));
+                    onSelectUser(user.id);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
+                      setSelectedIds(new Set([user.id]));
                       onSelectUser(user.id);
                     }
                   }}
@@ -327,39 +247,6 @@ export function UsersBrowserWidget({
                           {user.id.slice(0, 8)}
                         </span>
                       </div>
-                    </div>
-
-                    <div
-                      className={styles.cardQuickActions}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`View or edit ${displayName}`}
-                        title="View or edit"
-                        onClick={() => onSelectUser(user.id)}
-                      >
-                        <Icon name="pencil" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        disabled={isSelf}
-                        aria-label={
-                          isSelf
-                            ? 'Cannot delete your own active admin session'
-                            : `Delete ${displayName}`
-                        }
-                        title={
-                          isSelf
-                            ? 'Cannot delete your own active admin session'
-                            : 'Delete'
-                        }
-                        onClick={() => setDeleteTarget(user)}
-                      >
-                        <Icon name="trash-2" size={13} />
-                      </button>
                     </div>
                   </div>
 
@@ -392,7 +279,6 @@ export function UsersBrowserWidget({
           </div>
         ) : (
           <DataTable<SystemUserRecord>
-            displayMode={displayMode}
             selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}
@@ -404,28 +290,6 @@ export function UsersBrowserWidget({
           />
         )}
       </ModuleWorkspace>
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTarget(null);
-          }
-        }}
-        title="Delete user?"
-        description={
-          deleteTarget
-            ? `Permanently delete ${getUserDisplayName(deleteTarget)}? Active sessions and API tokens for this account will be removed immediately.`
-            : ''
-        }
-        confirmLabel="Delete user"
-        variant="destructive"
-        onConfirm={async () => {
-          if (deleteTarget) {
-            await deleteMutation.mutateAsync(deleteTarget);
-          }
-        }}
-      />
 
       <ConfirmDialog
         open={bulkDeleteOpen}

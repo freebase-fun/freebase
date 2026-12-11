@@ -22,24 +22,14 @@
   gap: var(--space-2xs);
 }
 
-.moreMenuBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-2xl);
-  height: var(--space-2xl);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-surface);
-  color: var(--fg-muted);
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
+.menuPanel {
+  padding: var(--space-2xs);
 }
 
-.moreMenuBtn:hover {
-  background: var(--bg-hover);
-  color: var(--fg-default);
+.menuItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
 }
 
 .centerState {

@@ -1,10 +1,5 @@
-import {
-  DataTable,
-  type DataColumn,
-  type DataTableDisplayMode,
-} from '@ds/components/displays/DataTable';
+import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
 import { Button } from '@ds/components/primitives/Button';
-import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { DropZone } from '@ds/components/primitives/DropZone';
 import { Icon } from '@ds/components/primitives/Icon';
@@ -14,7 +9,6 @@ import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   type DragEvent,
-  type RefObject,
   useCallback,
   useMemo,
   useRef,
@@ -45,7 +39,6 @@ export interface FilesWorkspaceWidgetProps {
   activeFileId?: string;
   isLoading: boolean;
   viewMode: FilesViewMode;
-  fileInputRef?: RefObject<HTMLInputElement | null>;
   onClearFilters: () => void;
   hasActiveFilters: boolean;
   onSelectFile: (fileId: string) => void;
@@ -76,7 +69,6 @@ export function FilesWorkspaceWidget({
   activeFileId,
   isLoading,
   viewMode,
-  fileInputRef: externalFileInputRef,
   onClearFilters,
   hasActiveFilters,
   onSelectFile,
@@ -84,15 +76,11 @@ export function FilesWorkspaceWidget({
   onDeletedFile,
 }: FilesWorkspaceWidgetProps) {
   const queryClient = useQueryClient();
-  const internalFileInputRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = externalFileInputRef ?? internalFileInputRef;
   const dragDepthRef = useRef(0);
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<SystemFileRecord | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [displayMode, setDisplayMode] = useState<DataTableDisplayMode>('styled');
 
   const uploadMutation = useMutation({
     mutationFn: async (incomingFiles: File[]) => {
@@ -127,30 +115,6 @@ export function FilesWorkspaceWidget({
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (target: SystemFileRecord) => deleteFile(target.id),
-    onSuccess: async (_data, target) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
-      onDeletedFile(target.id);
-      setDeleteTarget(null);
-      useNotificationsStore.getState().pushNotification({
-        id: 'file-delete',
-        variant: 'info',
-        message: `Deleted ${target.original_filename}.`,
-      });
-    },
-    onError: (err: unknown) => {
-      useNotificationsStore.getState().pushNotification({
-        id: 'file-delete',
-        variant: 'warning',
-        message:
-          err instanceof Error
-            ? `Failed to delete file: ${err.message}`
-            : 'Failed to delete file.',
-      });
-    },
-  });
-
   const handleDownload = useCallback(async (file: SystemFileRecord) => {
     try {
       const blob = await fetchFileContentBlob(file.id, true);
@@ -180,8 +144,7 @@ export function FilesWorkspaceWidget({
         key: 'preview',
         label: 'Preview',
         width: '56px',
-        renderStyled: (file) => <FileThumbnail file={file} size="sm" fit="cover" />,
-        renderRaw: (file) => <span className={styles.tdMono}>{file.id.slice(0, 8)}</span>,
+        render: (file) => <FileThumbnail file={file} size="sm" fit="cover" />,
       },
       {
         key: 'title',
@@ -193,59 +156,35 @@ export function FilesWorkspaceWidget({
           await updateFileMetadata(file.id, { title: nextRaw.trim() || null });
           await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
         },
-        renderStyled: (file) =>
-          file.title && file.title.trim().length > 0 ? (
-            <span className={styles.rowTitle} title={file.title}>
-              {file.title}
-            </span>
-          ) : (
-            <span className={styles.tdMuted}>—</span>
-          ),
       },
       {
         key: 'original_filename',
         label: 'Filename',
         meta: 'text',
         cellClassName: styles.tdName,
-        renderStyled: (file) => (
-          <span className={styles.rowTitle} title={file.original_filename}>
-            {file.original_filename}
-          </span>
-        ),
       },
       {
         key: 'mime_type',
         label: 'MIME',
         meta: 'text',
         cellClassName: styles.tdMono,
-        renderStyled: (file) => file.mime_type,
       },
       {
         key: 'size_bytes',
         label: 'Size',
         meta: 'int8',
         cellClassName: styles.tdMuted,
-        renderStyled: (file) => formatHumanBytes(file.size_bytes),
       },
       {
         key: 'storage',
         label: 'Storage',
         meta: 'text',
-        renderStyled: (file) => (
-          <Chip
-            label={file.storage === 'local' ? 'LOCAL' : 'S3'}
-            tone={file.storage === 'local' ? 'info' : 'neutral'}
-            small
-            outlined
-          />
-        ),
       },
       {
         key: 'created_at',
         label: 'Created',
         meta: 'timestamptz',
         cellClassName: styles.tdMuted,
-        renderStyled: (file) => formatShortDate(file.created_at),
       },
     ],
     [queryClient],
@@ -315,14 +254,6 @@ export function FilesWorkspaceWidget({
   const headerActions = (
     <>
       <IconButton
-        icon="code"
-        size="sm"
-        variant={displayMode === 'raw' ? 'default' : 'ghost'}
-        label={displayMode === 'raw' ? 'Show styled cells' : 'Show raw values'}
-        disabled={viewMode !== 'list'}
-        onClick={() => setDisplayMode((m) => (m === 'raw' ? 'styled' : 'raw'))}
-      />
-      <IconButton
         icon="eye"
         size="sm"
         variant="ghost"
@@ -387,20 +318,6 @@ export function FilesWorkspaceWidget({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className={styles.hiddenFileInput}
-        onChange={(e) => {
-          const picked = e.target.files ? Array.from(e.target.files) : [];
-          if (picked.length > 0) {
-            uploadMutation.mutate(picked);
-          }
-          e.target.value = '';
-        }}
-      />
-
       <ModuleWorkspace
         layout={isBleedTable ? 'bleed' : 'padded'}
         title={categoryLabel}
@@ -459,52 +376,21 @@ export function FilesWorkspaceWidget({
                   tabIndex={0}
                   aria-pressed={isSelected}
                   className={isSelected ? styles.gridCardSelected : styles.gridCard}
-                  onClick={() => onSelectFile(file.id)}
+                  onClick={() => {
+                    setSelectedIds(new Set([file.id]));
+                    onSelectFile(file.id);
+                  }}
                   onDoubleClick={() => onOpenPreview(file.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
+                      setSelectedIds(new Set([file.id]));
                       onSelectFile(file.id);
                     }
                   }}
                 >
                   <div className={styles.cardThumbBox}>
                     <FileThumbnail file={file} size="md" fit="cover" />
-                    <div
-                      className={styles.cardQuickActions}
-                      onClick={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`Preview ${displayName}`}
-                        title="Preview"
-                        onClick={() => onOpenPreview(file.id)}
-                      >
-                        <Icon name="eye" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`Download ${displayName}`}
-                        title="Download"
-                        onClick={() => {
-                          void handleDownload(file);
-                        }}
-                      >
-                        <Icon name="download" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`Delete ${displayName}`}
-                        title="Delete"
-                        onClick={() => setDeleteTarget(file)}
-                      >
-                        <Icon name="trash-2" size={13} />
-                      </button>
-                    </div>
                   </div>
 
                   <div className={styles.cardBody}>
@@ -522,7 +408,6 @@ export function FilesWorkspaceWidget({
           </div>
         ) : (
           <DataTable<SystemFileRecord>
-            displayMode={displayMode}
             selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}
@@ -549,28 +434,6 @@ export function FilesWorkspaceWidget({
           </div>
         </div>
       ) : null}
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTarget(null);
-          }
-        }}
-        title="Delete file?"
-        description={
-          deleteTarget
-            ? `Permanently delete "${deleteTarget.original_filename}" from ${deleteTarget.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`
-            : ''
-        }
-        confirmLabel="Delete file"
-        variant="destructive"
-        onConfirm={async () => {
-          if (deleteTarget) {
-            await deleteMutation.mutateAsync(deleteTarget);
-          }
-        }}
-      />
 
       <ConfirmDialog
         open={bulkDeleteOpen}

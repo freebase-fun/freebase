@@ -6,12 +6,6 @@
   min-height: 100%;
 }
 
-.buttonInner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
 .emptyState {
   display: flex;
   flex-direction: column;
@@ -97,18 +91,6 @@
   border: 1px solid var(--border-subtle);
 }
 
-.avatarSm {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  background: var(--bg-normal);
-  color: var(--fg-default);
-  border: 1px solid var(--border-subtle);
-}
-
 .cardNameBlock {
   display: flex;
   flex-direction: column;
@@ -131,38 +113,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.cardQuickActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.gridCard:hover .cardQuickActions,
-.gridCardSelected .cardQuickActions,
-.gridCard:focus-within .cardQuickActions {
-  opacity: 1;
-}
-
-.quickActionBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-
-.quickActionBtn:hover {
-  background: var(--bg-normal);
-  color: var(--fg-default);
 }
 
 .cardChips {
@@ -194,32 +144,10 @@
   max-width: 280px;
 }
 
-.nameCell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-
-.nameStack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .rowTitle {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--fg-default);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rowSubname {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

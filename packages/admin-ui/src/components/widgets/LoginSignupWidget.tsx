@@ -1,8 +1,10 @@
 import { Button } from '@ds/components/primitives/Button';
 import { Card } from '@ds/components/primitives/Card';
+import { Divider } from '@ds/components/primitives/Divider';
 import { Icon } from '@ds/components/primitives/Icon';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
+import { SkeletonLoader } from '@ds/components/primitives/SkeletonLoader';
 import { Text } from '@ds/components/primitives/Text';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -279,13 +281,14 @@ export function LoginSignupWidget({
             {busy ? 'Saving…' : 'Update password'}
           </Button>
 
-          <button
+          <Button
             type="button"
-            className={styles.switchLink}
+            secondary
+            small
             onClick={() => onSwitchMode('login')}
           >
             ← Back to sign in
-          </button>
+          </Button>
         </form>
       </Card>
     );
@@ -304,203 +307,219 @@ export function LoginSignupWidget({
         </div>
         <span className={styles.bannerPill}>STUDIO</span>
       </div>
-      <form
-        className={styles.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (isForgot) {
-            void handleForgotSend();
-          } else if (isMagic) {
-            void handleMagicLinkSend();
-          } else {
-            void handlePasswordSignIn();
-          }
-        }}
-      >
-        {isSignup || isForgot ? (
-          <div className={styles.header}>
-            <div className={styles.titleRow}>
-              <Text preset="heading-lg">
-                {isSignup ? 'Create an account' : 'Reset password'}
+      {authConfigQuery.isLoading ? (
+        <div
+          className={styles.skeletonForm}
+          aria-busy="true"
+          aria-label="Loading sign-in options"
+        >
+          <SkeletonLoader variant="rectangular" width="100%" height={36} />
+          <div className={styles.field}>
+            <SkeletonLoader variant="text" width={56} height={14} />
+            <SkeletonLoader variant="rectangular" width="100%" height={40} />
+          </div>
+          <div className={styles.field}>
+            <SkeletonLoader variant="text" width={72} height={14} />
+            <SkeletonLoader variant="rectangular" width="100%" height={40} />
+          </div>
+          <SkeletonLoader variant="rectangular" width="100%" height={40} />
+        </div>
+      ) : (
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (isForgot) {
+              void handleForgotSend();
+            } else if (isMagic) {
+              void handleMagicLinkSend();
+            } else {
+              void handlePasswordSignIn();
+            }
+          }}
+        >
+          {isSignup || isForgot ? (
+            <div className={styles.header}>
+              <div className={styles.titleRow}>
+                <Text preset="heading-lg">
+                  {isSignup ? 'Create an account' : 'Reset password'}
+                </Text>
+              </div>
+              <Text preset="body-sm" color="muted">
+                {isSignup
+                  ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
+                  : 'We will queue a single-use reset link for your account.'}
               </Text>
             </div>
-            <Text preset="body-sm" color="muted">
-              {isSignup
-                ? 'Verify your email or continue with OAuth. An admin must grant Admin access before opening this console.'
-                : 'We will queue a single-use reset link for your account.'}
-            </Text>
-          </div>
-        ) : null}
+          ) : null}
 
-        {error ? (
-          <Notice type="danger" title="Sign-in error">
-            <Text preset="body-sm">{error}</Text>
-          </Notice>
-        ) : null}
-        {notice ? (
-          <Notice type="info" title="Check your inbox">
-            <Text preset="body-sm">{notice}</Text>
-          </Notice>
-        ) : null}
+          {error ? (
+            <Notice type="danger" title="Sign-in error">
+              <Text preset="body-sm">{error}</Text>
+            </Notice>
+          ) : null}
+          {notice ? (
+            <Notice type="info" title="Check your inbox">
+              <Text preset="body-sm">{notice}</Text>
+            </Notice>
+          ) : null}
 
-        {!isSignup && !isForgot && emailConfigured && (
-          <div className={styles.segmented} role="tablist" aria-label="Sign-in method">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={loginMethod === 'password'}
-              className={[
-                styles.segmentBtn,
-                loginMethod === 'password' && styles.segmentBtnActive,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => setLoginMethod('password')}
-            >
-              Password
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={loginMethod === 'magic-link'}
-              className={[
-                styles.segmentBtn,
-                loginMethod === 'magic-link' && styles.segmentBtnActive,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => setLoginMethod('magic-link')}
-            >
-              Email link
-            </button>
-          </div>
-        )}
-
-        <div className={styles.field}>
-          <label htmlFor={emailId}>
-            <Text preset="label-base">Email</Text>
-          </label>
-          <Input
-            id={emailId}
-            type="email"
-            value={email}
-            disabled={busy}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-
-        {!isSignup && loginMethod === 'password' && (
-          <div className={styles.field}>
-            <div className={styles.labelRow}>
-              <label htmlFor={passwordId}>
-                <Text preset="label-base">Password</Text>
-              </label>
-              {emailConfigured && (
-                <button
-                  type="button"
-                  className={styles.inlineLink}
-                  onClick={() => setLoginMethod('forgot')}
-                >
-                  Forgot password?
-                </button>
-              )}
+          {!isSignup && !isForgot && emailConfigured && (
+            <div className={styles.segmented} role="tablist" aria-label="Sign-in method">
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={loginMethod === 'password'}
+                kind="primary"
+                secondary={loginMethod !== 'password'}
+                small
+                onClick={() => setLoginMethod('password')}
+              >
+                Password
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={loginMethod === 'magic-link'}
+                kind="primary"
+                secondary={loginMethod !== 'magic-link'}
+                small
+                onClick={() => setLoginMethod('magic-link')}
+              >
+                Email link
+              </Button>
             </div>
+          )}
+
+          <div className={styles.field}>
+            <label htmlFor={emailId}>
+              <Text preset="label-base">Email</Text>
+            </label>
             <Input
-              id={passwordId}
-              type="password"
-              value={password}
+              id={emailId}
+              type="email"
+              value={email}
               disabled={busy}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
             />
           </div>
-        )}
 
-        <Button
-          kind="primary"
-          type="submit"
-          disabled={
-            busy ||
-            email.trim().length === 0 ||
-            (!isSignup && loginMethod === 'password' && password.length === 0)
-          }
-        >
-          {busy
-            ? 'Working…'
-            : isSignup
-              ? 'Email sign-up link'
-              : isForgot
-                ? 'Send reset link'
-                : isMagic
-                  ? 'Email sign-in link'
-                  : 'Sign in'}
-        </Button>
+          {!isSignup && loginMethod === 'password' && (
+            <div className={styles.field}>
+              <div className={styles.labelRow}>
+                <label htmlFor={passwordId}>
+                  <Text preset="label-base">Password</Text>
+                </label>
+                {emailConfigured && (
+                  <span className={styles.inlineLinkWrap}>
+                    <Button
+                      type="button"
+                      secondary
+                      small
+                      onClick={() => setLoginMethod('forgot')}
+                    >
+                      Forgot password?
+                    </Button>
+                  </span>
+                )}
+              </div>
+              <Input
+                id={passwordId}
+                type="password"
+                value={password}
+                disabled={busy}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+          )}
 
-        {isForgot ? (
-          <button
-            type="button"
-            className={styles.switchLink}
-            onClick={() => setLoginMethod('password')}
+          <Button
+            kind="primary"
+            type="submit"
+            disabled={
+              busy ||
+              email.trim().length === 0 ||
+              (!isSignup && loginMethod === 'password' && password.length === 0)
+            }
           >
-            ← Back to password sign in
-          </button>
-        ) : (
-          <>
-            {oauthProviders.length > 0 && (
-              <>
-                <div className={styles.dividerRow}>
-                  <span className={styles.dividerLine} />
-                  <span>or continue with</span>
-                  <span className={styles.dividerLine} />
-                </div>
+            {busy
+              ? 'Working…'
+              : isSignup
+                ? 'Email sign-up link'
+                : isForgot
+                  ? 'Send reset link'
+                  : isMagic
+                    ? 'Email sign-in link'
+                    : 'Sign in'}
+          </Button>
 
-                <div className={styles.oauthRow}>
-                  {oauthProviders.includes('google') && (
-                    <Button
-                      kind="info"
-                      outlined
-                      small
-                      disabled={busy}
-                      onClick={() => startOAuth('google')}
-                    >
-                      <span className={styles.btnContent}>
-                        <Icon name="globe" size={14} />
-                        <span>Google</span>
-                      </span>
-                    </Button>
-                  )}
-                  {oauthProviders.includes('github') && (
-                    <Button
-                      kind="info"
-                      outlined
-                      small
-                      disabled={busy}
-                      onClick={() => startOAuth('github')}
-                    >
-                      <span className={styles.btnContent}>
-                        <Icon name="git-branch" size={14} />
-                        <span>GitHub</span>
-                      </span>
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
+          {isForgot ? (
+            <Button
+              type="button"
+              secondary
+              small
+              onClick={() => setLoginMethod('password')}
+            >
+              ← Back to password sign in
+            </Button>
+          ) : (
+            <>
+              {oauthProviders.length > 0 && (
+                <>
+                  <Divider label="or continue with" />
 
-            {(isSignup || signupEnabled) && (
-              <p className={styles.footerPrompt}>
-                {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
-                <button
-                  type="button"
-                  className={styles.inlineLink}
-                  onClick={() => onSwitchMode(isSignup ? 'login' : 'signup')}
-                >
-                  {isSignup ? 'Sign in' : 'Sign up'}
-                </button>
-              </p>
-            )}
-          </>
-        )}
-      </form>
+                  <div className={styles.oauthRow}>
+                    {oauthProviders.includes('google') && (
+                      <Button
+                        kind="info"
+                        outlined
+                        small
+                        disabled={busy}
+                        onClick={() => startOAuth('google')}
+                      >
+                        <span className={styles.btnContent}>
+                          <Icon name="globe" size={14} />
+                          <span>Google</span>
+                        </span>
+                      </Button>
+                    )}
+                    {oauthProviders.includes('github') && (
+                      <Button
+                        kind="info"
+                        outlined
+                        small
+                        disabled={busy}
+                        onClick={() => startOAuth('github')}
+                      >
+                        <span className={styles.btnContent}>
+                          <Icon name="git-branch" size={14} />
+                          <span>GitHub</span>
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {(isSignup || signupEnabled) && (
+                <p className={styles.footerPrompt}>
+                  {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
+                  <span className={styles.inlineLinkWrap}>
+                    <Button
+                      type="button"
+                      secondary
+                      small
+                      onClick={() => onSwitchMode(isSignup ? 'login' : 'signup')}
+                    >
+                      {isSignup ? 'Sign in' : 'Sign up'}
+                    </Button>
+                  </span>
+                </p>
+              )}
+            </>
+          )}
+        </form>
+      )}
     </Card>
   );
 }

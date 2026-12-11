@@ -402,6 +402,12 @@ export { Radio } from "./components/primitives/Radio";
 export type { RadioProps } from "./components/primitives/Radio";
 export { Reveal } from "./components/primitives/Reveal";
 export type { RevealProps } from "./components/primitives/Reveal";
+export { ImagePlaceholder } from "./components/primitives/ImagePlaceholder";
+export type {
+  ImagePlaceholderProps,
+  ImagePlaceholderShape,
+  ImagePlaceholderSize,
+} from "./components/primitives/ImagePlaceholder";
 export { SafeImage } from "./components/primitives/SafeImage";
 export type { SafeImageProps } from "./components/primitives/SafeImage";
 export { Popover } from "./components/primitives/Popover";

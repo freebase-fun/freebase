@@ -68,20 +68,3 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-
-.editBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.nullNotice {
-  font-size: var(--font-size-sm);
-  color: var(--fg-muted);
-  padding: var(--space-xs) 0;
-}
-
-.errorText {
-  font-size: var(--font-size-xs);
-  color: var(--semantic-danger);
-}

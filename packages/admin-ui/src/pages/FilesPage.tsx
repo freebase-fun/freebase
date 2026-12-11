@@ -16,12 +16,12 @@ import {
   type ViewModeOption,
 } from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
-import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Text } from '@ds/components/primitives/Text';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -46,6 +46,7 @@ import {
 } from '../components/widgets/FilesWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
+import styles from './FilesPage.module.css';
 
 const FILE_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
   {
@@ -392,23 +393,8 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
   );
 
   const sidebarFooter = (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-xs)',
-        padding: 'var(--space-sm) var(--space-md)',
-        borderTop: '1px solid var(--border-subtle)',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 'var(--space-xs)',
-        }}
-      >
+    <div className={styles.sidebarFooter}>
+      <div className={styles.sidebarFooterHeader}>
         <Text preset="label-sm" color="muted">
           Storage
         </Text>
@@ -416,14 +402,7 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
           {formatHumanBytes(storageStats.totalBytes)}
         </Text>
       </div>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-xs)',
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className={styles.sidebarFooterChips}>
         {storageStats.localCount > 0 || storageStats.s3Count === 0 ? (
           <Chip label="LOCAL · ./storage" tone="info" small outlined />
         ) : null}
@@ -450,49 +429,46 @@ export function FilesPage({ fileId, onSelectFile }: FilesPageProps) {
       ariaLabel={`Preview ${previewFile.title ?? previewFile.original_filename}`}
       onClose={() => setPreviewFileId(null)}
       headerActions={
-        <div
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-xs)' }}
-        >
-          <Button
-            type="button"
-            outlined
-            small
-            disabled={overlayDownloading}
-            onClick={() => {
-              void handleOverlayDownload(previewFile);
-            }}
+        <div className={styles.overlayActions}>
+          <Tooltip
+            content={overlayDownloading ? 'Downloading…' : 'Download file'}
+            side="bottom"
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Icon name="download" size={13} />
-              <span>{overlayDownloading ? 'Downloading…' : 'Download'}</span>
-            </span>
-          </Button>
-          <Button
-            type="button"
-            outlined
-            small
-            onClick={() => {
-              void handleOverlayCopyUrl(previewFile);
-            }}
+            <IconButton
+              icon="download"
+              size="sm"
+              variant="ghost"
+              disabled={overlayDownloading}
+              label={overlayDownloading ? 'Downloading…' : 'Download file'}
+              onClick={() => {
+                void handleOverlayDownload(previewFile);
+              }}
+            />
+          </Tooltip>
+          <Tooltip
+            content={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+            side="bottom"
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Icon name={overlayCopiedUrl ? 'check' : 'copy'} size={13} />
-              <span>{overlayCopiedUrl ? 'Copied' : 'Copy URL'}</span>
-            </span>
-          </Button>
-          <Button
-            type="button"
-            kind="danger"
-            outlined
-            small
-            disabled={overlayDeleteMutation.isPending}
-            onClick={() => setOverlayDeleteOpen(true)}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Icon name="trash-2" size={13} />
-              <span>Delete</span>
-            </span>
-          </Button>
+            <IconButton
+              icon={overlayCopiedUrl ? 'check' : 'copy'}
+              size="sm"
+              variant="ghost"
+              label={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+              onClick={() => {
+                void handleOverlayCopyUrl(previewFile);
+              }}
+            />
+          </Tooltip>
+          <Tooltip content="Delete file" side="bottom">
+            <IconButton
+              icon="trash-2"
+              size="sm"
+              variant="ghost"
+              disabled={overlayDeleteMutation.isPending}
+              label="Delete file"
+              onClick={() => setOverlayDeleteOpen(true)}
+            />
+          </Tooltip>
         </div>
       }
     >

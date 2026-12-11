@@ -1,3 +1,5 @@
+import { Input } from '@ds/components/primitives/Input';
+import { Select, type SelectOption } from '@ds/components/primitives/Select';
 import { useEffect, useRef, useState } from 'react';
 import type { ManagedColumnMetadata } from '../../api/types';
 import { formatScalarValue } from '../displays/DataCellValue';
@@ -112,7 +114,7 @@ export function InlineCellEditor({
   const [draft, setDraft] = useState(initialText);
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const selectWrapRef = useRef<HTMLDivElement>(null);
   const finishedRef = useRef(false);
 
   const isBoolean = column.jsonType === 'boolean';
@@ -121,12 +123,39 @@ export function InlineCellEditor({
 
   useEffect(() => {
     if (isBoolean || isEnum) {
-      selectRef.current?.focus();
-    } else {
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      selectWrapRef.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+      const handleOutsideMouseDown = (event: MouseEvent) => {
+        if (finishedRef.current) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (
+          selectWrapRef.current?.contains(event.target as Node) ||
+          target?.closest('[data-ds-popover-panel="true"]')
+        ) {
+          return;
+        }
+        finishedRef.current = true;
+        onCancel();
+      };
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !finishedRef.current) {
+          event.preventDefault();
+          finishedRef.current = true;
+          onCancel();
+        }
+      };
+      document.addEventListener('mousedown', handleOutsideMouseDown);
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', handleOutsideMouseDown);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
     }
-  }, [isBoolean, isEnum]);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+    return undefined;
+  }, [isBoolean, isEnum, onCancel]);
 
   const commitValue = async (nextVal: unknown, unchanged: boolean) => {
     if (finishedRef.current || saving) {
@@ -169,81 +198,66 @@ export function InlineCellEditor({
         : value === true
           ? 'true'
           : 'false';
+    const options: SelectOption[] = [
+      ...(column.nullable ? [{ label: 'null', value: NULL_SENTINEL }] : []),
+      { label: 'true', value: 'true' },
+      { label: 'false', value: 'false' },
+    ];
     return (
-      <select
-        ref={selectRef}
-        className={styles.inlineSelect}
-        aria-label={`Edit ${column.name}`}
-        disabled={saving}
-        defaultValue={selectValue}
+      <div
+        ref={selectWrapRef}
+        className={saving ? styles.savingWrap : styles.selectWrap}
+        inert={saving || undefined}
         onClick={(e) => e.stopPropagation()}
-        onBlur={() => {
-          if (!finishedRef.current) {
-            onCancel();
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            finishedRef.current = true;
-            onCancel();
-          }
-        }}
-        onChange={(e) => {
-          const raw = e.target.value;
-          const nextVal = raw === NULL_SENTINEL ? null : raw === 'true';
-          void commitValue(nextVal, nextVal === value);
-        }}
       >
-        {column.nullable ? <option value={NULL_SENTINEL}>null</option> : null}
-        <option value="true">true</option>
-        <option value="false">false</option>
-      </select>
+        <Select
+          small
+          open={!saving}
+          value={selectValue}
+          options={options}
+          ariaLabel={`Edit ${column.name}`}
+          onChange={(raw) => {
+            const nextVal = raw === NULL_SENTINEL ? null : raw === 'true';
+            void commitValue(nextVal, nextVal === value);
+          }}
+        />
+      </div>
     );
   }
 
   if (isEnum && column.enumValues) {
     const selectValue =
       value === null || value === undefined ? NULL_SENTINEL : formatScalarValue(value);
+    const options: SelectOption[] = [
+      ...(column.nullable ? [{ label: 'null', value: NULL_SENTINEL }] : []),
+      ...column.enumValues.map((enumVal) => ({ label: enumVal, value: enumVal })),
+    ];
     return (
-      <select
-        ref={selectRef}
-        className={styles.inlineSelect}
-        aria-label={`Edit ${column.name}`}
-        disabled={saving}
-        defaultValue={selectValue}
+      <div
+        ref={selectWrapRef}
+        className={saving ? styles.savingWrap : styles.selectWrap}
+        inert={saving || undefined}
         onClick={(e) => e.stopPropagation()}
-        onBlur={() => {
-          if (!finishedRef.current) {
-            onCancel();
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            finishedRef.current = true;
-            onCancel();
-          }
-        }}
-        onChange={(e) => {
-          const raw = e.target.value;
-          const nextVal = raw === NULL_SENTINEL ? null : raw;
-          void commitValue(nextVal, nextVal === value);
-        }}
       >
-        {column.nullable ? <option value={NULL_SENTINEL}>null</option> : null}
-        {column.enumValues.map((enumVal) => (
-          <option key={enumVal} value={enumVal}>
-            {enumVal}
-          </option>
-        ))}
-      </select>
+        <Select
+          small
+          open={!saving}
+          value={selectValue}
+          options={options}
+          ariaLabel={`Edit ${column.name}`}
+          onChange={(raw) => {
+            const nextVal = raw === NULL_SENTINEL ? null : raw;
+            void commitValue(nextVal, nextVal === value);
+          }}
+        />
+      </div>
     );
   }
 
   return (
-    <input
+    <Input
       ref={inputRef}
+      small
       type="text"
       className={styles.inlineInput}
       aria-label={`Edit ${column.name}`}

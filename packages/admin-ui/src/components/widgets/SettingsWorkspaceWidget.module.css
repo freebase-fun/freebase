@@ -29,6 +29,12 @@
   gap: var(--space-sm);
 }
 
+.healthActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
 .mutedDot {
   display: inline-block;
   width: var(--space-sm);
@@ -36,64 +42,6 @@
   border-radius: var(--radius-full);
   background: var(--border-accent);
   flex-shrink: 0;
-}
-
-.toolbarFilters {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-}
-
-.segmentedControl {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-normal);
-}
-
-.segmentBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--fg-muted);
-  cursor: pointer;
-  transition:
-    background-color var(--transition-medium),
-    color var(--transition-medium),
-    box-shadow var(--transition-medium);
-}
-
-.segmentBtn:hover {
-  color: var(--fg-default);
-}
-
-.segmentBtnActive {
-  background: var(--bg-page);
-  color: var(--fg-accent);
-  box-shadow: var(--shadow-row);
-}
-
-.segmentCount {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
-}
-
-.searchWrap {
-  min-width: 200px;
-  max-width: 280px;
-  flex: 1 1 200px;
 }
 
 .bulkActions {
@@ -131,7 +79,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-lg) 0;
+  padding: var(--space-lg);
+}
+
+.emptyBoxWrap {
+  padding: var(--space-lg);
 }
 
 .emptyBox {

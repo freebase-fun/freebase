@@ -6,7 +6,7 @@
   padding: var(--space-xl);
   background-color: var(--bg-normal);
   background-image: radial-gradient(var(--border-default) 1px, transparent 1px);
-  background-size: 16px 16px;
+  background-size: var(--space-lg) var(--space-lg);
   color: var(--fg-default);
   font-family: var(--font-sans);
 }

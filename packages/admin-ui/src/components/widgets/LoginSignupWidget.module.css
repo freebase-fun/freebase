@@ -42,7 +42,8 @@
   line-height: 1;
 }
 
-.form {
+.form,
+.skeletonForm {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -72,26 +73,9 @@
   border: 1px solid var(--border-default);
 }
 
-.segmentBtn {
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--fg-muted);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.segmentBtnActive {
-  background: var(--bg-page);
-  color: var(--fg-default);
-  font-weight: var(--font-weight-semibold);
-  box-shadow: var(--shadow-sm);
+.segmented > button {
+  min-width: 0;
+  width: 100%;
 }
 
 .field {
@@ -107,44 +91,25 @@
   gap: var(--space-xs);
 }
 
-.inlineLink {
-  background: none;
-  border: none;
+.inlineLinkWrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.inlineLinkWrap > button {
+  height: auto;
+  min-width: 0;
   padding: 0;
-  cursor: pointer;
+  border: none;
+  background: transparent;
   color: var(--semantic-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-  transition: color var(--transition-fast);
 }
 
-.inlineLink:hover {
+.inlineLinkWrap > button:hover {
+  filter: none;
   text-decoration: underline;
-}
-
-.switchLink {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  color: var(--fg-muted);
-  font-size: var(--font-size-xs);
-  text-align: center;
-  transition: color var(--transition-fast);
-}
-
-.dividerRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-xs);
-  color: var(--fg-muted);
-}
-
-.dividerLine {
-  flex: 1;
-  height: 1px;
-  background: var(--border-default);
 }
 
 .oauthRow {

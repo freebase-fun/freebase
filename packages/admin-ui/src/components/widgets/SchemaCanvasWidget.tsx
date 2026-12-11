@@ -3,6 +3,7 @@ import { Button } from '@ds/components/primitives/Button';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Spinner } from '@ds/components/primitives/Spinner';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { parseIndexFields } from '@ds/components/displays/ErdIndexRow';
 import {
   ErdTableWidget,
@@ -385,7 +386,6 @@ export interface SchemaCanvasWidgetProps {
   focusRequestCounter: number;
   onSelectTable: (tableName: string | undefined) => void;
   onOpenTableData: (tableName: string) => void;
-  onOpenCreateTableModal: () => void;
   onOpenRelationshipModal: (
     sourceTable?: string,
     targetTable?: string,
@@ -403,7 +403,6 @@ function SchemaCanvasInner({
   focusRequestCounter,
   onSelectTable,
   onOpenTableData,
-  onOpenCreateTableModal,
   onOpenRelationshipModal,
   onSchemaChanged,
 }: SchemaCanvasWidgetProps) {
@@ -796,43 +795,40 @@ function SchemaCanvasInner({
       count={`${filteredTables.length} ${filteredTables.length === 1 ? 'table' : 'tables'}`}
       actions={
         <>
-          <Button
-            kind="info"
-            outlined
-            small
-            disabled={filteredTables.length === 0}
-            onClick={handleAutoLayout}
-          >
-            <span className={styles.btnInline}>
-              <Icon name="layout-dashboard" size={13} />
-              <span>Auto-Arrange</span>
-            </span>
-          </Button>
+          <Tooltip side="bottom" content="Auto-layout">
+            <IconButton
+              icon="layout-dashboard"
+              size="sm"
+              variant="ghost"
+              label="Auto-layout"
+              disabled={filteredTables.length === 0}
+              onClick={handleAutoLayout}
+            />
+          </Tooltip>
 
-          <Button
-            kind="info"
-            outlined
-            small
-            disabled={refreshing}
-            onClick={() => void handleRefreshSchema()}
+          <Tooltip
+            side="bottom"
+            content={refreshing ? 'Refreshing schema…' : 'Refresh schema'}
           >
-            <span className={styles.btnInline}>
-              <Icon name="rotate-cw" size={13} />
-              <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
-            </span>
-          </Button>
+            <IconButton
+              icon="rotate-cw"
+              size="sm"
+              variant="ghost"
+              label="Refresh schema"
+              disabled={refreshing}
+              onClick={() => void handleRefreshSchema()}
+            />
+          </Tooltip>
 
-          <Button
-            kind="info"
-            outlined
-            small
-            onClick={() => onOpenRelationshipModal(selectedTable)}
-          >
-            <span className={styles.btnInline}>
-              <Icon name="link-2" size={13} />
-              <span>Link Tables</span>
-            </span>
-          </Button>
+          <Tooltip side="bottom" content="Link tables">
+            <IconButton
+              icon="link-2"
+              size="sm"
+              variant="ghost"
+              label="Link tables"
+              onClick={() => onOpenRelationshipModal(selectedTable)}
+            />
+          </Tooltip>
         </>
       }
     >
@@ -861,15 +857,9 @@ function SchemaCanvasInner({
               <Icon name="network" size={24} color="var(--fg-subdued)" />
               <p className={styles.emptyTitle}>No user tables yet</p>
               <p className={styles.emptyDesc}>
-                Create your first table or switch to &quot;All (+ System)&quot; in the
-                sidebar to inspect built-in tables.
+                Use + in the sidebar to create your first table, or select a system table
+                from the sidebar to inspect it here.
               </p>
-              <Button kind="primary" small onClick={onOpenCreateTableModal}>
-                <span className={styles.btnInline}>
-                  <Icon name="plus" size={13} />
-                  <span>New Table</span>
-                </span>
-              </Button>
             </div>
           </div>
         ) : null}

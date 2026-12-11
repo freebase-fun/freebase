@@ -7,16 +7,6 @@
   min-height: 100%;
 }
 
-.hiddenFileInput {
-  display: none;
-}
-
-.buttonInner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
 /* ── Empty States ── */
 
 .emptyDropWrap {
@@ -93,50 +83,6 @@
   overflow: hidden;
 }
 
-.cardQuickActions {
-  position: absolute;
-  top: var(--space-xs);
-  right: var(--space-xs);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs);
-  border-radius: var(--radius-md);
-  background: var(--bg-translucent-light);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-sm);
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.gridCard:hover .cardQuickActions,
-.gridCard:focus-within .cardQuickActions,
-.gridCardSelected:hover .cardQuickActions,
-.gridCardSelected:focus-within .cardQuickActions {
-  opacity: 1;
-}
-
-.quickActionBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.quickActionBtn:hover {
-  background: var(--bg-hover);
-  color: var(--fg-default);
-}
-
 .cardBody {
   display: flex;
   flex-direction: column;
@@ -179,31 +125,10 @@
   color: var(--fg-muted);
 }
 
-.nameCell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-
-.nameStack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .rowTitle {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--fg-default);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rowSubname {
-  font-size: var(--font-size-xs);
-  color: var(--fg-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

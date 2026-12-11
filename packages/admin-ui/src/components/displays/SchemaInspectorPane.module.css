@@ -84,28 +84,6 @@
   margin: 0;
 }
 
-.addColumnCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  padding: var(--space-sm);
-  background: var(--bg-normal);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-}
-
-.addColFlags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.addColActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-xs);
-}
-
 .relCard {
   display: flex;
   flex-direction: column;
@@ -183,10 +161,10 @@
   overflow-y: auto;
 }
 
-.polyActions {
+.tagsRow {
   display: flex;
-  justify-content: flex-end;
-  gap: var(--space-xs);
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
   padding-top: var(--space-2xs);
 }
 

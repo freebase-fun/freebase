@@ -1,5 +1,5 @@
-import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
@@ -361,20 +361,21 @@ export function FileMetadataForm({
     <ItemDetailsWidget
       itemKey={file.id}
       hero={
-        <button
-          type="button"
-          className={styles.previewButton}
-          onClick={onOpenPreview}
-          aria-label={`Open full preview of ${displayName}`}
-        >
-          <div className={styles.previewBox}>
-            <FileThumbnail file={file} size="md" fit="contain" />
-            <span className={styles.previewExpandHint}>
-              <Icon name="maximize-2" size={12} />
-              <span>Expand</span>
-            </span>
+        <div className={styles.previewBox}>
+          <FileThumbnail file={file} size="md" fit="contain" />
+          <div className={styles.previewExpandAction}>
+            <Tooltip content="Expand preview" side="left">
+              <IconButton
+                icon="maximize-2"
+                size="sm"
+                variant="overlay"
+                disabled={!onOpenPreview}
+                label={`Open full preview of ${displayName}`}
+                onClick={onOpenPreview}
+              />
+            </Tooltip>
           </div>
-        </button>
+        </div>
       }
       extraActions={
         <>

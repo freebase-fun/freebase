@@ -16,9 +16,9 @@ import {
   type ViewModeOption,
 } from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
-import { Button } from '@ds/components/primitives/Button';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -342,21 +342,19 @@ export function SchemaPage({
       ariaLabel={`${overlayTable.name} table data`}
       onClose={handleCloseTableDataOverlay}
       headerActions={
-        <Button
-          kind="info"
-          outlined
-          small
-          onClick={() => {
-            const target = overlayTable.name;
-            handleCloseTableDataOverlay();
-            onOpenTableData(target);
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="external-link" size={12} />
-            <span>Open in Data</span>
-          </span>
-        </Button>
+        <Tooltip side="bottom" content="Open in Data">
+          <IconButton
+            icon="external-link"
+            size="sm"
+            variant="ghost"
+            label="Open in Data"
+            onClick={() => {
+              const target = overlayTable.name;
+              handleCloseTableDataOverlay();
+              onOpenTableData(target);
+            }}
+          />
+        </Tooltip>
       }
     >
       <DataExplorerWidget
@@ -458,7 +456,6 @@ export function SchemaPage({
           focusRequestCounter={focusRequestCounter}
           onSelectTable={handleCanvasSelectTable}
           onOpenTableData={handleOpenTableDataOverlay}
-          onOpenCreateTableModal={() => setCreateTableModalOpen(true)}
           onOpenRelationshipModal={handleOpenRelationshipModal}
           onSchemaChanged={invalidateSchema}
         />

@@ -4,11 +4,11 @@ import {
 } from '@ds/components/inputs/InputSelectMultipleDropdown';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
-import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import { Text } from '@ds/components/primitives/Text';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -942,14 +942,15 @@ export function UsersWorkspaceWidget({
               {freshTokenSecret ? (
                 <>
                   <code className={styles.tokenSecretText}>{freshTokenSecret}</code>
-                  <button
-                    type="button"
-                    className={styles.inlineCopyBtn}
-                    onClick={() => void handleCopyToken()}
-                  >
-                    <Icon name={copiedToken ? 'check' : 'copy'} size={13} />
-                    <span>{copiedToken ? 'Copied' : 'Copy'}</span>
-                  </button>
+                  <Tooltip content={copiedToken ? 'Copied' : 'Copy token'} side="left">
+                    <IconButton
+                      icon={copiedToken ? 'check' : 'copy'}
+                      size="sm"
+                      variant="ghost"
+                      label={copiedToken ? 'Copied token' : 'Copy token'}
+                      onClick={() => void handleCopyToken()}
+                    />
+                  </Tooltip>
                 </>
               ) : latestToken ? (
                 <>
@@ -970,38 +971,42 @@ export function UsersWorkspaceWidget({
             </div>
 
             <div className={styles.tokenActions}>
-              <Button
-                type="button"
-                kind="primary"
-                outlined
-                small
-                disabled={tokenBusy || Boolean(tokensQueryErrorMessage)}
-                onClick={() => void handleGenerateToken()}
+              <Tooltip
+                content={
+                  tokenBusy
+                    ? 'Generating…'
+                    : hasActiveToken
+                      ? 'Regenerate API token'
+                      : 'Generate API token'
+                }
+                side="top"
               >
-                <span className={styles.btnInline}>
-                  <Icon name={hasActiveToken ? 'rotate-cw' : 'plus'} size={14} />
-                  <span>
-                    {tokenBusy
+                <IconButton
+                  icon={tokenBusy ? 'loader' : hasActiveToken ? 'rotate-cw' : 'plus'}
+                  size="sm"
+                  variant="ghost"
+                  disabled={tokenBusy || Boolean(tokensQueryErrorMessage)}
+                  label={
+                    tokenBusy
                       ? 'Generating…'
                       : hasActiveToken
-                        ? 'Regenerate'
-                        : 'Generate'}
-                  </span>
-                </span>
-              </Button>
+                        ? 'Regenerate API token'
+                        : 'Generate API token'
+                  }
+                  onClick={() => void handleGenerateToken()}
+                />
+              </Tooltip>
 
-              {hasActiveToken ? (
-                <span title="Revoke active API token">
-                  <IconButton
-                    icon="trash-2"
-                    size="sm"
-                    variant="ghost"
-                    disabled={tokenBusy}
-                    label="Revoke active API token"
-                    onClick={() => void handleClearTokens()}
-                  />
-                </span>
-              ) : null}
+              <Tooltip content="Revoke active API token" side="top">
+                <IconButton
+                  icon="trash-2"
+                  size="sm"
+                  variant="ghost"
+                  disabled={!hasActiveToken || tokenBusy}
+                  label="Revoke active API token"
+                  onClick={() => void handleClearTokens()}
+                />
+              </Tooltip>
             </div>
           </div>
 
@@ -1057,15 +1062,19 @@ export function UsersWorkspaceWidget({
           >
             <div className={styles.mcpSnippetHeader}>
               <span className={styles.mcpSnippetTitle}>Cursor / MCP Config</span>
-              <button
-                type="button"
-                className={styles.inlineCopyBtn}
-                disabled={user.kind !== 'ai'}
-                onClick={() => void handleCopyMcpConfig()}
+              <Tooltip
+                content={copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}
+                side="left"
               >
-                <Icon name={copiedMcpConfig ? 'check' : 'copy'} size={13} />
-                <span>{copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}</span>
-              </button>
+                <IconButton
+                  icon={copiedMcpConfig ? 'check' : 'copy'}
+                  size="sm"
+                  variant="ghost"
+                  disabled={user.kind !== 'ai'}
+                  label={copiedMcpConfig ? 'Copied JSON' : 'Copy JSON'}
+                  onClick={() => void handleCopyMcpConfig()}
+                />
+              </Tooltip>
             </div>
             <pre className={styles.mcpSnippetCode}>
               <code>{mcpConfigJson}</code>

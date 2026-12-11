@@ -2,6 +2,7 @@ import { Button } from '@ds/components/primitives/Button';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { ImagePlaceholder } from '@ds/components/primitives/ImagePlaceholder';
 import { Input } from '@ds/components/primitives/Input';
 import { Text } from '@ds/components/primitives/Text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -145,7 +146,7 @@ export function ImagePickerField({
           ref={fileInputRef}
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-          style={{ display: 'none' }}
+          className={styles.hiddenInput}
           onChange={(e) => {
             const picked = e.target.files?.[0];
             if (picked) {
@@ -161,32 +162,30 @@ export function ImagePickerField({
               {selectedFile ? (
                 <FileThumbnail file={selectedFile} size="md" fit="contain" />
               ) : (
-                <Icon name="image" size={24} color="var(--fg-subdued)" />
+                <ImagePlaceholder size="fill" shape="tile" borderless />
               )}
 
-              {!readOnly ? (
-                <div className={styles.overlayActions}>
-                  <IconButton
-                    icon="plus"
-                    size="sm"
-                    variant="ghost"
-                    disabled={disabled || uploading}
-                    label="Change image"
-                    onClick={() => {
-                      setUploadError(null);
-                      setPickerOpen(true);
-                    }}
-                  />
-                  <IconButton
-                    icon="x"
-                    size="sm"
-                    variant="ghost"
-                    disabled={disabled || uploading}
-                    label="Remove image"
-                    onClick={() => onChange(null)}
-                  />
-                </div>
-              ) : null}
+              <div className={styles.overlayActions}>
+                <IconButton
+                  icon="plus"
+                  size="sm"
+                  variant="ghost"
+                  disabled={readOnly || disabled || uploading}
+                  label="Change image"
+                  onClick={() => {
+                    setUploadError(null);
+                    setPickerOpen(true);
+                  }}
+                />
+                <IconButton
+                  icon="x"
+                  size="sm"
+                  variant="ghost"
+                  disabled={readOnly || disabled || uploading}
+                  label="Remove image"
+                  onClick={() => onChange(null)}
+                />
+              </div>
             </div>
 
             <div className={styles.captionBar}>
@@ -201,10 +200,7 @@ export function ImagePickerField({
             </div>
           </div>
         ) : readOnly ? (
-          <div className={styles.emptyStage}>
-            <Icon name="image" size={22} color="var(--fg-subdued)" />
-            <span className={styles.emptyLabel}>No image</span>
-          </div>
+          <ImagePlaceholder size="fill" shape="tile" borderless label="No image" />
         ) : (
           <div className={styles.emptyStage}>
             <span className={styles.plusCircle} aria-hidden>
@@ -300,17 +296,26 @@ export function ImagePickerField({
               {filteredImages.map((file) => {
                 const isSelected = file.id === value;
                 const label = getFileLabel(file);
+                const selectImage = () => {
+                  onChange(file.id);
+                  setPickerOpen(false);
+                  setSearch('');
+                };
                 return (
-                  <button
+                  <div
                     key={file.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
                     className={
                       isSelected ? styles.imageCardSelected : styles.imageCard
                     }
-                    onClick={() => {
-                      onChange(file.id);
-                      setPickerOpen(false);
-                      setSearch('');
+                    onClick={selectImage}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selectImage();
+                      }
                     }}
                   >
                     <div className={styles.imageCardThumb}>
@@ -319,7 +324,7 @@ export function ImagePickerField({
                     <span className={styles.imageCardTitle} title={label}>
                       {label}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>

@@ -190,7 +190,7 @@ export function AdminAppShell({
     ) : undefined);
 
   const resolvedTopBarBanner = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+    <div className={styles.topBarBanner}>
       <AlertBanner variant="warning">
         Experimental Pre-Beta — Freebase Studio is under active development.
       </AlertBanner>

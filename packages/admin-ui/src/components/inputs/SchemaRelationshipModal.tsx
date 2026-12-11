@@ -261,33 +261,39 @@ export function SchemaRelationshipModal({
         ) : null}
 
         <div className={styles.kindTabs} role="tablist" aria-label="Relationship kind">
-          <button
+          <Button
             type="button"
             role="tab"
             aria-selected={kind === 'many-to-one'}
-            className={`${styles.kindTab}${kind === 'many-to-one' ? ` ${styles.kindTabActive}` : ''}`}
+            kind={kind === 'many-to-one' ? 'primary' : 'info'}
+            outlined={kind !== 'many-to-one'}
+            small
             onClick={() => setKind('many-to-one')}
           >
             Many-to-One (FK)
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             role="tab"
             aria-selected={kind === 'many-to-many'}
-            className={`${styles.kindTab}${kind === 'many-to-many' ? ` ${styles.kindTabActive}` : ''}`}
+            kind={kind === 'many-to-many' ? 'primary' : 'info'}
+            outlined={kind !== 'many-to-many'}
+            small
             onClick={() => setKind('many-to-many')}
           >
             Many-to-Many
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             role="tab"
             aria-selected={kind === 'polymorphic'}
-            className={`${styles.kindTab}${kind === 'polymorphic' ? ` ${styles.kindTabActive}` : ''}`}
+            kind={kind === 'polymorphic' ? 'primary' : 'info'}
+            outlined={kind !== 'polymorphic'}
+            small
             onClick={() => setKind('polymorphic')}
           >
             Polymorphic
-          </button>
+          </Button>
         </div>
 
         {eligibleTables.length === 0 ? (

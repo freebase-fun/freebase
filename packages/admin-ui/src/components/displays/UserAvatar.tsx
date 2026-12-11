@@ -1,3 +1,4 @@
+import { ImagePlaceholder } from '@ds/components/primitives/ImagePlaceholder';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { fetchFileContentBlob } from '../../api/files';
@@ -42,7 +43,7 @@ export function UserAvatar({ user, avatarFileId, size = 'sm' }: UserAvatarProps)
     size === 'lg' ? styles.lg : size === 'md' ? styles.md : styles.sm;
 
   if (!imgUrl) {
-    return <span className={`${styles.empty} ${sizeCls}`} aria-hidden />;
+    return <ImagePlaceholder size={size} shape="round" />;
   }
 
   return (

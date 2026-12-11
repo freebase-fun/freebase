@@ -6,12 +6,6 @@
   min-height: 100%;
 }
 
-.buttonInner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
 /* ── Empty States ── */
 
 .emptyState {
@@ -89,96 +83,11 @@
   flex: 1;
 }
 
-.avatarBadge,
-.avatarBadgeAi {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-full);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  border: 1px solid var(--border-subtle);
-}
-
-.avatarBadge {
-  background: var(--bg-normal);
-  color: var(--fg-default);
-}
-
-.avatarBadgeAi {
-  background: var(--bg-normal);
-  color: var(--fg-default);
-  border-color: var(--border-default);
-}
-
-.avatarSm,
-.avatarSmAi {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-normal);
-  color: var(--fg-default);
-}
-
-.avatarSmAi {
-  border-color: var(--border-default);
-}
-
-.cardQuickActions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-  flex-shrink: 0;
-}
-
-.gridCard:hover .cardQuickActions,
-.gridCard:focus-within .cardQuickActions,
-.gridCardSelected:hover .cardQuickActions,
-.gridCardSelected:focus-within .cardQuickActions {
-  opacity: 1;
-}
-
-.quickActionBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg-muted);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.quickActionBtn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--fg-default);
-}
-
-.quickActionBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .cardNameBlock {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2xs);
 }
 
 .cardTitle {
@@ -226,26 +135,6 @@
 .tdMuted {
   font-size: var(--font-size-sm);
   color: var(--fg-muted);
-}
-
-.nameCell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-
-.nameStack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.rowTitleRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
 }
 
 .rowTitle {

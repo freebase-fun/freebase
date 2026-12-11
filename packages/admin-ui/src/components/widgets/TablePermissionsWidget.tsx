@@ -16,22 +16,19 @@ import {
   type PermissionsGridAction,
   type PermissionsGridGroup,
 } from '@ds/components/inputs/PermissionsGrid';
-import { Button } from '@ds/components/primitives/Button';
-import { Card } from '@ds/components/primitives/Card';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
-import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
+import { DropdownItem } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Popover } from '@ds/components/primitives/Popover';
 import { Reveal } from '@ds/components/primitives/Reveal';
-import { Text } from '@ds/components/primitives/Text';
+import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  createRole,
   deleteRole,
   listPolicies,
   listRolePolicies,
@@ -62,7 +59,6 @@ export interface TablePermissionsWidgetProps {
   isSchemaLoading: boolean;
   schemaError?: string | null;
   onRetrySchema?: () => void;
-  onOpenCreateRole: () => void;
   onSelectRole: (roleName: string | undefined) => void;
   activeCustomTarget?: { tableName: string; action: TableCrudAction } | null;
   onOpenCustomRule: (table: ManagedTableMetadata, action: TableCrudAction) => void;
@@ -85,7 +81,6 @@ export function TablePermissionsWidget({
   isSchemaLoading,
   schemaError,
   onRetrySchema,
-  onOpenCreateRole,
   onSelectRole,
   activeCustomTarget,
   onOpenCustomRule,
@@ -98,7 +93,6 @@ export function TablePermissionsWidget({
   const [systemExpanded, setSystemExpanded] = useState<boolean>(() =>
     Boolean(highlightTable?.startsWith('system_')),
   );
-  const [creatingPublic, setCreatingPublic] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingTarget, setPendingTarget] = useState<string | null>(null);
   const [openCellKey, setOpenCellKey] = useState<string | null>(null);
@@ -152,8 +146,6 @@ export function TablePermissionsWidget({
     }
     return map;
   }, [tables]);
-
-  const hasPublicRole = useMemo(() => roles.some((r) => r.name === 'public'), [roles]);
 
   const normalizedQuery = collectionSearch.trim().toLowerCase();
 
@@ -262,26 +254,6 @@ export function TablePermissionsWidget({
     }
   };
 
-  const handleQuickCreatePublic = async () => {
-    if (creatingPublic || hasPublicRole) {
-      return;
-    }
-    setCreatingPublic(true);
-    setActionError(null);
-    try {
-      const created = await createRole({
-        name: 'public',
-        description: 'Baseline access for anonymous and signed-in callers',
-      });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.roles });
-      onSelectRole(created.name);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not create public role');
-    } finally {
-      setCreatingPublic(false);
-    }
-  };
-
   const handleConfirmDeleteRole = async () => {
     if (!rolePendingDelete) {
       return;
@@ -365,104 +337,13 @@ export function TablePermissionsWidget({
     }
   };
 
-  if (isSchemaLoading || rolesQuery.isLoading) {
-    return (
-      <div className={styles.emptyState}>
-        <Text preset="body-sm" color="muted">
-          Loading roles &amp; tables…
-        </Text>
-      </div>
-    );
-  }
-
-  if (schemaError && tables.length === 0) {
-    return (
-      <div className={styles.emptyState}>
-        <div className={styles.errorBox}>
-          <Notice type="danger" title="Failed to load schema">
-            <div className={styles.noticeRow}>
-              <p className={styles.noticeText}>{schemaError}</p>
-              {onRetrySchema ? (
-                <Button type="button" kind="primary" small onClick={onRetrySchema}>
-                  Retry
-                </Button>
-              ) : null}
-            </div>
-          </Notice>
-        </div>
-      </div>
-    );
-  }
-
-  if (accessQueryErrorMessage) {
-    return (
-      <div className={styles.emptyState}>
-        <div className={styles.errorBox}>
-          <Notice type="danger" title="Failed to load roles &amp; policies">
-            <div className={styles.noticeRow}>
-              <p className={styles.noticeText}>{accessQueryErrorMessage}</p>
-              <Button
-                type="button"
-                kind="primary"
-                small
-                onClick={handleRetryAccessQueries}
-              >
-                Retry
-              </Button>
-            </div>
-          </Notice>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isVirtualAdmin && !selectedRole) {
-    return (
-      <div className={styles.emptyState}>
-        <Card>
-          <div className={styles.emptyBody}>
-            <span className={styles.emptyIcon} aria-hidden>
-              <Icon name="shield" size={20} color="var(--fg-muted)" />
-            </span>
-            <Text preset="heading-lg">
-              {roles.length === 0 ? 'No custom roles configured yet' : 'Select a role'}
-            </Text>
-            <Text preset="body-sm" color="muted">
-              {roles.length === 0
-                ? 'Every table starts denied (404). Create the baseline "public" role or a custom role to configure table permissions.'
-                : 'Choose a role from the left sidebar to manage its table permissions.'}
-            </Text>
-            <div className={styles.emptyActions}>
-              {!hasPublicRole ? (
-                <Button
-                  type="button"
-                  kind="info"
-                  outlined
-                  small
-                  disabled={creatingPublic}
-                  onClick={() => void handleQuickCreatePublic()}
-                >
-                  <span className={styles.dropdownRow}>
-                    <Icon name="plus" size={13} />
-                    <span>{creatingPublic ? 'Creating…' : 'Create "public" role'}</span>
-                  </span>
-                </Button>
-              ) : null}
-              <Button type="button" kind="primary" small onClick={onOpenCreateRole}>
-                <span className={styles.dropdownRow}>
-                  <Icon name="plus" size={13} />
-                  <span>New Role</span>
-                </span>
-              </Button>
-            </div>
-          </div>
-        </Card>
-      </div>
-    );
-  }
-
+  const isInitialLoading = isSchemaLoading || rolesQuery.isLoading;
+  const isSchemaBlocked = Boolean(schemaError && tables.length === 0);
+  const isNoRoleSelected = !isVirtualAdmin && !selectedRole;
   const isPublicRole = !isVirtualAdmin && selectedRole?.name === 'public';
-  const roleDisplayName = isVirtualAdmin ? 'admin' : (selectedRole?.name ?? 'role');
+  const roleDisplayName = isVirtualAdmin
+    ? 'admin'
+    : (selectedRole?.name ?? 'Permissions');
   const roleSubtitle = isVirtualAdmin
     ? 'Full schema, system, and table access for accounts with Administrator enabled in Users. Locked and non-editable.'
     : selectedRole?.name === 'public'
@@ -470,7 +351,9 @@ export function TablePermissionsWidget({
         'Baseline permissions applied to both anonymous and signed-in callers.')
       : selectedRole?.description
         ? `${selectedRole.description} · Permissions union with public and other assigned roles.`
-        : 'Allow-only union — permissions granted here combine with public and other assigned roles.';
+        : selectedRole
+          ? 'Allow-only union — permissions granted here combine with public and other assigned roles.'
+          : 'Select or create a role to configure table permissions.';
 
   const isPoliciesLoading = policiesQuery.isLoading || rolePoliciesQuery.isLoading;
 
@@ -488,7 +371,7 @@ export function TablePermissionsWidget({
         <span className={styles.collectionName} title={table.name}>
           {table.name}
         </span>
-        {table.isView ? <span className={styles.viewBadge}>view</span> : null}
+        {table.isView ? <Chip label="view" tone="neutral" small outlined /> : null}
       </div>
     );
   };
@@ -505,33 +388,39 @@ export function TablePermissionsWidget({
 
     if (isReadOnlyCell) {
       return (
-        <button
-          type="button"
-          className={styles.cellHitTarget}
+        <IconButton
+          size="sm"
+          variant="ghost"
           disabled
-          title="Read-only SQL view"
-          aria-label={`${actionMeta.label} unavailable on read-only view ${table.name}`}
+          label={`${actionMeta.label} unavailable on read-only view ${table.name}`}
         >
-          <span className={`${styles.statusBadge} ${styles.statusReadOnly}`}>
+          <span
+            className={[styles.statusBadge, styles.statusReadOnly]
+              .filter(Boolean)
+              .join(' ')}
+          >
             <Icon name="lock" size={12} />
           </span>
-        </button>
+        </IconButton>
       );
     }
 
     if (isVirtualAdmin || !selectedRole) {
       return (
-        <button
-          type="button"
-          className={styles.cellHitTarget}
+        <IconButton
+          size="sm"
+          variant="ghost"
           disabled
-          title={`Locked: admin has full ${actionMeta.label.toLowerCase()} access`}
-          aria-label={`${actionMeta.label}: All Access (locked for admin) on ${table.name}`}
+          label={`${actionMeta.label}: All Access (locked for admin) on ${table.name}`}
         >
-          <span className={`${styles.statusBadge} ${styles.statusAllLocked}`}>
+          <span
+            className={[styles.statusBadge, styles.statusAllLocked]
+              .filter(Boolean)
+              .join(' ')}
+          >
             <Icon name="check" size={14} />
           </span>
-        </button>
+        </IconButton>
       );
     }
 
@@ -550,12 +439,16 @@ export function TablePermissionsWidget({
       rolePolicies,
     );
 
-    const statusClass =
+    const statusClass = [
+      styles.statusBadge,
       state.kind === 'all'
-        ? `${styles.statusBadge} ${styles.statusAll}`
+        ? styles.statusAll
         : state.kind === 'custom'
-          ? `${styles.statusBadge} ${styles.statusCustom}`
-          : `${styles.statusBadge} ${styles.statusDenied}`;
+          ? styles.statusCustom
+          : styles.statusDenied,
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const statusTooltip =
       state.kind === 'all'
@@ -575,19 +468,12 @@ export function TablePermissionsWidget({
         role="menu"
         ariaLabel={`${actionMeta.label} permission options for ${table.name}`}
         trigger={
-          <button
-            type="button"
-            className={[
-              styles.cellHitTarget,
-              isInspectedInBrainZone && styles.cellHitTargetActive,
-            ]
-              .filter(Boolean)
-              .join(' ')}
+          <IconButton
+            size="sm"
+            variant="ghost"
+            active={isInspectedInBrainZone}
             disabled={isCellBusy || isPoliciesLoading}
-            title={statusTooltip}
-            aria-label={`${statusTooltip} on ${table.name}`}
-            aria-haspopup="menu"
-            aria-expanded={isPopoverOpen}
+            label={`${statusTooltip} on ${table.name}`}
             onClick={() => {
               setOpenCellKey((prev) => (prev === cellKey ? null : cellKey));
             }}
@@ -603,59 +489,89 @@ export function TablePermissionsWidget({
                 <Icon name="x" size={13} />
               )}
             </span>
-          </button>
+          </IconButton>
         }
       >
         <div className={styles.popoverList}>
-          <button
-            type="button"
-            role="menuitem"
-            className={`${styles.popoverOption}${state.kind === 'all' ? ` ${styles.popoverOptionActive}` : ''}`}
+          <DropdownItem
             onClick={() => void handleQuickCellPermission(table, action, 'all')}
           >
-            <span className={styles.popoverOptionLeft}>
-              <span className={`${styles.popoverOptionDot} ${styles.statusAll}`}>
-                <Icon name="check" size={11} />
+            <span
+              className={[
+                styles.popoverOptionRow,
+                state.kind === 'all' && styles.popoverOptionActive,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <span className={styles.popoverOptionLeft}>
+                <span
+                  className={[styles.popoverOptionDot, styles.statusAll]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <Icon name="check" size={11} />
+                </span>
+                <span>All Access</span>
               </span>
-              <span>All Access</span>
+              {state.kind === 'all' ? <Icon name="check" size={13} /> : null}
             </span>
-            {state.kind === 'all' ? <Icon name="check" size={13} /> : null}
-          </button>
+          </DropdownItem>
 
-          <button
-            type="button"
-            role="menuitem"
-            className={`${styles.popoverOption}${state.kind === 'denied' ? ` ${styles.popoverOptionActive}` : ''}`}
+          <DropdownItem
             onClick={() => void handleQuickCellPermission(table, action, 'none')}
           >
-            <span className={styles.popoverOptionLeft}>
-              <span className={`${styles.popoverOptionDot} ${styles.statusDenied}`}>
-                <Icon name="x" size={11} />
+            <span
+              className={[
+                styles.popoverOptionRow,
+                state.kind === 'denied' && styles.popoverOptionActive,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <span className={styles.popoverOptionLeft}>
+                <span
+                  className={[styles.popoverOptionDot, styles.statusDenied]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <Icon name="x" size={11} />
+                </span>
+                <span>No Access</span>
               </span>
-              <span>No Access</span>
+              {state.kind === 'denied' ? <Icon name="check" size={13} /> : null}
             </span>
-            {state.kind === 'denied' ? <Icon name="check" size={13} /> : null}
-          </button>
+          </DropdownItem>
 
           <div className={styles.popoverDivider} role="separator" />
 
-          <button
-            type="button"
-            role="menuitem"
-            className={`${styles.popoverOption}${state.kind === 'custom' ? ` ${styles.popoverOptionActive}` : ''}`}
+          <DropdownItem
             onClick={() => {
               setOpenCellKey(null);
               onOpenCustomRule(table, action);
             }}
           >
-            <span className={styles.popoverOptionLeft}>
-              <span className={`${styles.popoverOptionDot} ${styles.statusCustom}`}>
-                <Icon name="sliders" size={11} />
+            <span
+              className={[
+                styles.popoverOptionRow,
+                state.kind === 'custom' && styles.popoverOptionActive,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <span className={styles.popoverOptionLeft}>
+                <span
+                  className={[styles.popoverOptionDot, styles.statusCustom]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <Icon name="sliders" size={11} />
+                </span>
+                <span>Use Custom…</span>
               </span>
-              <span>Use Custom…</span>
+              <Icon name="chevron-right" size={13} />
             </span>
-            <Icon name="chevron-right" size={13} />
-          </button>
+          </DropdownItem>
 
           {state.inheritedNames.length > 0 ? (
             <div className={styles.popoverFootnote}>
@@ -685,32 +601,51 @@ export function TablePermissionsWidget({
       );
     }
 
+    const bulkKey = `bulk:${table.name}`;
+    const isBulkOpen = openCellKey === bulkKey;
+
     return (
-      <DropdownMenu
+      <Popover
+        open={isBulkOpen}
+        onOpenChange={(nextOpen) => {
+          setOpenCellKey(nextOpen ? bulkKey : null);
+        }}
+        align="end"
+        minWidth={160}
+        panelClassName={styles.popoverMenu}
+        role="menu"
+        ariaLabel={`Bulk actions for ${table.name}`}
         trigger={
-          <span
-            className={styles.bulkTriggerIcon}
-            title={`Bulk actions for ${table.name}`}
-          >
-            <Icon name="more-horizontal" size={15} />
-          </span>
+          <IconButton
+            icon="more-horizontal"
+            size="sm"
+            variant="ghost"
+            label={`Bulk actions for ${table.name}`}
+            onClick={() => {
+              setOpenCellKey((prev) => (prev === bulkKey ? null : bulkKey));
+            }}
+          />
         }
       >
-        <DropdownItem onClick={() => void handleBulkRowPermission(table, 'all')}>
-          <span className={styles.dropdownRow}>
-            <Icon name="check" size={14} />
-            <span>All Access (CRUD)</span>
-          </span>
-        </DropdownItem>
-        <DropdownItem onClick={() => void handleBulkRowPermission(table, 'none')}>
-          <span className={styles.dropdownRow}>
-            <Icon name="x" size={14} />
-            <span>No Access (CRUD)</span>
-          </span>
-        </DropdownItem>
-      </DropdownMenu>
+        <div className={styles.popoverList}>
+          <DropdownItem onClick={() => void handleBulkRowPermission(table, 'all')}>
+            <span className={styles.dropdownRow}>
+              <Icon name="check" size={14} />
+              <span>All Access (CRUD)</span>
+            </span>
+          </DropdownItem>
+          <DropdownItem onClick={() => void handleBulkRowPermission(table, 'none')}>
+            <span className={styles.dropdownRow}>
+              <Icon name="x" size={14} />
+              <span>No Access (CRUD)</span>
+            </span>
+          </DropdownItem>
+        </div>
+      </Popover>
     );
   };
+
+  const hasNotices = Boolean(schemaError || accessQueryErrorMessage || actionError);
 
   return (
     <>
@@ -732,15 +667,18 @@ export function TablePermissionsWidget({
           ) : undefined
         }
         actions={
-          !isVirtualAdmin && !isPublicRole && selectedRole ? (
-            <IconButton
-              icon="trash-2"
-              size="sm"
-              variant="ghost"
-              label={`Delete role ${selectedRole.name}`}
-              onClick={() => setRolePendingDelete(selectedRole)}
-            />
-          ) : undefined
+          <IconButton
+            icon="trash-2"
+            size="sm"
+            variant="ghost"
+            disabled={isVirtualAdmin || isPublicRole || !selectedRole}
+            label={selectedRole ? `Delete role ${selectedRole.name}` : 'Delete role'}
+            onClick={() => {
+              if (selectedRole && !isVirtualAdmin && !isPublicRole) {
+                setRolePendingDelete(selectedRole);
+              }
+            }}
+          />
         }
         toolbar={
           <CollectionControls
@@ -790,23 +728,46 @@ export function TablePermissionsWidget({
           />
         }
         notices={
-          schemaError || actionError ? (
+          hasNotices ? (
             <>
               <Reveal open={Boolean(schemaError)} duration={500}>
                 {schemaError ? (
-                  <Notice type="danger" title="Failed to refresh schema">
+                  <Notice
+                    type="danger"
+                    title={
+                      isSchemaBlocked
+                        ? 'Failed to load schema'
+                        : 'Failed to refresh schema'
+                    }
+                  >
                     <div className={styles.noticeRow}>
                       <p className={styles.noticeText}>{schemaError}</p>
                       {onRetrySchema ? (
-                        <Button
-                          type="button"
-                          kind="primary"
-                          small
+                        <IconButton
+                          icon="rotate-cw"
+                          size="sm"
+                          variant="ghost"
+                          label="Retry loading schema"
                           onClick={onRetrySchema}
-                        >
-                          Retry
-                        </Button>
+                        />
                       ) : null}
+                    </div>
+                  </Notice>
+                ) : null}
+              </Reveal>
+
+              <Reveal open={Boolean(accessQueryErrorMessage)} duration={500}>
+                {accessQueryErrorMessage ? (
+                  <Notice type="danger" title="Failed to load roles & policies">
+                    <div className={styles.noticeRow}>
+                      <p className={styles.noticeText}>{accessQueryErrorMessage}</p>
+                      <IconButton
+                        icon="rotate-cw"
+                        size="sm"
+                        variant="ghost"
+                        label="Retry loading roles and policies"
+                        onClick={handleRetryAccessQueries}
+                      />
                     </div>
                   </Notice>
                 ) : null}
@@ -815,7 +776,16 @@ export function TablePermissionsWidget({
               <Reveal open={Boolean(actionError)} duration={500}>
                 {actionError ? (
                   <Notice type="danger" title="Permissions error">
-                    <p className={styles.noticeText}>{actionError}</p>
+                    <div className={styles.noticeRow}>
+                      <p className={styles.noticeText}>{actionError}</p>
+                      <IconButton
+                        icon="x"
+                        size="sm"
+                        variant="ghost"
+                        label="Dismiss error"
+                        onClick={() => setActionError(null)}
+                      />
+                    </div>
                   </Notice>
                 ) : null}
               </Reveal>
@@ -823,22 +793,38 @@ export function TablePermissionsWidget({
           ) : undefined
         }
       >
-        <PermissionsGrid
-          actions={GRID_ACTIONS}
-          groups={gridGroups}
-          collectionHeader="Table"
-          renderCollection={renderCollection}
-          renderCell={renderCell}
-          renderRowActions={renderRowActions}
-          highlightedCollection={highlightTable}
-          loading={isPoliciesLoading}
-          loadingMessage="Loading role permissions…"
-          emptyMessage={
-            normalizedQuery.length > 0
-              ? `No tables matching "${collectionSearch.trim()}"`
-              : 'No tables in schema yet.'
-          }
-        />
+        {isInitialLoading ? (
+          <EmptyState message="Loading roles & tables…" />
+        ) : isSchemaBlocked ? (
+          <EmptyState message="Unable to load schema." />
+        ) : accessQueryErrorMessage ? (
+          <EmptyState message="Unable to load roles & policies." />
+        ) : isNoRoleSelected ? (
+          <EmptyState
+            message={
+              roles.length === 0
+                ? 'No custom roles configured yet. Use + in the sidebar to create a role.'
+                : 'Select a role from the sidebar to manage its table permissions.'
+            }
+          />
+        ) : (
+          <PermissionsGrid
+            actions={GRID_ACTIONS}
+            groups={gridGroups}
+            collectionHeader="Table"
+            renderCollection={renderCollection}
+            renderCell={renderCell}
+            renderRowActions={renderRowActions}
+            highlightedCollection={highlightTable}
+            loading={isPoliciesLoading}
+            loadingMessage="Loading role permissions…"
+            emptyMessage={
+              normalizedQuery.length > 0
+                ? `No tables matching "${collectionSearch.trim()}"`
+                : 'No tables in schema yet.'
+            }
+          />
+        )}
       </ModuleWorkspace>
 
       <ConfirmDialog

@@ -235,7 +235,7 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
       {
         id: 'ai',
         label: 'AI Agents',
-        icon: <Icon name="sparkles" size={14} />,
+        icon: <Icon name="bot" size={14} />,
         badge: userStats.ai,
         active: activeCategory === 'ai',
         onClick: () => setActiveCategory('ai'),
@@ -377,7 +377,6 @@ export function UsersPage({ userId, onSelectUser }: UsersPageProps) {
           setUserFilters(null);
         }}
         onSelectUser={(nextUserId) => onSelectUser(nextUserId)}
-        onCreateUserClick={() => setCreateModalOpen(true)}
         onDeletedUser={handleUserDeletedFromBrowser}
       />
 

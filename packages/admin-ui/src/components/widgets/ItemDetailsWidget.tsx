@@ -3,10 +3,10 @@ import {
   type ViewModeOption,
 } from '@ds/components/inputs/ViewModeToggle';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
-import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Text } from '@ds/components/primitives/Text';
 import { Textarea } from '@ds/components/primitives/Textarea';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import {
   RecordFormWidget,
   type RecordFieldDef,
@@ -101,17 +101,17 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   };
 
   return (
-    <button
-      type="button"
-      className={styles.copyBtn}
-      aria-label={`Copy ${label}`}
-      title={copied ? 'Copied' : `Copy ${label}`}
-      onClick={() => {
-        void handleCopy();
-      }}
-    >
-      <Icon name={copied ? 'check' : 'copy'} size={12} />
-    </button>
+    <Tooltip content={copied ? 'Copied' : `Copy ${label}`}>
+      <IconButton
+        icon={copied ? 'check' : 'copy'}
+        size="sm"
+        variant="ghost"
+        label={`Copy ${label}`}
+        onClick={() => {
+          void handleCopy();
+        }}
+      />
+    </Tooltip>
   );
 }
 
@@ -283,6 +283,15 @@ export function ItemDetailsWidget({
       ? !canEditJson || Boolean(jsonValidation.error)
       : saveDisabled);
 
+  const isViewToggleDisabled = Boolean(customBody) || !hasJsonView;
+  const isEditModeActive = isEditing && canEdit && !customBody;
+  const saveTooltip =
+    view === 'json' && jsonValidation.error
+      ? jsonValidation.error
+      : view === 'json' && !canEditJson
+        ? 'Raw JSON editing is read-only for this item'
+        : 'Save changes';
+
   const rootClassName = [styles.root, className].filter(Boolean).join(' ');
   const hasItemContent = Boolean(
     customBody || view === 'json' || (fields && fields.length > 0),
@@ -295,71 +304,79 @@ export function ItemDetailsWidget({
         <section className={styles.card}>
           <div className={styles.topBar}>
             <div className={styles.topBarStart}>
-              {hasJsonView && !customBody ? (
+              <div
+                className={
+                  isViewToggleDisabled ? styles.viewToggleDisabled : undefined
+                }
+                aria-disabled={isViewToggleDisabled || undefined}
+              >
                 <ViewModeToggle
                   options={VIEW_OPTIONS}
                   value={view}
                   ariaLabel="Item view mode"
                   onChange={(next) => {
+                    if (isViewToggleDisabled) {
+                      return;
+                    }
                     setView(next);
                     if (next === 'json') {
                       setJsonDraft(formattedRawJson);
                     }
                   }}
                 />
-              ) : null}
+              </div>
               {topBarExtra}
             </div>
 
             <div className={styles.topBarEnd}>
               {extraActions}
 
-              {canEdit && !customBody ? (
-                isEditing ? (
-                  <>
-                    {!initialEditing ? (
+              {isEditModeActive ? (
+                <>
+                  {!initialEditing ? (
+                    <IconButton
+                      icon="x"
+                      size="sm"
+                      variant="ghost"
+                      disabled={isSaving}
+                      label="Cancel editing"
+                      onClick={handleCancelEdit}
+                    />
+                  ) : null}
+                  <Tooltip content={saveTooltip}>
+                    <span className={styles.saveBtnWrap}>
                       <IconButton
-                        icon="x"
+                        icon={isSaving ? 'loader' : 'check'}
                         size="sm"
-                        variant="ghost"
-                        disabled={isSaving}
-                        label="Cancel editing"
-                        onClick={handleCancelEdit}
+                        variant="default"
+                        disabled={isSaveButtonDisabled}
+                        label="Save changes"
+                        onClick={() => {
+                          void handleConfirmSave();
+                        }}
                       />
-                    ) : null}
-                    <button
-                      type="button"
-                      className={styles.saveBtn}
-                      disabled={isSaveButtonDisabled}
-                      aria-label="Save changes"
-                      title={
-                        view === 'json' && jsonValidation.error
-                          ? jsonValidation.error
-                          : view === 'json' && !canEditJson
-                            ? 'Raw JSON editing is read-only for this item'
-                            : 'Save changes'
-                      }
-                      onClick={() => {
-                        void handleConfirmSave();
-                      }}
-                    >
-                      <Icon name={isSaving ? 'loader' : 'check'} size={14} />
-                    </button>
-                  </>
-                ) : (
-                  <IconButton
-                    icon="pencil"
-                    size="sm"
-                    variant="ghost"
-                    disabled={isSaving}
-                    label="Edit item"
-                    onClick={handleStartEdit}
-                  />
-                )
-              ) : null}
+                    </span>
+                  </Tooltip>
+                </>
+              ) : (
+                <IconButton
+                  icon="pencil"
+                  size="sm"
+                  variant="ghost"
+                  disabled={!canEdit || Boolean(customBody) || isSaving}
+                  label="Edit item"
+                  onClick={handleStartEdit}
+                />
+              )}
 
               {onDelete ? (
-                <span title={deleteDisabled ? deleteDisabledReason : 'Delete item'}>
+                <Tooltip
+                  content={
+                    deleteDisabled && deleteDisabledReason
+                      ? deleteDisabledReason
+                      : 'Delete item'
+                  }
+                >
                   <IconButton
                     icon="trash-2"
                     size="sm"
@@ -372,7 +389,7 @@ export function ItemDetailsWidget({
                     }
                     onClick={() => setDeleteDialogOpen(true)}
                   />
-                </span>
+                </Tooltip>
               ) : null}
             </div>
           </div>

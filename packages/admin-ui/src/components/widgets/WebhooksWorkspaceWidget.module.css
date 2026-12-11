@@ -1,60 +1,4 @@
-/* ── Header Status & Actions ── */
-
-.saveIndicator {
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-normal);
-  color: var(--fg-subdued);
-  white-space: nowrap;
-  margin-right: var(--space-2xs);
-  transition: color var(--transition-fast, 125ms cubic-bezier(0.4, 0, 0.2, 1));
-}
-
-.saveIndicator[data-status='dirty'] {
-  color: var(--fg-default);
-}
-
-.saveIndicator[data-status='saving'] {
-  color: var(--fg-muted);
-}
-
-.saveIndicator[data-status='error'] {
-  color: var(--fg-default);
-  font-weight: var(--font-weight-semibold);
-}
-
-.saveIndicator[data-status='saved'] {
-  color: var(--fg-subdued);
-}
-
-.actionDivider {
-  width: 1px;
-  height: var(--space-lg);
-  background: var(--border-default);
-  margin: 0 var(--space-2xs);
-}
-
-.btnInline {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.cardFit {
-  max-width: 860px;
-  min-height: auto;
-  flex: 0 0 auto;
-}
-
 /* ── Config Workspace ── */
-
-.workspace {
-  display: flex;
-  flex-direction: column;
-  max-width: 820px;
-  width: 100%;
-}
 
 .checkboxGroup {
   display: flex;
@@ -70,11 +14,24 @@
 
 /* ── Deliveries Toolbar & Table ── */
 
-.statusChips {
+.jobsToolbarRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.jobsToolbarControls {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.jobsToolbarActions {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .monoCell {
@@ -99,13 +56,6 @@
   color: var(--fg-muted);
 }
 
-.rowActions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2xs);
-}
-
 /* ── Empty & Loading States ── */
 
 .emptyState {
@@ -123,16 +73,6 @@
   gap: var(--space-sm);
   max-width: 380px;
   padding: var(--space-lg);
-}
-
-.emptyIcon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-full);
-  display: grid;
-  place-items: center;
-  background: var(--bg-normal);
-  border: 1px solid var(--border-default);
 }
 
 .noticeRow {

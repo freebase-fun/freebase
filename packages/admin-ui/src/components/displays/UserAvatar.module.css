@@ -2,18 +2,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   overflow: hidden;
   flex-shrink: 0;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-}
-
-.empty {
-  display: inline-flex;
-  border-radius: 50%;
-  flex-shrink: 0;
-  border: 1px dashed var(--border-default);
   background: var(--bg-subtle);
 }
 

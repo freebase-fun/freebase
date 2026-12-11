@@ -1,8 +1,4 @@
-import {
-  DataTable,
-  type DataColumn,
-  type DataTableDisplayMode,
-} from '@ds/components/displays/DataTable';
+import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
@@ -10,12 +6,11 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Text } from '@ds/components/primitives/Text';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { queryKeys } from '../../api/query-keys';
 import { deleteTrigger, updateTrigger } from '../../api/triggers';
 import type { SystemTriggerRecord, TriggerKind } from '../../api/types';
-import { useNotificationsStore } from '../../state/notifications-store';
 import { getTriggerKindIcon } from './WebhooksWorkspaceWidget';
 import styles from './TriggersBrowserWidget.module.css';
 
@@ -31,7 +26,6 @@ export interface TriggersBrowserWidgetProps {
   hasActiveFilters: boolean;
   onClearFilters: () => void;
   onSelectTrigger: (triggerId: string) => void;
-  onCreateTriggerClick: () => void;
   onDeletedTrigger: (deletedId: string) => void;
 }
 
@@ -60,18 +54,6 @@ function getTriggerSubtitle(trigger: SystemTriggerRecord): string {
   return trigger.slug ? `/system/automations/${trigger.slug}` : trigger.target_url;
 }
 
-function formatShortDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-  });
-}
-
 export function TriggersBrowserWidget({
   triggers,
   totalTriggersCount,
@@ -82,38 +64,11 @@ export function TriggersBrowserWidget({
   hasActiveFilters,
   onClearFilters,
   onSelectTrigger,
-  onCreateTriggerClick,
   onDeletedTrigger,
 }: TriggersBrowserWidgetProps) {
   const queryClient = useQueryClient();
-  const [deleteTarget, setDeleteTarget] = useState<SystemTriggerRecord | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [displayMode, setDisplayMode] = useState<DataTableDisplayMode>('styled');
-
-  const deleteMutation = useMutation({
-    mutationFn: (target: SystemTriggerRecord) => deleteTrigger(target.id),
-    onSuccess: async (_data, target) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
-      onDeletedTrigger(target.id);
-      setDeleteTarget(null);
-      useNotificationsStore.getState().pushNotification({
-        id: 'trigger-delete',
-        variant: 'info',
-        message: `Deleted trigger "${target.name}".`,
-      });
-    },
-    onError: (err: unknown) => {
-      useNotificationsStore.getState().pushNotification({
-        id: 'trigger-delete',
-        variant: 'warning',
-        message:
-          err instanceof Error
-            ? `Failed to delete trigger: ${err.message}`
-            : 'Failed to delete trigger.',
-      });
-    },
-  });
 
   const tableColumns = useMemo<DataColumn<SystemTriggerRecord>[]>(
     () => [
@@ -129,26 +84,18 @@ export function TriggersBrowserWidget({
           await updateTrigger(trigger.id, { name: trimmed });
           await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
         },
-        renderStyled: (trigger) => (
-          <span className={styles.rowTitle} title={trigger.name}>
-            {trigger.name}
-          </span>
-        ),
       },
       {
         key: 'kind',
         label: 'Kind',
         meta: 'text',
-        renderStyled: (trigger) => (
-          <Chip label={KIND_LABELS[trigger.kind]} tone="neutral" small outlined />
-        ),
       },
       {
         key: 'source',
         label: 'Source',
         meta: 'text',
         cellClassName: styles.tdMuted,
-        renderRaw: (trigger) => {
+        render: (trigger) => {
           const source =
             trigger.kind === 'data'
               ? trigger.table_name
@@ -159,47 +106,17 @@ export function TriggersBrowserWidget({
                   : null;
           return <span className={styles.monoTrunc}>{source ?? 'null'}</span>;
         },
-        renderStyled: (trigger) => {
-          const source =
-            trigger.kind === 'data'
-              ? trigger.table_name
-              : trigger.kind === 'schedule'
-                ? trigger.cron
-                : trigger.kind === 'endpoint'
-                  ? trigger.slug
-                  : null;
-          return source ? (
-            <span className={styles.monoTrunc} title={source}>
-              {source}
-            </span>
-          ) : (
-            <span>—</span>
-          );
-        },
       },
       {
         key: 'actions',
         label: 'Events',
         meta: 'text[]',
         cellClassName: styles.tdMuted,
-        renderStyled: (trigger) =>
-          trigger.actions && trigger.actions.length > 0
-            ? trigger.actions.join(', ')
-            : '—',
       },
       {
         key: 'enabled',
         label: 'Status',
         meta: 'bool',
-        renderStyled: (trigger) => (
-          <Chip
-            label={trigger.enabled ? 'Enabled' : 'Paused'}
-            tone="neutral"
-            small
-            active={!trigger.enabled}
-            outlined={trigger.enabled}
-          />
-        ),
       },
       {
         key: 'target_url',
@@ -213,18 +130,12 @@ export function TriggersBrowserWidget({
           await updateTrigger(trigger.id, { target_url: trimmed });
           await queryClient.invalidateQueries({ queryKey: queryKeys.triggers });
         },
-        renderStyled: (trigger) => (
-          <span className={styles.monoTrunc} title={trigger.target_url}>
-            {trigger.target_url}
-          </span>
-        ),
       },
       {
         key: 'created_at',
         label: 'Created',
         meta: 'timestamptz',
         cellClassName: styles.tdMuted,
-        renderStyled: (trigger) => formatShortDate(trigger.created_at),
       },
     ],
     [queryClient],
@@ -249,14 +160,6 @@ export function TriggersBrowserWidget({
 
   const headerActions = (
     <>
-      <IconButton
-        icon="code"
-        size="sm"
-        variant={displayMode === 'raw' ? 'default' : 'ghost'}
-        label={displayMode === 'raw' ? 'Show styled cells' : 'Show raw values'}
-        disabled={viewMode !== 'list'}
-        onClick={() => setDisplayMode((m) => (m === 'raw' ? 'styled' : 'raw'))}
-      />
       <IconButton
         icon="pencil"
         size="sm"
@@ -311,12 +214,6 @@ export function TriggersBrowserWidget({
               Create your first webhook trigger for data events, auth events, schedules,
               or HTTP endpoints.
             </Text>
-            <Button type="button" kind="primary" small onClick={onCreateTriggerClick}>
-              <span className={styles.buttonInner}>
-                <Icon name="plus" size={14} />
-                <span>New trigger</span>
-              </span>
-            </Button>
           </div>
         ) : triggers.length === 0 ? (
           <div className={styles.emptyState}>
@@ -346,10 +243,14 @@ export function TriggersBrowserWidget({
                   tabIndex={0}
                   aria-pressed={isSelected}
                   className={isSelected ? styles.gridCardSelected : styles.gridCard}
-                  onClick={() => onSelectTrigger(trigger.id)}
+                  onClick={() => {
+                    setSelectedIds(new Set([trigger.id]));
+                    onSelectTrigger(trigger.id);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
+                      setSelectedIds(new Set([trigger.id]));
                       onSelectTrigger(trigger.id);
                     }
                   }}
@@ -367,30 +268,6 @@ export function TriggersBrowserWidget({
                           {subtitle}
                         </span>
                       </div>
-                    </div>
-
-                    <div
-                      className={styles.cardQuickActions}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`Edit ${trigger.name}`}
-                        title="Edit"
-                        onClick={() => onSelectTrigger(trigger.id)}
-                      >
-                        <Icon name="pencil" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.quickActionBtn}
-                        aria-label={`Delete ${trigger.name}`}
-                        title="Delete"
-                        onClick={() => setDeleteTarget(trigger)}
-                      >
-                        <Icon name="trash-2" size={13} />
-                      </button>
                     </div>
                   </div>
 
@@ -421,7 +298,6 @@ export function TriggersBrowserWidget({
           </div>
         ) : (
           <DataTable<SystemTriggerRecord>
-            displayMode={displayMode}
             selectable
             selectedKeys={selectedIds}
             onSelectChange={setSelectedIds}
@@ -433,28 +309,6 @@ export function TriggersBrowserWidget({
           />
         )}
       </ModuleWorkspace>
-
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTarget(null);
-          }
-        }}
-        title="Delete trigger?"
-        description={
-          deleteTarget
-            ? `Permanently delete "${deleteTarget.name}" and its delivery configuration?`
-            : ''
-        }
-        confirmLabel="Delete trigger"
-        variant="destructive"
-        onConfirm={async () => {
-          if (deleteTarget) {
-            await deleteMutation.mutateAsync(deleteTarget);
-          }
-        }}
-      />
 
       <ConfirmDialog
         open={bulkDeleteOpen}

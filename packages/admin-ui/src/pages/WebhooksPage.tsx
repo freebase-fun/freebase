@@ -90,6 +90,45 @@ function matchesCategory(
 
 const INSPECTOR_TABS = [{ id: 'details', label: 'Details', icon: 'sliders' }];
 
+const TRIGGER_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
+  {
+    id: 'name',
+    label: 'Name',
+    type: 'text',
+    operators: ['_icontains', '_starts_with', '_eq'],
+  },
+  {
+    id: 'kind',
+    label: 'Kind',
+    type: 'enum',
+    operators: ['_eq', '_neq'],
+    choices: [
+      { label: 'Data', value: 'data' },
+      { label: 'Auth', value: 'auth' },
+      { label: 'Schedule', value: 'schedule' },
+      { label: 'Endpoint', value: 'endpoint' },
+    ],
+  },
+  {
+    id: 'enabled',
+    label: 'Enabled',
+    type: 'boolean',
+    operators: ['_eq'],
+  },
+  {
+    id: 'table_name',
+    label: 'Table',
+    type: 'text',
+    operators: ['_icontains', '_eq'],
+  },
+];
+
+const TRIGGER_SORT_FIELDS: readonly CollectionSortField[] = [
+  { id: 'name', label: 'Name', kind: 'alpha' },
+  { id: 'kind', label: 'Kind', kind: 'alpha' },
+  { id: 'enabled', label: 'Enabled', kind: 'alpha' },
+];
+
 function formatJsonBlock(value: Record<string, unknown> | null): string {
   if (!value) {
     return '—';
@@ -421,47 +460,12 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           onSearchChange={setSearch}
           collectionFilter={{
             value: triggerFilters,
-            fields: [
-              {
-                id: 'name',
-                label: 'Name',
-                type: 'text',
-                operators: ['_icontains', '_starts_with', '_eq'],
-              },
-              {
-                id: 'kind',
-                label: 'Kind',
-                type: 'enum',
-                operators: ['_eq', '_neq'],
-                choices: [
-                  { label: 'Data', value: 'data' },
-                  { label: 'Auth', value: 'auth' },
-                  { label: 'Schedule', value: 'schedule' },
-                  { label: 'Endpoint', value: 'endpoint' },
-                ],
-              },
-              {
-                id: 'enabled',
-                label: 'Enabled',
-                type: 'boolean',
-                operators: ['_eq'],
-              },
-              {
-                id: 'table_name',
-                label: 'Table',
-                type: 'text',
-                operators: ['_icontains', '_eq'],
-              },
-            ] satisfies readonly FilterFieldDefinition[],
+            fields: TRIGGER_FILTER_FIELDS,
             onChange: setTriggerFilters,
           }}
           collectionSort={{
             value: triggerSort,
-            fields: [
-              { id: 'name', label: 'Name', kind: 'alpha' },
-              { id: 'kind', label: 'Kind', kind: 'alpha' },
-              { id: 'enabled', label: 'Enabled', kind: 'alpha' },
-            ] satisfies readonly CollectionSortField[],
+            fields: TRIGGER_SORT_FIELDS,
             onChange: setTriggerSort,
             label: 'Sort triggers',
           }}
@@ -502,16 +506,14 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                     />
                   }
                   extraActions={
-                    selectedJob.status === 'failed' ? (
-                      <IconButton
-                        icon={retryingJob ? 'loader' : 'rotate-cw'}
-                        size="sm"
-                        variant="ghost"
-                        disabled={retryingJob}
-                        label={retryingJob ? 'Retrying…' : 'Retry job'}
-                        onClick={() => void handleInspectorRetry()}
-                      />
-                    ) : undefined
+                    <IconButton
+                      icon={retryingJob ? 'loader' : 'rotate-cw'}
+                      size="sm"
+                      variant="ghost"
+                      disabled={selectedJob.status !== 'failed' || retryingJob}
+                      label={retryingJob ? 'Retrying…' : 'Retry job'}
+                      onClick={() => void handleInspectorRetry()}
+                    />
                   }
                   fields={jobInspectorFields}
                   rawJson={selectedJob}
@@ -556,7 +558,6 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           setTriggerFilters(null);
         }}
         onSelectTrigger={(nextId) => onSelectTrigger(nextId)}
-        onCreateTriggerClick={() => setCreateModalOpen(true)}
         onDeletedTrigger={handleTriggerDeletedFromBrowser}
       />
 

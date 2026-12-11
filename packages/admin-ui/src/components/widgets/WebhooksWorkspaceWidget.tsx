@@ -25,6 +25,7 @@ import { Notice } from '@ds/components/primitives/Notice';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import type { SelectOption } from '@ds/components/primitives/Select';
 import { Text } from '@ds/components/primitives/Text';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FREEBASE_BASE_URL } from '../../api/client';
@@ -53,7 +54,6 @@ import { ItemDetailsWidget, type ItemFieldDef } from './ItemDetailsWidget';
 import styles from './WebhooksWorkspaceWidget.module.css';
 
 type WorkspaceView = 'config' | 'jobs';
-type JobStatusFilter = 'all' | JobStatus;
 
 const VIEW_MODE_OPTIONS: readonly ViewModeOption<WorkspaceView>[] = [
   { value: 'config', label: 'Config', icon: 'sliders' },
@@ -84,12 +84,37 @@ const ENDPOINT_AUTH_OPTIONS: SelectOption[] = [
   { value: 'secret', label: 'Webhook Secret' },
 ];
 
-const JOB_STATUS_CHIPS: readonly { id: JobStatusFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'failed', label: 'Failed' },
-  { id: 'pending', label: 'Pending' },
-  { id: 'running', label: 'Running' },
-  { id: 'completed', label: 'Completed' },
+const JOB_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
+  {
+    id: 'status',
+    label: 'Status',
+    type: 'enum',
+    operators: ['_eq', '_neq'],
+    choices: [
+      { label: 'Pending', value: 'pending' },
+      { label: 'Running', value: 'running' },
+      { label: 'Completed', value: 'completed' },
+      { label: 'Failed', value: 'failed' },
+    ],
+  },
+  {
+    id: 'event_type',
+    label: 'Event',
+    type: 'text',
+    operators: ['_icontains', '_eq'],
+  },
+  {
+    id: 'last_error',
+    label: 'Error',
+    type: 'text',
+    operators: ['_icontains', '_nempty', '_empty'],
+  },
+];
+
+const JOB_SORT_FIELDS: readonly CollectionSortField[] = [
+  { id: 'created_at', label: 'Created', kind: 'date' },
+  { id: 'status', label: 'Status', kind: 'alpha' },
+  { id: 'attempts', label: 'Attempts', kind: 'numeric' },
 ];
 
 export function getTriggerKindIcon(kind: TriggerKind): string {
@@ -254,8 +279,8 @@ export function WebhooksWorkspaceWidget({
     fieldId: 'created_at',
     direction: 'desc',
   });
-  const [jobStatusFilter, setJobStatusFilter] = useState<JobStatusFilter>('all');
-  const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const [selectedJobIds, setSelectedJobIds] = useState<Set<string>>(new Set());
+  const [jobsActionBusy, setJobsActionBusy] = useState(false);
   const [jobActionError, setJobActionError] = useState<string | null>(null);
 
   const lastTriggerIdRef = useRef<string | undefined>(undefined);
@@ -291,7 +316,8 @@ export function WebhooksWorkspaceWidget({
       lastTriggerIdRef.current = trigger.id;
       hydrateFromTrigger(trigger);
       setJobSearch('');
-      setJobStatusFilter('all');
+      setJobFilters(null);
+      setSelectedJobIds(new Set());
       setJobActionError(null);
     }
   }, [trigger]);
@@ -307,9 +333,6 @@ export function WebhooksWorkspaceWidget({
   const filteredJobs = useMemo(() => {
     const q = jobSearch.trim().toLowerCase();
     const matched = allJobs.filter((job) => {
-      if (jobStatusFilter !== 'all' && job.status !== jobStatusFilter) {
-        return false;
-      }
       if (!matchesCollectionFilter(job, jobFilters)) {
         return false;
       }
@@ -327,7 +350,7 @@ export function WebhooksWorkspaceWidget({
       if (fieldId === 'created_at') return new Date(job.created_at).getTime();
       return (job as unknown as Record<string, unknown>)[fieldId];
     });
-  }, [allJobs, jobStatusFilter, jobSearch, jobFilters, jobSort]);
+  }, [allJobs, jobSearch, jobFilters, jobSort]);
 
   const writableTables = useMemo(() => {
     const candidates = tables.filter((t) => !t.isView);
@@ -602,47 +625,74 @@ export function WebhooksWorkspaceWidget({
     onTriggerDeleted(trigger.id);
   };
 
-  const handleRetryJob = async (job: SystemJobRecord) => {
-    if (!trigger || busyJobId) {
+  const selectedJobs = useMemo(
+    () => filteredJobs.filter((j) => selectedJobIds.has(j.id)),
+    [filteredJobs, selectedJobIds],
+  );
+  const retryableSelectedJobs = useMemo(
+    () => selectedJobs.filter((j) => j.status === 'failed'),
+    [selectedJobs],
+  );
+  const deletableSelectedJobs = useMemo(
+    () => selectedJobs.filter((j) => j.status !== 'running'),
+    [selectedJobs],
+  );
+
+  const handleRetrySelectedJobs = async () => {
+    if (!trigger || jobsActionBusy || retryableSelectedJobs.length === 0) {
       return;
     }
-    setBusyJobId(job.id);
+    setJobsActionBusy(true);
     setJobActionError(null);
     try {
-      const updated = await retryJob(job.id);
+      const updatedJobs = await Promise.all(
+        retryableSelectedJobs.map((job) => retryJob(job.id)),
+      );
       await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
-      onJobUpdated?.(updated);
+      for (const updated of updatedJobs) {
+        onJobUpdated?.(updated);
+      }
+      setSelectedJobIds(new Set());
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry',
         variant: 'info',
-        message: `Queued retry for job ${job.id.slice(0, 8)}.`,
+        message:
+          updatedJobs.length === 1
+            ? `Queued retry for job ${updatedJobs[0].id.slice(0, 8)}.`
+            : `Queued retries for ${updatedJobs.length} failed jobs.`,
       });
     } catch (err) {
       setJobActionError(err instanceof Error ? err.message : 'Failed to retry job.');
     } finally {
-      setBusyJobId(null);
+      setJobsActionBusy(false);
     }
   };
 
-  const handleDeleteJob = async (job: SystemJobRecord) => {
-    if (!trigger || busyJobId) {
+  const handleDeleteSelectedJobs = async () => {
+    if (!trigger || jobsActionBusy || deletableSelectedJobs.length === 0) {
       return;
     }
-    setBusyJobId(job.id);
+    setJobsActionBusy(true);
     setJobActionError(null);
     try {
-      await deleteJob(job.id);
+      await Promise.all(deletableSelectedJobs.map((job) => deleteJob(job.id)));
       await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
-      onJobDeleted?.(job.id);
+      for (const job of deletableSelectedJobs) {
+        onJobDeleted?.(job.id);
+      }
+      setSelectedJobIds(new Set());
       useNotificationsStore.getState().pushNotification({
         id: 'job-delete',
         variant: 'info',
-        message: `Deleted job ${job.id.slice(0, 8)}.`,
+        message:
+          deletableSelectedJobs.length === 1
+            ? `Deleted job ${deletableSelectedJobs[0].id.slice(0, 8)}.`
+            : `Deleted ${deletableSelectedJobs.length} jobs.`,
       });
     } catch (err) {
       setJobActionError(err instanceof Error ? err.message : 'Failed to delete job.');
     } finally {
-      setBusyJobId(null);
+      setJobsActionBusy(false);
     }
   };
 
@@ -1091,38 +1141,6 @@ export function WebhooksWorkspaceWidget({
         <span className={styles.mutedCell}>{formatTriggerDateTime(job.created_at)}</span>
       ),
     },
-    {
-      key: 'actions',
-      label: 'Actions',
-      width: '92px',
-      render: (job) => {
-        const rowBusy = busyJobId === job.id;
-        return (
-          <div className={styles.rowActions} onClick={(e) => e.stopPropagation()}>
-            {job.status === 'failed' ? (
-              <IconButton
-                icon="rotate-cw"
-                size="sm"
-                variant="ghost"
-                disabled={rowBusy}
-                label={`Retry job ${job.id.slice(0, 8)}`}
-                onClick={() => void handleRetryJob(job)}
-              />
-            ) : null}
-            {job.status !== 'running' ? (
-              <IconButton
-                icon="trash-2"
-                size="sm"
-                variant="ghost"
-                disabled={rowBusy}
-                label={`Delete job ${job.id.slice(0, 8)}`}
-                onClick={() => void handleDeleteJob(job)}
-              />
-            ) : null}
-          </div>
-        );
-      },
-    },
   ];
 
   const hasNotices = Boolean(
@@ -1178,74 +1196,72 @@ export function WebhooksWorkspaceWidget({
 
   const jobsToolbar =
     viewMode === 'jobs' ? (
-      <CollectionControls
-        search={{
-          value: jobSearch,
-          onChange: setJobSearch,
-          placeholder: 'Search jobs by event or error…',
-          label: 'Search delivery jobs',
-        }}
-        filter={{
-          value: jobFilters,
-          fields: [
-            {
-              id: 'status',
-              label: 'Status',
-              type: 'enum',
-              operators: ['_eq', '_neq'],
-              choices: [
-                { label: 'Pending', value: 'pending' },
-                { label: 'Running', value: 'running' },
-                { label: 'Succeeded', value: 'succeeded' },
-                { label: 'Failed', value: 'failed' },
-                { label: 'Dead', value: 'dead' },
-              ],
-            },
-            {
-              id: 'event_type',
-              label: 'Event',
-              type: 'text',
-              operators: ['_icontains', '_eq'],
-            },
-            {
-              id: 'last_error',
-              label: 'Error',
-              type: 'text',
-              operators: ['_icontains', '_nempty', '_empty'],
-            },
-          ] satisfies readonly FilterFieldDefinition[],
-          onChange: setJobFilters,
-        }}
-        sort={{
-          value: jobSort,
-          fields: [
-            { id: 'created_at', label: 'Created', kind: 'date' },
-            { id: 'status', label: 'Status', kind: 'alpha' },
-            { id: 'attempts', label: 'Attempts', kind: 'numeric' },
-          ] satisfies readonly CollectionSortField[],
-          onChange: setJobSort,
-          label: 'Sort jobs',
-        }}
-      />
-    ) : undefined;
-
-  const jobsToolbarEnd =
-    viewMode === 'jobs' ? (
-      <div className={styles.statusChips} role="group" aria-label="Filter jobs by status">
-        {JOB_STATUS_CHIPS.map((chip) => {
-          const active = jobStatusFilter === chip.id;
-          return (
-            <Chip
-              key={chip.id}
-              label={chip.label}
-              tone={active ? 'primary' : 'neutral'}
-              small
-              active={active}
-              outlined={!active}
-              onClick={() => setJobStatusFilter(chip.id)}
+      <div className={styles.jobsToolbarRow}>
+        <div className={styles.jobsToolbarControls}>
+          <CollectionControls
+            search={{
+              value: jobSearch,
+              onChange: setJobSearch,
+              placeholder: 'Search jobs by event or error…',
+              label: 'Search delivery jobs',
+            }}
+            filter={{
+              value: jobFilters,
+              fields: JOB_FILTER_FIELDS,
+              onChange: setJobFilters,
+            }}
+            sort={{
+              value: jobSort,
+              fields: JOB_SORT_FIELDS,
+              onChange: setJobSort,
+              label: 'Sort jobs',
+            }}
+          />
+        </div>
+        <div className={styles.jobsToolbarActions}>
+          <Tooltip
+            content={
+              retryableSelectedJobs.length > 0
+                ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                : 'Select failed jobs to retry'
+            }
+            side="bottom"
+          >
+            <IconButton
+              icon={jobsActionBusy ? 'loader' : 'rotate-cw'}
+              size="sm"
+              variant="ghost"
+              disabled={retryableSelectedJobs.length === 0 || jobsActionBusy}
+              label={
+                retryableSelectedJobs.length > 0
+                  ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                  : 'Select failed jobs to retry'
+              }
+              onClick={() => void handleRetrySelectedJobs()}
             />
-          );
-        })}
+          </Tooltip>
+          <Tooltip
+            content={
+              deletableSelectedJobs.length > 0
+                ? `Delete ${deletableSelectedJobs.length} selected ${deletableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                : 'Select non-running jobs to delete'
+            }
+            side="bottom"
+          >
+            <IconButton
+              icon="trash-2"
+              size="sm"
+              variant="ghost"
+              disabled={deletableSelectedJobs.length === 0 || jobsActionBusy}
+              label={
+                deletableSelectedJobs.length > 0
+                  ? `Delete ${deletableSelectedJobs.length} selected ${deletableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                  : 'Select non-running jobs to delete'
+              }
+              onClick={() => void handleDeleteSelectedJobs()}
+            />
+          </Tooltip>
+        </div>
       </div>
     ) : undefined;
 
@@ -1306,7 +1322,6 @@ export function WebhooksWorkspaceWidget({
     viewMode === 'jobs' ? (
       <>
         {jobsToolbar}
-        {jobsToolbarEnd}
         {jobsQuery.isPending ? (
           <div className={styles.emptyState}>
             <div className={styles.emptyBody}>
@@ -1318,9 +1333,9 @@ export function WebhooksWorkspaceWidget({
           </div>
         ) : (
           <DataTable<SystemJobRecord>
-            gridLines
-            density="compact"
-            headerCase="normal"
+            selectable
+            selectedKeys={selectedJobIds}
+            onSelectChange={setSelectedJobIds}
             columns={jobColumns}
             rows={filteredJobs}
             rowKey={(job) => job.id}
@@ -1357,16 +1372,14 @@ export function WebhooksWorkspaceWidget({
         />
       }
       extraActions={
-        viewMode === 'jobs' ? (
-          <IconButton
-            icon={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
-            size="sm"
-            variant="ghost"
-            disabled={jobsQuery.isFetching}
-            label="Refresh delivery jobs"
-            onClick={() => void jobsQuery.refetch()}
-          />
-        ) : undefined
+        <IconButton
+          icon={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
+          size="sm"
+          variant="ghost"
+          disabled={viewMode !== 'jobs' || jobsQuery.isFetching}
+          label="Refresh delivery jobs"
+          onClick={() => void jobsQuery.refetch()}
+        />
       }
       notices={workspaceNotices}
       fields={viewMode === 'config' ? fields : undefined}

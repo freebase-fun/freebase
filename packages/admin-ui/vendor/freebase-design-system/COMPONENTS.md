@@ -313,6 +313,7 @@ Content-agnostic building blocks.
 - `Icon` (`primitives/Icon.tsx`)
 - `IconButton` (`primitives/IconButton.tsx`)
 - `IconFile` (`primitives/IconFile.tsx`)
+- `ImagePlaceholder` (`primitives/ImagePlaceholder.tsx`) — Canonical "no image" placeholder across Freebase interfaces. Renders a muted `image` icon on a subtle surface so empty avatars, table thumbnails, cards, and image pickers share one consistent look.
 - `Input` (`primitives/Input.tsx`)
 - `Item` (`primitives/Item.tsx`)
 - `List` (+ `ListGroup`) (`primitives/List.tsx`)
@@ -346,4 +347,4 @@ Content-agnostic building blocks.
 - `WaveformCanvas` (`primitives/WaveformCanvas.tsx`)
 
 ---
-*Total indexed component files: 312. Run `npm run docs:components` after adding or renaming components.*
+*Total indexed component files: 313. Run `npm run docs:components` after adding or renaming components.*

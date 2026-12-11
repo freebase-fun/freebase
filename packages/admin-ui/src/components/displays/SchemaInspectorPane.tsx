@@ -277,12 +277,15 @@ export function SchemaInspectorPane({
           </div>
         </div>
 
-        <Button kind="info" outlined small onClick={() => onOpenTableData(table.name)}>
-          <span className={styles.btnInline}>
-            <Icon name="table" size={13} />
-            <span>View data</span>
-          </span>
-        </Button>
+        <Tooltip side="left" content="View data">
+          <IconButton
+            icon="table"
+            size="sm"
+            variant="ghost"
+            label={`View data for ${table.name}`}
+            onClick={() => onOpenTableData(table.name)}
+          />
+        </Tooltip>
       </div>
 
       {errorMessage ? (
@@ -313,19 +316,25 @@ export function SchemaInspectorPane({
               )
             </span>
           </h4>
-          {editable ? (
-            <Button
-              kind="info"
-              outlined
-              small
+          <Tooltip
+            side="left"
+            content={
+              editable
+                ? 'Add relationship'
+                : table.isView
+                  ? 'Read-only view — relationships cannot be added'
+                  : 'Built-in system table — relationships cannot be added'
+            }
+          >
+            <IconButton
+              icon="plus"
+              size="sm"
+              variant="ghost"
+              label="Add relationship"
+              disabled={!editable}
               onClick={() => onOpenRelationshipModal(table.name)}
-            >
-              <span className={styles.btnInline}>
-                <Icon name="plus" size={12} />
-                <span>Add Relationship</span>
-              </span>
-            </Button>
-          ) : null}
+            />
+          </Tooltip>
         </div>
 
         {table.foreignKeys.length === 0 &&
@@ -428,41 +437,89 @@ export function SchemaInspectorPane({
             <div key={rel.name} className={styles.relCard}>
               <div className={styles.relHeader}>
                 <span className={styles.relPath}>{rel.name} (polymorphic)</span>
-                {editable ? (
-                  <div className={styles.relActions}>
-                    <Button
-                      kind="info"
-                      outlined
-                      small
-                      disabled={polySaveBusy}
-                      onClick={() => {
-                        if (isEditingPoly) {
-                          setEditingPolyName(null);
-                        } else {
-                          handleStartEditPolymorphic(rel);
+                <div className={styles.relActions}>
+                  {isEditingPoly ? (
+                    <>
+                      <Tooltip side="left" content="Cancel">
+                        <IconButton
+                          icon="x"
+                          size="sm"
+                          variant="ghost"
+                          label="Cancel editing targets"
+                          disabled={polySaveBusy}
+                          onClick={() => setEditingPolyName(null)}
+                        />
+                      </Tooltip>
+                      <Tooltip
+                        side="left"
+                        content={
+                          polyDraftTargets.length === 0
+                            ? 'Select at least one target table'
+                            : 'Save targets'
                         }
-                      }}
-                    >
-                      {isEditingPoly ? 'Cancel' : 'Edit targets'}
-                    </Button>
-                    <IconButton
-                      icon="trash-2"
-                      size="sm"
-                      variant="ghost"
-                      label={`Delete polymorphic relation ${rel.name}`}
-                      onClick={() =>
-                        setPendingRelDelete({
-                          constraintOrRelName: rel.name,
-                          displayLabel: `${rel.name} (${rel.typeColumn}, ${rel.keyColumn})`,
-                          columnLabel: `${rel.typeColumn}, ${rel.keyColumn}`,
-                          dropColumn: false,
-                          needsForceConfirm: false,
-                          conflictMessage: null,
-                        })
-                      }
-                    />
-                  </div>
-                ) : null}
+                      >
+                        <IconButton
+                          icon="check"
+                          size="sm"
+                          variant="default"
+                          label="Save targets"
+                          disabled={polySaveBusy || polyDraftTargets.length === 0}
+                          onClick={() => void handleSavePolymorphicTargets(rel.name)}
+                        />
+                      </Tooltip>
+                    </>
+                  ) : (
+                    <>
+                      <Tooltip
+                        side="left"
+                        content={
+                          editable
+                            ? 'Edit targets'
+                            : table.isView
+                              ? 'Read-only view — targets cannot be edited'
+                              : 'Built-in system table — targets cannot be edited'
+                        }
+                      >
+                        <IconButton
+                          icon="edit-2"
+                          size="sm"
+                          variant="ghost"
+                          label={`Edit targets for ${rel.name}`}
+                          disabled={!editable || polySaveBusy}
+                          onClick={() => handleStartEditPolymorphic(rel)}
+                        />
+                      </Tooltip>
+                      <Tooltip
+                        side="left"
+                        content={
+                          editable
+                            ? `Delete polymorphic relation ${rel.name}`
+                            : table.isView
+                              ? 'Read-only view — relationships cannot be deleted'
+                              : 'Built-in system table — relationships cannot be deleted'
+                        }
+                      >
+                        <IconButton
+                          icon="trash-2"
+                          size="sm"
+                          variant="ghost"
+                          label={`Delete polymorphic relation ${rel.name}`}
+                          disabled={!editable}
+                          onClick={() =>
+                            setPendingRelDelete({
+                              constraintOrRelName: rel.name,
+                              displayLabel: `${rel.name} (${rel.typeColumn}, ${rel.keyColumn})`,
+                              columnLabel: `${rel.typeColumn}, ${rel.keyColumn}`,
+                              dropColumn: false,
+                              needsForceConfirm: false,
+                              conflictMessage: null,
+                            })
+                          }
+                        />
+                      </Tooltip>
+                    </>
+                  )}
+                </div>
               </div>
               <p className={styles.relSubtle}>
                 {rel.typeColumn} + {rel.keyColumn}
@@ -488,25 +545,6 @@ export function SchemaInspectorPane({
                       Select at least one allowed target table.
                     </p>
                   ) : null}
-                  <div className={styles.polyActions}>
-                    <Button
-                      kind="info"
-                      outlined
-                      small
-                      disabled={polySaveBusy}
-                      onClick={() => setEditingPolyName(null)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      kind="primary"
-                      small
-                      disabled={polySaveBusy || polyDraftTargets.length === 0}
-                      onClick={() => void handleSavePolymorphicTargets(rel.name)}
-                    >
-                      {polySaveBusy ? 'Saving…' : 'Save targets'}
-                    </Button>
-                  </div>
                 </div>
               ) : (
                 <div className={styles.tagsRow}>

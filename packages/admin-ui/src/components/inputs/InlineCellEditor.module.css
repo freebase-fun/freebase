@@ -1,21 +1,17 @@
-.inlineInput,
-.inlineSelect {
+.inlineInput {
   width: 100%;
   min-width: 0;
-  height: 24px;
-  padding: 0 var(--space-xs);
-  border: 1.5px solid var(--semantic-primary);
-  border-radius: var(--radius-sm);
-  background: var(--bg-page);
-  color: var(--fg-default);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  outline: none;
-  box-sizing: border-box;
+  border-color: var(--semantic-primary);
 }
 
-.inlineInput:disabled,
-.inlineSelect:disabled {
+.selectWrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.savingWrap {
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
   opacity: 0.6;
 }

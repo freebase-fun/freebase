@@ -16,7 +16,6 @@ import {
 } from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
-import { Card } from '@ds/components/primitives/Card';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { DropdownItem, DropdownMenu } from '@ds/components/primitives/DropdownMenu';
@@ -24,7 +23,7 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Input } from '@ds/components/primitives/Input';
 import { Spinner } from '@ds/components/primitives/Spinner';
-import { Text } from '@ds/components/primitives/Text';
+import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -432,20 +431,7 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         />
       ) : (
         <div className={styles.emptyWrap}>
-          <Card>
-            <div className={styles.emptyBody}>
-              <span className={styles.emptyIcon} aria-hidden>
-                <Icon name="table" size={22} color="var(--fg-muted)" />
-              </span>
-              <Text preset="heading-lg">No tables yet</Text>
-              <Text preset="body-sm" color="muted">
-                Create your first Postgres table to start storing rows.
-              </Text>
-              <Button kind="primary" small onClick={openCreateDialog}>
-                Create your first table
-              </Button>
-            </div>
-          </Card>
+          <EmptyState message="No tables yet. Use + in the sidebar to create your first table." />
         </div>
       )}
 

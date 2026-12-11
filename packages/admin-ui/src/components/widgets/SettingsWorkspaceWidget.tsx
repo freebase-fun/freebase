@@ -1,9 +1,15 @@
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
 import { CollectionControls } from '@ds/components/inputs/CollectionControls';
+import { matchesCollectionFilter } from '@ds/components/inputs/collectionQuery';
+import type {
+  FilterFieldDefinition,
+  FilterGroupValue,
+} from '@ds/components/inputs/FilterBuilder';
 import { InputBoolean } from '@ds/components/inputs/InputBoolean';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { Icon } from '@ds/components/primitives/Icon';
+import { IconButton } from '@ds/components/primitives/IconButton';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import { StatusIndicator } from '@ds/components/primitives/StatusIndicator';
@@ -12,22 +18,50 @@ import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { queryKeys } from '../../api/query-keys';
+import { fetchSchema, refreshSchema } from '../../api/schema';
 import {
+  fetchHealth,
   fetchSettings,
   listTableSwitches,
   updateSettings,
   updateTableSwitch,
 } from '../../api/settings';
-import type { SystemSettingsRecord, SystemTableSwitchRecord } from '../../api/types';
+import type {
+  SchemaRefreshResponse,
+  SchemaWarning,
+  SystemSettingsRecord,
+  SystemTableSwitchRecord,
+} from '../../api/types';
 import { SettingsHealthCard } from '../displays/SettingsHealthCard';
 import styles from './SettingsWorkspaceWidget.module.css';
 
 export type SettingsSectionId = 'singleton' | 'health';
 
-type TableScopeFilter = 'all' | 'user' | 'system';
-
 export interface SettingsWorkspaceWidgetProps {
   section: SettingsSectionId;
+}
+
+const TABLE_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
+  {
+    id: 'scope',
+    label: 'Scope',
+    type: 'enum',
+    operators: ['_eq', '_neq'],
+    choices: [
+      { label: 'User', value: 'user' },
+      { label: 'System', value: 'system' },
+    ],
+  },
+];
+
+function getTableSwitchFieldValue(
+  row: SystemTableSwitchRecord,
+  fieldId: string,
+): unknown {
+  if (fieldId === 'scope') {
+    return row.name.startsWith('system_') ? 'system' : 'user';
+  }
+  return (row as unknown as Record<string, unknown>)[fieldId];
 }
 
 function useLatchedText(value: string | null): string {
@@ -47,8 +81,9 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
   const [pendingTableIds, setPendingTableIds] = useState<Set<string>>(() => new Set());
   const [bulkPending, setBulkPending] = useState(false);
   const [tableSwitchError, setTableSwitchError] = useState<string | null>(null);
-  const [scopeFilter, setScopeFilter] = useState<TableScopeFilter>('all');
+  const [tableFilters, setTableFilters] = useState<FilterGroupValue | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [lastRefresh, setLastRefresh] = useState<SchemaRefreshResponse | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: queryKeys.settings,
@@ -60,6 +95,29 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
     queryKey: queryKeys.tableSwitches,
     queryFn: listTableSwitches,
     enabled: section === 'singleton',
+  });
+
+  const healthQuery = useQuery({
+    queryKey: queryKeys.health,
+    queryFn: fetchHealth,
+    enabled: section === 'health',
+  });
+
+  const schemaQuery = useQuery({
+    queryKey: queryKeys.schema,
+    queryFn: fetchSchema,
+    enabled: section === 'health',
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: refreshSchema,
+    onSuccess: async (result) => {
+      setLastRefresh(result);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.schema }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.tableSwitches }),
+      ]);
+    },
   });
 
   const updateSettingsMutation = useMutation({
@@ -166,11 +224,6 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
     [tableRows],
   );
 
-  const systemTableRows = useMemo(
-    () => tableRows.filter((row) => row.name.startsWith('system_')),
-    [tableRows],
-  );
-
   const enabledTableCount = useMemo(
     () => tableRows.filter((row) => row.websockets_enabled).length,
     [tableRows],
@@ -189,15 +242,15 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
   const filteredTableRows = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
     return tableRows.filter((row) => {
-      const isSystem = row.name.startsWith('system_');
-      if (scopeFilter === 'user' && isSystem) return false;
-      if (scopeFilter === 'system' && !isSystem) return false;
+      if (!matchesCollectionFilter(row, tableFilters, getTableSwitchFieldValue)) {
+        return false;
+      }
       if (normalizedSearch && !row.name.toLowerCase().includes(normalizedSearch)) {
         return false;
       }
       return true;
     });
-  }, [tableRows, scopeFilter, searchQuery]);
+  }, [tableRows, tableFilters, searchQuery]);
 
   const globalEnabled = settingsQuery.data?.websockets_enabled ?? false;
   const isGateLocked = settingsQuery.isPending || !globalEnabled;
@@ -212,9 +265,18 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
     ? tableSwitchesQuery.error.message
     : null;
 
+  const healthError = healthQuery.error
+    ? healthQuery.error.message
+    : refreshMutation.error
+      ? refreshMutation.error.message
+      : schemaQuery.error
+        ? schemaQuery.error.message
+        : null;
+
   const latchedSettingsError = useLatchedText(settingsError);
   const latchedTablesLoadError = useLatchedText(tablesLoadError);
   const latchedTableSwitchError = useLatchedText(tableSwitchError);
+  const latchedHealthError = useLatchedText(healthError);
 
   const masterSwitchNode = (
     <div className={styles.masterHeaderSwitch}>
@@ -260,7 +322,6 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
         key: 'websockets_enabled',
         label: 'WebSockets',
         width: '180px',
-        headerRender: () => masterSwitchNode,
         render: (row) => {
           const isRowBusy = pendingTableIds.has(row.id) || bulkPending;
           return (
@@ -283,145 +344,146 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
         },
       },
     ],
-    [
-      isGateLocked,
-      pendingTableIds,
-      bulkPending,
-      handleToggleTableSwitch,
-      globalEnabled,
-      settingsQuery.isPending,
-      updateSettingsMutation.isPending,
-    ],
+    [isGateLocked, pendingTableIds, bulkPending, handleToggleTableSwitch],
   );
 
   if (section === 'health') {
+    const refreshedAt = lastRefresh?.refreshed_at ?? schemaQuery.data?.refreshedAt ?? null;
+    const tableCount = lastRefresh?.table_count ?? schemaQuery.data?.tables.length ?? null;
+    const warnings: SchemaWarning[] =
+      lastRefresh?.warnings ?? schemaQuery.data?.warnings ?? [];
+
     return (
       <ModuleWorkspace
         layout="padded"
         icon={<Icon name="check-circle" size={18} />}
         title="Health & Schema Sync"
         subtitle="Check API and Postgres health, review schema warnings, and trigger manual schema introspection."
+        actions={
+          <div className={styles.healthActions}>
+            <IconButton
+              icon={healthQuery.isFetching ? 'loader' : 'check-circle'}
+              size="sm"
+              variant="ghost"
+              disabled={healthQuery.isFetching}
+              label={healthQuery.isFetching ? 'Checking health…' : 'Check health'}
+              onClick={() => {
+                void healthQuery.refetch();
+              }}
+            />
+            <IconButton
+              icon={refreshMutation.isPending ? 'loader' : 'rotate-cw'}
+              size="sm"
+              variant="ghost"
+              disabled={refreshMutation.isPending}
+              label={refreshMutation.isPending ? 'Syncing schema…' : 'Sync schema'}
+              onClick={() => {
+                refreshMutation.mutate();
+              }}
+            />
+          </div>
+        }
+        notices={
+          healthError ? (
+            <Reveal
+              open={Boolean(healthError)}
+              duration={500}
+              className={styles.smoothReveal}
+            >
+              <Notice type="danger" title="Health & schema error">
+                <div className={styles.noticeActionRow}>
+                  <Text preset="body-sm">{latchedHealthError}</Text>
+                  <IconButton
+                    icon="rotate-cw"
+                    size="sm"
+                    variant="ghost"
+                    label="Retry health and schema checks"
+                    onClick={() => {
+                      void healthQuery.refetch();
+                      void schemaQuery.refetch();
+                    }}
+                  />
+                </div>
+              </Notice>
+            </Reveal>
+          ) : undefined
+        }
       >
-        <SettingsHealthCard />
+        <SettingsHealthCard
+          health={healthQuery.data}
+          isHealthPending={healthQuery.isPending}
+          tableCount={tableCount}
+          isSchemaPending={schemaQuery.isPending && !lastRefresh}
+          warnings={warnings}
+          refreshedAt={refreshedAt}
+        />
       </ModuleWorkspace>
     );
   }
 
   const isPaused = !settingsQuery.isPending && !globalEnabled;
-  const isBleedTable = !tableSwitchesQuery.isPending && filteredTableRows.length > 0;
   const hasAnyNotice = Boolean(
     settingsError || tablesLoadError || tableSwitchError || isPaused,
   );
 
   return (
     <ModuleWorkspace
-      layout={isBleedTable ? 'bleed' : 'padded'}
+      layout="bleed"
       icon={<Icon name="sliders" size={18} />}
       title="WebSockets"
       subtitle="Control server-wide WebSockets and choose which tables stream live row events."
       count={`${enabledTableCount} / ${tableRows.length} enabled`}
-      actions={!isBleedTable ? <div className={styles.masterSwitch}>{masterSwitchNode}</div> : undefined}
+      actions={<div className={styles.masterSwitch}>{masterSwitchNode}</div>}
       toolbar={
-        <div className={styles.toolbarFilters}>
-          <div
-            className={styles.segmentedControl}
-            role="tablist"
-            aria-label="Filter tables by scope"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scopeFilter === 'all'}
-              className={[
-                styles.segmentBtn,
-                scopeFilter === 'all' && styles.segmentBtnActive,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => setScopeFilter('all')}
-            >
-              <span>All</span>
-              <span className={styles.segmentCount}>{tableRows.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scopeFilter === 'user'}
-              className={[
-                styles.segmentBtn,
-                scopeFilter === 'user' && styles.segmentBtnActive,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => setScopeFilter('user')}
-            >
-              <span>User</span>
-              <span className={styles.segmentCount}>{userTableRows.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scopeFilter === 'system'}
-              className={[
-                styles.segmentBtn,
-                scopeFilter === 'system' && styles.segmentBtnActive,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => setScopeFilter('system')}
-            >
-              <span>System</span>
-              <span className={styles.segmentCount}>{systemTableRows.length}</span>
-            </button>
-          </div>
-
-          <div className={styles.searchWrap}>
-            <CollectionControls
-              search={{
-                value: searchQuery,
-                onChange: setSearchQuery,
-                placeholder: 'Search tables…',
-                label: 'Search tables by name',
-              }}
-            />
-          </div>
-        </div>
+        <CollectionControls
+          search={{
+            value: searchQuery,
+            onChange: setSearchQuery,
+            placeholder: 'Search tables…',
+            label: 'Search tables by name',
+          }}
+          filter={{
+            value: tableFilters,
+            fields: TABLE_FILTER_FIELDS,
+            onChange: setTableFilters,
+          }}
+        />
       }
       toolbarEnd={
-        !isGateLocked ? (
-          <div className={styles.bulkActions}>
-            <Button
-              type="button"
-              outlined
-              small
-              disabled={
-                bulkPending ||
-                tableSwitchesQuery.isPending ||
-                userTablesPendingEnable.length === 0
-              }
-              onClick={() => {
-                void handleBulkToggle(userTablesPendingEnable, true);
-              }}
-            >
-              {bulkPending ? 'Updating…' : 'Enable user tables'}
-            </Button>
-            <Button
-              type="button"
-              secondary
-              small
-              disabled={
-                bulkPending ||
-                tableSwitchesQuery.isPending ||
-                currentlyEnabledRows.length === 0
-              }
-              onClick={() => {
-                void handleBulkToggle(currentlyEnabledRows, false);
-              }}
-            >
-              Disable all
-            </Button>
-          </div>
-        ) : undefined
+        <div className={styles.bulkActions}>
+          <Button
+            type="button"
+            outlined
+            small
+            disabled={
+              isGateLocked ||
+              bulkPending ||
+              tableSwitchesQuery.isPending ||
+              userTablesPendingEnable.length === 0
+            }
+            onClick={() => {
+              void handleBulkToggle(userTablesPendingEnable, true);
+            }}
+          >
+            {bulkPending ? 'Updating…' : 'Enable user tables'}
+          </Button>
+          <Button
+            type="button"
+            secondary
+            small
+            disabled={
+              isGateLocked ||
+              bulkPending ||
+              tableSwitchesQuery.isPending ||
+              currentlyEnabledRows.length === 0
+            }
+            onClick={() => {
+              void handleBulkToggle(currentlyEnabledRows, false);
+            }}
+          >
+            Disable all
+          </Button>
+        </div>
       }
       notices={
         hasAnyNotice ? (
@@ -434,16 +496,15 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
               <Notice type="danger" title="WebSockets settings error">
                 <div className={styles.noticeActionRow}>
                   <Text preset="body-sm">{latchedSettingsError}</Text>
-                  <Button
-                    type="button"
-                    outlined
-                    small
+                  <IconButton
+                    icon="rotate-cw"
+                    size="sm"
+                    variant="ghost"
+                    label="Retry loading WebSockets settings"
                     onClick={() => {
                       void settingsQuery.refetch();
                     }}
-                  >
-                    Retry
-                  </Button>
+                  />
                 </div>
               </Notice>
             </Reveal>
@@ -456,16 +517,15 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
               <Notice type="danger" title="Failed to load tables">
                 <div className={styles.noticeActionRow}>
                   <Text preset="body-sm">{latchedTablesLoadError}</Text>
-                  <Button
-                    type="button"
-                    outlined
-                    small
+                  <IconButton
+                    icon="rotate-cw"
+                    size="sm"
+                    variant="ghost"
+                    label="Retry loading tables"
                     onClick={() => {
                       void tableSwitchesQuery.refetch();
                     }}
-                  >
-                    Retry
-                  </Button>
+                  />
                 </div>
               </Notice>
             </Reveal>
@@ -478,16 +538,15 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
               <Notice type="danger" title="Unable to update table WebSockets">
                 <div className={styles.noticeActionRow}>
                   <Text preset="body-sm">{latchedTableSwitchError}</Text>
-                  <Button
-                    type="button"
-                    outlined
-                    small
+                  <IconButton
+                    icon="x"
+                    size="sm"
+                    variant="ghost"
+                    label="Dismiss error"
                     onClick={() => {
                       setTableSwitchError(null);
                     }}
-                  >
-                    Dismiss
-                  </Button>
+                  />
                 </div>
               </Notice>
             </Reveal>
@@ -517,27 +576,31 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
             </Text>
           </div>
         ) : tableRows.length === 0 ? (
-          <div className={styles.emptyBox}>
-            <Text preset="body-sm" color="muted">
-              No registered tables found.
-            </Text>
+          <div className={styles.emptyBoxWrap}>
+            <div className={styles.emptyBox}>
+              <Text preset="body-sm" color="muted">
+                No registered tables found.
+              </Text>
+            </div>
           </div>
         ) : filteredTableRows.length === 0 ? (
-          <div className={styles.emptyBox}>
-            <Text preset="body-sm" color="muted">
-              No tables match the active filter.
-            </Text>
-            <Button
-              type="button"
-              outlined
-              small
-              onClick={() => {
-                setScopeFilter('all');
-                setSearchQuery('');
-              }}
-            >
-              Reset filters
-            </Button>
+          <div className={styles.emptyBoxWrap}>
+            <div className={styles.emptyBox}>
+              <Text preset="body-sm" color="muted">
+                No tables match the active filter.
+              </Text>
+              <Button
+                type="button"
+                outlined
+                small
+                onClick={() => {
+                  setTableFilters(null);
+                  setSearchQuery('');
+                }}
+              >
+                Reset filters
+              </Button>
+            </div>
           </div>
         ) : (
           <DataTable
