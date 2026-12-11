@@ -195,7 +195,7 @@ In **Cursor**, paste this into `~/.cursor/mcp.json` (global, connects automatica
 
 #### Option B: Local Stdio Bridge (`freebase-mcp`)
 
-For desktop apps that launch local stdio subprocesses (Claude Desktop, CLI agents, or Cursor stdio mode), run the zero-dependency `freebase-mcp` bridge with `FREEBASE_URL` and `FREEBASE_TOKEN`:
+For desktop apps that launch local stdio subprocesses (Claude Desktop, CLI agents, or Cursor stdio mode), run the zero-dependency `freebase-mcp` bridge with the latest Node.js 22 LTS release (at least 22.23.5), `FREEBASE_URL`, and `FREEBASE_TOKEN`. Use an `https://` URL for a remote Freebase server:
 
 ```json
 {

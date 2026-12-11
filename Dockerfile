@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM node:20-alpine AS builder
+FROM node:22.23.5-alpine3.24@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS node-base
+
+FROM node-base AS builder
 
 RUN corepack enable && corepack prepare pnpm@10.6.0 --activate
 
@@ -27,7 +29,7 @@ RUN pnpm --filter @freebase-fun/filters build \
   && pnpm --filter @freebase-fun/admin-ui build \
   && pnpm --filter @freebase-fun/server --prod deploy --legacy /prod/server
 
-FROM node:20-alpine AS runner
+FROM node-base AS runner
 
 WORKDIR /app
 
@@ -43,6 +45,9 @@ RUN mkdir -p /app/storage \
   && chmod 0750 /app/storage
 
 USER node
+
+RUN --mount=type=bind,source=scripts/check-tls-capability.ts,target=/app/check-tls-capability.ts \
+  node check-tls-capability.ts
 
 EXPOSE 3000
 

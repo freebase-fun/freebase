@@ -118,7 +118,9 @@ docker compose --profile demo up -d
 
 ## Run from Source (Contributing)
 
-If you want to hack on Freebase itself, you'll need **Node.js 20+**, **pnpm 9+**, and **Docker** (or local Postgres 14+):
+If you want to hack on Freebase itself, use **the latest Node.js 22 LTS release** (selected by [`.node-version`](.node-version)), **pnpm 10.6.0**, and **Docker** (or local Postgres 14+):
+
+Package installation enforces Node.js **22.23.5+ on the 22.x line, or 24.5.0+**. These minimums provide OpenSSL 3.5 support; older Node releases are unsupported. The `22` selector follows newer 22.x releases without a repository edit; CI resolves the latest matching release. The release image keeps its verified base digest for reproducible builds. The minimum is a security floor, not an exact version pin.
 
 ```bash
 pnpm install

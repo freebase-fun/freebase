@@ -1,6 +1,7 @@
 .git
 .github
 scripts
+!scripts/check-tls-capability.ts
 .cursor
 .vscode
 node_modules

@@ -34,8 +34,10 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .node-version
+          check-latest: true
           cache: pnpm
+      - run: node scripts/check-tls-capability.ts
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm build
