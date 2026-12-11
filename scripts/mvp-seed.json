@@ -1,6 +1,6 @@
 {
   "admin": {
-    "email": "admin@freebase.local",
+    "email": "admin@example.com",
     "password": "admin-dev-password"
   },
   "users": [
