@@ -20,11 +20,9 @@ import { ComingSoonWidget } from './components/widgets/ComingSoonWidget';
 import { LoginSignupWidget } from './components/widgets/LoginSignupWidget';
 import { useAdminShellProps } from './hooks/useAdminShellProps';
 import { DataPage } from './pages/DataPage';
-import { FilesPage } from './pages/FilesPage';
 import { PermissionsPage } from './pages/PermissionsPage';
 import { SchemaPage } from './pages/SchemaPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { UsersPage } from './pages/UsersPage';
 import { WebhooksPage } from './pages/WebhooksPage';
 import { queryClient } from './query-client';
 import { useAuthStore } from './state/auth-store';
@@ -283,52 +281,16 @@ const schemaRoute = createRoute({
 const filesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/files',
-  validateSearch: (search: Record<string, unknown>): { fileId?: string } => {
-    const fileId = optionalString(search.fileId);
-    return fileId ? { fileId } : {};
-  },
   component: function FilesRouteComponent() {
-    const navigate = useNavigate();
-    const { fileId } = filesRoute.useSearch();
-    return (
-      <RequireAuth>
-        <FilesPage
-          fileId={fileId}
-          onSelectFile={(nextFileId) => {
-            void navigate({
-              to: '/files',
-              search: nextFileId ? { fileId: nextFileId } : {},
-            });
-          }}
-        />
-      </RequireAuth>
-    );
+    return <Navigate to="/data" search={{ table: 'system_files' }} replace />;
   },
 });
 
 const usersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/users',
-  validateSearch: (search: Record<string, unknown>): { userId?: string } => {
-    const userId = optionalString(search.userId);
-    return userId ? { userId } : {};
-  },
   component: function UsersRouteComponent() {
-    const navigate = useNavigate();
-    const { userId } = usersRoute.useSearch();
-    return (
-      <RequireAuth>
-        <UsersPage
-          userId={userId}
-          onSelectUser={(nextUserId) => {
-            void navigate({
-              to: '/users',
-              search: nextUserId ? { userId: nextUserId } : {},
-            });
-          }}
-        />
-      </RequireAuth>
-    );
+    return <Navigate to="/data" search={{ table: 'system_users' }} replace />;
   },
 });
 
