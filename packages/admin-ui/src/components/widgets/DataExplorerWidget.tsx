@@ -17,16 +17,19 @@ import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import { Button } from '@ds/components/primitives/Button';
 import { Chip } from '@ds/components/primitives/Chip';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
+import { DropZone } from '@ds/components/primitives/DropZone';
 import { DropdownItem } from '@ds/components/primitives/DropdownMenu';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Popover } from '@ds/components/primitives/Popover';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import { Spinner } from '@ds/components/primitives/Spinner';
+import { Text } from '@ds/components/primitives/Text';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchFileContentBlob, uploadFile } from '../../api/files';
 import { queryKeys } from '../../api/query-keys';
 import {
   deleteRecord,
@@ -40,9 +43,15 @@ import type {
   ListResponse,
   ManagedColumnMetadata,
   ManagedTableMetadata,
+  SystemFileRecord,
+  SystemUserRecord,
   TableUiConfig,
 } from '../../api/types';
+import { useAuthStore } from '../../state/auth-store';
+import { useNotificationsStore } from '../../state/notifications-store';
 import { DataCellValue, formatScalarValue } from '../displays/DataCellValue';
+import { FileThumbnail } from '../displays/FileQuickPreview';
+import { UserAvatar } from '../displays/UserAvatar';
 import { DataCellMenu } from '../inputs/DataCellMenu';
 import { InlineCellEditor } from '../inputs/InlineCellEditor';
 import { SchemaRelationshipModal } from '../inputs/SchemaRelationshipModal';
@@ -58,6 +67,7 @@ export interface DataExplorerWidgetProps {
   onNavigateTable: (targetTable: string, targetFilter?: string) => void;
   onOpenCreateRow: () => void;
   onOpenEditRow: (row: Record<string, unknown>) => void;
+  onOpenPreviewFile?: (file: SystemFileRecord) => void;
   onCloseRowInspector?: () => void;
   onRequestRenameTable?: (tableName: string) => void;
   onRequestDeleteTable?: (tableName: string) => void;
@@ -72,7 +82,6 @@ const EXTENSIBLE_SYSTEM_TABLES = new Set([
 ]);
 
 const NO_DIRECT_INSERT_TABLES = new Set([
-  'system_files',
   'system_api_tokens',
   'system_settings',
   'system_tables',
@@ -374,17 +383,24 @@ export function DataExplorerWidget({
   onNavigateTable,
   onOpenCreateRow,
   onOpenEditRow,
+  onOpenPreviewFile,
   onCloseRowInspector,
   onRequestRenameTable,
   onRequestDeleteTable,
 }: DataExplorerWidgetProps) {
   const queryClient = useQueryClient();
+  const signedInUserId = useAuthStore((s) => s.user?.id);
+  const dragDepthRef = useRef(0);
+
+  const isFilesTable = table.name === 'system_files';
+  const isUsersTable = table.name === 'system_users';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sort, setSort] = useState<string | undefined>(undefined);
   const [offset, setOffset] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   const [columnModalState, setColumnModalState] = useState<
     { mode: 'create' } | { mode: 'edit'; column: ManagedColumnMetadata } | null
@@ -407,7 +423,107 @@ export function DataExplorerWidget({
     setPendingFieldDelete(null);
     setBulkDeleteOpen(false);
     setTableMenuOpen(false);
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
   }, [table.name]);
+
+  const uploadMutation = useMutation({
+    mutationFn: async (incomingFiles: File[]) => {
+      const uploaded: SystemFileRecord[] = [];
+      for (const item of incomingFiles) {
+        uploaded.push(await uploadFile({ file: item }));
+      }
+      return uploaded;
+    },
+    onSuccess: async (uploaded) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.files() }),
+      ]);
+      const latest = uploaded.at(-1);
+      if (latest) {
+        onOpenEditRow(latest);
+      }
+      useNotificationsStore.getState().pushNotification({
+        id: 'files-upload',
+        variant: 'info',
+        message:
+          uploaded.length === 1 && latest
+            ? `Uploaded ${latest.original_filename}.`
+            : `Uploaded ${uploaded.length} files.`,
+      });
+    },
+    onError: (err: unknown) => {
+      useNotificationsStore.getState().pushNotification({
+        id: 'files-upload',
+        variant: 'warning',
+        message:
+          err instanceof Error ? `Upload failed: ${err.message}` : 'File upload failed.',
+      });
+    },
+  });
+
+  const handleDownloadFile = useCallback(async (file: SystemFileRecord) => {
+    try {
+      const blob = await fetchFileContentBlob(file.id, true);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.original_filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-download-error',
+        variant: 'warning',
+        message:
+          err instanceof Error ? `Download failed: ${err.message}` : 'Download failed.',
+      });
+    }
+  }, []);
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!isFilesTable || !e.dataTransfer.types.includes('Files')) {
+      return;
+    }
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!isFilesTable || !e.dataTransfer.types.includes('Files')) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!isFilesTable || !e.dataTransfer.types.includes('Files')) {
+      return;
+    }
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!isFilesTable) {
+      return;
+    }
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const dropped = Array.from(e.dataTransfer.files);
+    if (dropped.length > 0 && !uploadMutation.isPending) {
+      uploadMutation.mutate(dropped);
+    }
+  };
 
   useEffect(() => {
     setOffset(0);
@@ -726,12 +842,35 @@ export function DataExplorerWidget({
     }
   };
 
+  const deletableSelectedIds = useMemo(() => {
+    const ids = Array.from(selectedIds);
+    if (isUsersTable && signedInUserId) {
+      return ids.filter((id) => id !== signedInUserId);
+    }
+    return ids;
+  }, [isUsersTable, selectedIds, signedInUserId]);
+
+  const invalidateAfterMutation = async () => {
+    const invalidations: Promise<void>[] = [
+      queryClient.invalidateQueries({
+        queryKey: ['table-rows', table.routePath],
+      }),
+    ];
+    if (isUsersTable) {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.users() }));
+    }
+    if (isFilesTable) {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.files() }));
+    }
+    await Promise.all(invalidations);
+  };
+
   const handleConfirmBulkDelete = async () => {
-    if (!singlePkCol || selectedIds.size === 0) {
+    if (!singlePkCol || deletableSelectedIds.length === 0) {
       return;
     }
     setActionError(null);
-    const ids = Array.from(selectedIds);
+    const ids = deletableSelectedIds;
     try {
       if (ids.length === 1 && ids[0]) {
         await deleteRecord(table.routePath, ids[0]);
@@ -741,9 +880,7 @@ export function DataExplorerWidget({
         });
       }
       setSelectedIds(new Set());
-      await queryClient.invalidateQueries({
-        queryKey: ['table-rows', table.routePath],
-      });
+      await invalidateAfterMutation();
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Failed to delete selected rows.',
@@ -765,7 +902,37 @@ export function DataExplorerWidget({
     onChangeFilter(JSON.stringify(clause));
   };
 
-  const tableColumns: DataColumn[] = visibleColumns.map<DataColumn>((col) => {
+  const leadingColumns: DataColumn[] = isFilesTable
+    ? [
+        {
+          key: '__preview',
+          label: 'Preview',
+          width: '56px',
+          render: (row) => (
+            <FileThumbnail
+              file={row as unknown as SystemFileRecord}
+              size="sm"
+              fit="cover"
+            />
+          ),
+        },
+      ]
+    : isUsersTable
+      ? [
+          {
+            key: '__avatar',
+            label: 'Avatar',
+            width: '56px',
+            render: (row) => (
+              <UserAvatar user={row as unknown as SystemUserRecord} size="sm" />
+            ),
+          },
+        ]
+      : [];
+
+  const tableColumns: DataColumn[] = [
+    ...leadingColumns,
+    ...visibleColumns.map<DataColumn>((col) => {
     const fk = table.foreignKeys.find(
       (f) => f.columns.length === 1 && f.columns[0] === col.name,
     );
@@ -825,9 +992,14 @@ export function DataExplorerWidget({
         const cellVal = row[col.name];
         const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
         const rowKey = getRowKey(row);
+        const isSelfProtectedField =
+          isUsersTable &&
+          rowPkId === signedInUserId &&
+          (col.name === 'is_admin' || col.name === 'status');
         const cellWritable =
           canUpdateRow &&
           !isLocked &&
+          !isSelfProtectedField &&
           isColumnWritableInForm(table, col, 'edit') &&
           (Boolean(rowPkId) || table.name === 'system_settings');
         const isEditingThisCell =
@@ -872,9 +1044,14 @@ export function DataExplorerWidget({
         const cellVal = row[col.name];
         const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
         const rowKey = getRowKey(row);
+        const isSelfProtectedField =
+          isUsersTable &&
+          rowPkId === signedInUserId &&
+          (col.name === 'is_admin' || col.name === 'status');
         const cellWritable =
           canUpdateRow &&
           !isLocked &&
+          !isSelfProtectedField &&
           isColumnWritableInForm(table, col, 'edit') &&
           (Boolean(rowPkId) || table.name === 'system_settings');
         const isEditingThisCell =
@@ -897,7 +1074,11 @@ export function DataExplorerWidget({
             canEditRow={
               canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
             }
-            canDeleteRow={canDeleteRow && Boolean(rowPkId)}
+            canDeleteRow={
+              canDeleteRow &&
+              Boolean(rowPkId) &&
+              !(isUsersTable && rowPkId === signedInUserId)
+            }
             onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
             onFilterByCell={handleFilterByCell}
             onNavigateForeignKey={
@@ -923,15 +1104,14 @@ export function DataExplorerWidget({
                 next.delete(rowPkId);
                 return next;
               });
-              await queryClient.invalidateQueries({
-                queryKey: ['table-rows', table.routePath],
-              });
+              await invalidateAfterMutation();
             }}
           />
         );
       },
     };
-  });
+  }),
+  ];
 
   const headerBadges =
     table.isView || table.isSystem ? (
@@ -943,18 +1123,82 @@ export function DataExplorerWidget({
       </>
     ) : undefined;
 
-  const canDeleteSelected = canDeleteRow && selectedIds.size > 0;
+  const selectedRows = rows.filter((row) => selectedIds.has(getRowKey(row)));
+  const singleSelectedRow = selectedRows.length === 1 ? selectedRows[0] : undefined;
+
+  const handleBulkDownload = async () => {
+    for (const row of selectedRows) {
+      await handleDownloadFile(row as unknown as SystemFileRecord);
+    }
+  };
+
+  const canDeleteSelected = canDeleteRow && deletableSelectedIds.length > 0;
+  const createRowTooltip = isFilesTable
+    ? 'Upload file'
+    : isUsersTable
+      ? 'New user or AI agent'
+      : 'Add row';
 
   const headerActions = (
     <>
+      {isFilesTable ? (
+        <>
+          <Tooltip
+            side="bottom"
+            content={
+              singleSelectedRow ? 'Preview file' : 'Select a file to preview'
+            }
+          >
+            <IconButton
+              icon="eye"
+              size="sm"
+              variant="ghost"
+              label={singleSelectedRow ? 'Preview file' : 'Select a file to preview'}
+              disabled={!singleSelectedRow}
+              onClick={() => {
+                if (singleSelectedRow) {
+                  onOpenPreviewFile?.(singleSelectedRow as unknown as SystemFileRecord);
+                }
+              }}
+            />
+          </Tooltip>
+
+          <Tooltip
+            side="bottom"
+            content={
+              selectedRows.length > 0
+                ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
+                : 'Select files to download'
+            }
+          >
+            <IconButton
+              icon="download"
+              size="sm"
+              variant="ghost"
+              label={
+                selectedRows.length > 0
+                  ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
+                  : 'Select files to download'
+              }
+              disabled={selectedRows.length === 0}
+              onClick={() => {
+                void handleBulkDownload();
+              }}
+            />
+          </Tooltip>
+        </>
+      ) : null}
+
       <Tooltip
         side="bottom"
         content={
           !canDeleteRow
             ? 'Rows cannot be deleted in this table'
-            : selectedIds.size === 0
-              ? 'Select rows to delete'
-              : `Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'row' : 'rows'}`
+            : isUsersTable && selectedIds.size > 0 && deletableSelectedIds.length === 0
+              ? 'Cannot delete your own active admin session'
+              : deletableSelectedIds.length === 0
+                ? 'Select rows to delete'
+                : `Delete ${deletableSelectedIds.length} selected ${deletableSelectedIds.length === 1 ? 'row' : 'rows'}`
         }
       >
         <IconButton
@@ -1011,7 +1255,7 @@ export function DataExplorerWidget({
         side="bottom"
         content={
           canCreateRow
-            ? 'Add row'
+            ? createRowTooltip
             : table.isView
               ? 'Views are read-only'
               : 'Rows cannot be inserted directly into this system table'
@@ -1021,7 +1265,7 @@ export function DataExplorerWidget({
           icon="plus"
           size="sm"
           variant="default"
-          label="Add row"
+          label={createRowTooltip}
           disabled={!canCreateRow}
           onClick={onOpenCreateRow}
         />
@@ -1113,7 +1357,13 @@ export function DataExplorerWidget({
   const hasActiveFilterOrSearch = Boolean(filter || trimmedSearch.length > 0);
 
   return (
-    <>
+    <div
+      className={styles.workspace}
+      onDragEnter={isFilesTable ? handleDragEnter : undefined}
+      onDragOver={isFilesTable ? handleDragOver : undefined}
+      onDragLeave={isFilesTable ? handleDragLeave : undefined}
+      onDrop={isFilesTable ? handleDrop : undefined}
+    >
       <ModuleWorkspace
         title={table.name}
         badges={headerBadges}
@@ -1206,7 +1456,11 @@ export function DataExplorerWidget({
                 onCloseRowInspector?.();
               }
             }}
-            onRowDoubleClick={onOpenEditRow}
+            onRowDoubleClick={
+              isFilesTable && onOpenPreviewFile
+                ? (row) => onOpenPreviewFile(row as unknown as SystemFileRecord)
+                : onOpenEditRow
+            }
             sortColumn={sortRule?.fieldId}
             sortDirection={sortRule?.direction}
             onSort={handleHeaderSortClick}
@@ -1214,35 +1468,65 @@ export function DataExplorerWidget({
             rows={rows}
             rowKey={getRowKey}
             emptyState={
-              <div className={styles.emptyState}>
-                <p className={styles.emptyTitle}>
-                  {hasActiveFilterOrSearch ? 'No matching rows' : 'No rows yet'}
-                </p>
-                <p className={styles.emptyDesc}>
-                  {hasActiveFilterOrSearch
-                    ? 'No rows matched your search or filter criteria.'
-                    : canCreateRow
-                      ? 'Click "+ Row" to insert the first row.'
-                      : 'This table currently has zero rows.'}
-                </p>
-                {hasActiveFilterOrSearch ? (
-                  <Button
-                    kind="info"
-                    outlined
-                    small
-                    onClick={() => {
-                      setSearchQuery('');
-                      onChangeFilter(undefined);
-                    }}
-                  >
-                    Clear search &amp; filter
-                  </Button>
-                ) : null}
-              </div>
+              isFilesTable && !hasActiveFilterOrSearch ? (
+                <div className={styles.emptyDropWrap}>
+                  <DropZone
+                    multiple
+                    disabled={uploadMutation.isPending}
+                    label={
+                      uploadMutation.isPending
+                        ? 'Adding to storage…'
+                        : 'Drop files here or click to add'
+                    }
+                    hint="Images, audio, video, PDFs, or any document"
+                    onFiles={(selected) => uploadMutation.mutate(selected)}
+                  />
+                </div>
+              ) : (
+                <div className={styles.emptyState}>
+                  <p className={styles.emptyTitle}>
+                    {hasActiveFilterOrSearch ? 'No matching rows' : 'No rows yet'}
+                  </p>
+                  <p className={styles.emptyDesc}>
+                    {hasActiveFilterOrSearch
+                      ? 'No rows matched your search or filter criteria.'
+                      : canCreateRow
+                        ? 'Click "+ Row" to insert the first row.'
+                        : 'This table currently has zero rows.'}
+                  </p>
+                  {hasActiveFilterOrSearch ? (
+                    <Button
+                      kind="info"
+                      outlined
+                      small
+                      onClick={() => {
+                        setSearchQuery('');
+                        onChangeFilter(undefined);
+                      }}
+                    >
+                      Clear search &amp; filter
+                    </Button>
+                  ) : null}
+                </div>
+              )
             }
           />
         )}
       </ModuleWorkspace>
+
+      {isFilesTable && isDraggingFiles ? (
+        <div className={styles.dragOverlay} aria-live="polite">
+          <div className={styles.dragOverlayCard}>
+            <span className={styles.dragOverlayIcon} aria-hidden>
+              <Icon name="upload-cloud" size={28} />
+            </span>
+            <Text preset="heading-lg">Drop files to add</Text>
+            <Text preset="body-sm" color="muted">
+              Release to add to Freebase storage
+            </Text>
+          </div>
+        </div>
+      ) : null}
 
       {columnModalState ? (
         <ErdTableEditorModal
@@ -1292,13 +1576,17 @@ export function DataExplorerWidget({
         <ConfirmDialog
           open
           onOpenChange={setBulkDeleteOpen}
-          title={`Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'row' : 'rows'}?`}
-          description={`This will permanently delete ${selectedIds.size} ${selectedIds.size === 1 ? 'record' : 'records'} from "${table.name}".`}
-          confirmLabel={`Delete ${selectedIds.size} ${selectedIds.size === 1 ? 'row' : 'rows'}`}
+          title={`Delete ${deletableSelectedIds.length} selected ${deletableSelectedIds.length === 1 ? 'row' : 'rows'}?`}
+          description={
+            selectedIds.size > deletableSelectedIds.length
+              ? `Your own active admin session will be skipped. This will permanently delete ${deletableSelectedIds.length} ${deletableSelectedIds.length === 1 ? 'record' : 'records'} from "${table.name}".`
+              : `This will permanently delete ${deletableSelectedIds.length} ${deletableSelectedIds.length === 1 ? 'record' : 'records'} from "${table.name}".`
+          }
+          confirmLabel={`Delete ${deletableSelectedIds.length} ${deletableSelectedIds.length === 1 ? 'row' : 'rows'}`}
           variant="destructive"
           onConfirm={handleConfirmBulkDelete}
         />
       ) : null}
-    </>
+    </div>
   );
 }
