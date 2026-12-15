@@ -29,11 +29,7 @@ import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  deleteFile,
-  fetchFileContentBlob,
-  getFileContentStreamUrl,
-} from '../api/files';
+import { deleteFile, fetchFileContentBlob, getFileContentStreamUrl } from '../api/files';
 import { queryKeys } from '../api/query-keys';
 import { deleteTable, fetchSchema, renameTable } from '../api/schema';
 import type { SystemFileRecord, SystemUserRecord } from '../api/types';

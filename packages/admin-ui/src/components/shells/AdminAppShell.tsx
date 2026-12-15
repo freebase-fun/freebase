@@ -15,12 +15,7 @@ import { useUiStore } from '../../state/ui-store';
 import styles from './AdminAppShell.module.css';
 
 export type AdminModuleId =
-  | 'data'
-  | 'schema'
-  | 'permissions'
-  | 'webhooks'
-  | 'settings'
-  | 'docs';
+  'data' | 'schema' | 'permissions' | 'webhooks' | 'settings' | 'docs';
 
 export interface AdminAppShellProps {
   activeModule: AdminModuleId;

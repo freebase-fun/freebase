@@ -933,184 +933,184 @@ export function DataExplorerWidget({
   const tableColumns: DataColumn[] = [
     ...leadingColumns,
     ...visibleColumns.map<DataColumn>((col) => {
-    const fk = table.foreignKeys.find(
-      (f) => f.columns.length === 1 && f.columns[0] === col.name,
-    );
-    const canEditThisCol = canManageColumns && !col.isPrimaryKey && !col.isSystem;
-    const isLocked = lockedColumnSet.has(col.name);
-    const canToggleLock = Boolean(
-      table.systemTableId && !col.isPrimaryKey && canUpdateRow,
-    );
+      const fk = table.foreignKeys.find(
+        (f) => f.columns.length === 1 && f.columns[0] === col.name,
+      );
+      const canEditThisCol = canManageColumns && !col.isPrimaryKey && !col.isSystem;
+      const isLocked = lockedColumnSet.has(col.name);
+      const canToggleLock = Boolean(
+        table.systemTableId && !col.isPrimaryKey && canUpdateRow,
+      );
 
-    return {
-      key: col.name,
-      label: col.name,
-      minWidth: '170px',
-      maxWidth: '280px',
-      sortable: true,
-      badge: col.isPrimaryKey ? 'PK' : fk ? 'FK' : undefined,
-      meta: compactTypeLabel(col),
-      locked: isLocked,
-      headerMenu:
-        canEditThisCol || canToggleLock
-          ? () => (
-              <>
-                {canToggleLock ? (
-                  <DropdownItem onClick={() => void handleToggleColumnLock(col.name)}>
-                    <Icon name={isLocked ? 'unlock' : 'lock'} size={14} />
-                    <span>
-                      {isLocked ? 'Unlock column in Studio' : 'Lock column in Studio'}
-                    </span>
-                  </DropdownItem>
-                ) : null}
-                {canEditThisCol ? (
-                  <>
-                    <DropdownItem
-                      onClick={() =>
-                        setColumnModalState({
-                          mode: 'edit',
-                          column: col,
-                        })
-                      }
-                    >
-                      <Icon name="edit-2" size={14} />
-                      <span>Edit column</span>
+      return {
+        key: col.name,
+        label: col.name,
+        minWidth: '170px',
+        maxWidth: '280px',
+        sortable: true,
+        badge: col.isPrimaryKey ? 'PK' : fk ? 'FK' : undefined,
+        meta: compactTypeLabel(col),
+        locked: isLocked,
+        headerMenu:
+          canEditThisCol || canToggleLock
+            ? () => (
+                <>
+                  {canToggleLock ? (
+                    <DropdownItem onClick={() => void handleToggleColumnLock(col.name)}>
+                      <Icon name={isLocked ? 'unlock' : 'lock'} size={14} />
+                      <span>
+                        {isLocked ? 'Unlock column in Studio' : 'Lock column in Studio'}
+                      </span>
                     </DropdownItem>
-                    <DropdownItem
-                      danger
-                      onClick={() => handleDeleteColumnRequest(col.name)}
-                    >
-                      <Icon name="trash-2" size={14} />
-                      <span>Delete column</span>
-                    </DropdownItem>
-                  </>
-                ) : null}
-              </>
-            )
-          : undefined,
-      render: (row) => {
-        const cellVal = row[col.name];
-        const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
-        const rowKey = getRowKey(row);
-        const isSelfProtectedField =
-          isUsersTable &&
-          rowPkId === signedInUserId &&
-          (col.name === 'is_admin' || col.name === 'status');
-        const cellWritable =
-          canUpdateRow &&
-          !isLocked &&
-          !isSelfProtectedField &&
-          isColumnWritableInForm(table, col, 'edit') &&
-          (Boolean(rowPkId) || table.name === 'system_settings');
-        const isEditingThisCell =
-          cellWritable &&
-          editingCell !== null &&
-          editingCell.rowKey === rowKey &&
-          editingCell.colName === col.name;
+                  ) : null}
+                  {canEditThisCol ? (
+                    <>
+                      <DropdownItem
+                        onClick={() =>
+                          setColumnModalState({
+                            mode: 'edit',
+                            column: col,
+                          })
+                        }
+                      >
+                        <Icon name="edit-2" size={14} />
+                        <span>Edit column</span>
+                      </DropdownItem>
+                      <DropdownItem
+                        danger
+                        onClick={() => handleDeleteColumnRequest(col.name)}
+                      >
+                        <Icon name="trash-2" size={14} />
+                        <span>Delete column</span>
+                      </DropdownItem>
+                    </>
+                  ) : null}
+                </>
+              )
+            : undefined,
+        render: (row) => {
+          const cellVal = row[col.name];
+          const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
+          const rowKey = getRowKey(row);
+          const isSelfProtectedField =
+            isUsersTable &&
+            rowPkId === signedInUserId &&
+            (col.name === 'is_admin' || col.name === 'status');
+          const cellWritable =
+            canUpdateRow &&
+            !isLocked &&
+            !isSelfProtectedField &&
+            isColumnWritableInForm(table, col, 'edit') &&
+            (Boolean(rowPkId) || table.name === 'system_settings');
+          const isEditingThisCell =
+            cellWritable &&
+            editingCell !== null &&
+            editingCell.rowKey === rowKey &&
+            editingCell.colName === col.name;
 
-        return (
-          <div
-            className={
-              cellWritable && !isEditingThisCell ? styles.cellValueEditable : undefined
-            }
-            title={
-              isLocked
-                ? 'Column is locked in Studio'
-                : cellWritable && !isEditingThisCell
-                  ? 'Click to edit'
-                  : undefined
-            }
-            onClick={() => {
-              if (cellWritable && !isEditingThisCell) {
-                setEditingCell({ rowKey, colName: col.name });
+          return (
+            <div
+              className={
+                cellWritable && !isEditingThisCell ? styles.cellValueEditable : undefined
               }
-            }}
-          >
-            {isEditingThisCell ? (
-              <InlineCellEditor
-                column={col}
-                value={cellVal}
-                onSave={(nextVal) => saveCellValue(rowPkId, col.name, nextVal)}
-                onCancel={() => setEditingCell(null)}
-                onError={(message) => setActionError(message)}
-              />
-            ) : (
-              <DataCellValue value={cellVal} column={col} foreignKey={fk} />
-            )}
-          </div>
-        );
-      },
-      cellMenu: (row) => {
-        const cellVal = row[col.name];
-        const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
-        const rowKey = getRowKey(row);
-        const isSelfProtectedField =
-          isUsersTable &&
-          rowPkId === signedInUserId &&
-          (col.name === 'is_admin' || col.name === 'status');
-        const cellWritable =
-          canUpdateRow &&
-          !isLocked &&
-          !isSelfProtectedField &&
-          isColumnWritableInForm(table, col, 'edit') &&
-          (Boolean(rowPkId) || table.name === 'system_settings');
-        const isEditingThisCell =
-          cellWritable &&
-          editingCell !== null &&
-          editingCell.rowKey === rowKey &&
-          editingCell.colName === col.name;
-
-        if (isEditingThisCell) {
-          return null;
-        }
-
-        return (
-          <DataCellMenu
-            column={col}
-            value={cellVal}
-            row={row}
-            foreignKey={fk}
-            canEditCell={cellWritable}
-            canEditRow={
-              canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
-            }
-            canDeleteRow={
-              canDeleteRow &&
-              Boolean(rowPkId) &&
-              !(isUsersTable && rowPkId === signedInUserId)
-            }
-            onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
-            onFilterByCell={handleFilterByCell}
-            onNavigateForeignKey={
-              fk
-                ? (refTable, refCol, fkVal) => {
-                    onNavigateTable(
-                      refTable,
-                      JSON.stringify({
-                        [refCol]: { _equals: fkVal },
-                      }),
-                    );
-                  }
-                : undefined
-            }
-            onEditRow={() => onOpenEditRow(row)}
-            onDeleteRow={async () => {
-              await deleteRecord(table.routePath, rowPkId);
-              setSelectedIds((prev) => {
-                if (!prev.has(rowPkId)) {
-                  return prev;
+              title={
+                isLocked
+                  ? 'Column is locked in Studio'
+                  : cellWritable && !isEditingThisCell
+                    ? 'Click to edit'
+                    : undefined
+              }
+              onClick={() => {
+                if (cellWritable && !isEditingThisCell) {
+                  setEditingCell({ rowKey, colName: col.name });
                 }
-                const next = new Set(prev);
-                next.delete(rowPkId);
-                return next;
-              });
-              await invalidateAfterMutation();
-            }}
-          />
-        );
-      },
-    };
-  }),
+              }}
+            >
+              {isEditingThisCell ? (
+                <InlineCellEditor
+                  column={col}
+                  value={cellVal}
+                  onSave={(nextVal) => saveCellValue(rowPkId, col.name, nextVal)}
+                  onCancel={() => setEditingCell(null)}
+                  onError={(message) => setActionError(message)}
+                />
+              ) : (
+                <DataCellValue value={cellVal} column={col} foreignKey={fk} />
+              )}
+            </div>
+          );
+        },
+        cellMenu: (row) => {
+          const cellVal = row[col.name];
+          const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
+          const rowKey = getRowKey(row);
+          const isSelfProtectedField =
+            isUsersTable &&
+            rowPkId === signedInUserId &&
+            (col.name === 'is_admin' || col.name === 'status');
+          const cellWritable =
+            canUpdateRow &&
+            !isLocked &&
+            !isSelfProtectedField &&
+            isColumnWritableInForm(table, col, 'edit') &&
+            (Boolean(rowPkId) || table.name === 'system_settings');
+          const isEditingThisCell =
+            cellWritable &&
+            editingCell !== null &&
+            editingCell.rowKey === rowKey &&
+            editingCell.colName === col.name;
+
+          if (isEditingThisCell) {
+            return null;
+          }
+
+          return (
+            <DataCellMenu
+              column={col}
+              value={cellVal}
+              row={row}
+              foreignKey={fk}
+              canEditCell={cellWritable}
+              canEditRow={
+                canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
+              }
+              canDeleteRow={
+                canDeleteRow &&
+                Boolean(rowPkId) &&
+                !(isUsersTable && rowPkId === signedInUserId)
+              }
+              onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
+              onFilterByCell={handleFilterByCell}
+              onNavigateForeignKey={
+                fk
+                  ? (refTable, refCol, fkVal) => {
+                      onNavigateTable(
+                        refTable,
+                        JSON.stringify({
+                          [refCol]: { _equals: fkVal },
+                        }),
+                      );
+                    }
+                  : undefined
+              }
+              onEditRow={() => onOpenEditRow(row)}
+              onDeleteRow={async () => {
+                await deleteRecord(table.routePath, rowPkId);
+                setSelectedIds((prev) => {
+                  if (!prev.has(rowPkId)) {
+                    return prev;
+                  }
+                  const next = new Set(prev);
+                  next.delete(rowPkId);
+                  return next;
+                });
+                await invalidateAfterMutation();
+              }}
+            />
+          );
+        },
+      };
+    }),
   ];
 
   const headerBadges =
@@ -1145,9 +1145,7 @@ export function DataExplorerWidget({
         <>
           <Tooltip
             side="bottom"
-            content={
-              singleSelectedRow ? 'Preview file' : 'Select a file to preview'
-            }
+            content={singleSelectedRow ? 'Preview file' : 'Select a file to preview'}
           >
             <IconButton
               icon="eye"

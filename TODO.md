@@ -58,11 +58,11 @@ AI Instructions:
   - [ ] "Request access" flow on invite-only login (emails an admin)
   - [ ] Full login card redesign polish
 - [ ] Content — table-style data browsing & editing
-  - [ ] Collapse Files and Users modules into Data
-    - [ ] Bring Files thumbnails, upload modal, drag-and-drop, bulk download, rich inspector, and full-screen preview into Data
-    - [ ] Bring Users avatars, create user/AI agent modal, self-lockout guards, and rich inspector into Data
-    - [ ] Remove standalone Files and Users modules, routes, and nav items
-    - [ ] Verify build, lint, and push branch upstream
+  - [x] Collapse Files and Users modules into Data
+    - [x] Bring Files thumbnails, upload modal, drag-and-drop, bulk download, rich inspector, and full-screen preview into Data
+    - [x] Bring Users avatars, create user/AI agent modal, self-lockout guards, and rich inspector into Data
+    - [x] Remove standalone Files and Users modules, routes, and nav items
+    - [x] Verify build, lint, and push branch upstream
 - [ ] Roles and Policies
 - [ ] Webhooks
 - [ ] Settings
