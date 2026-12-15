@@ -1,3 +1,4 @@
+import { FocusPointOverlay } from '@ds/components/containers/FocusPoint';
 import type {
   CollectionSortField,
   CollectionSortRule,
@@ -23,17 +24,30 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Input } from '@ds/components/primitives/Input';
 import { Spinner } from '@ds/components/primitives/Spinner';
+import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import {
+  deleteFile,
+  fetchFileContentBlob,
+  getFileContentStreamUrl,
+} from '../api/files';
 import { queryKeys } from '../api/query-keys';
 import { deleteTable, fetchSchema, renameTable } from '../api/schema';
-import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
+import type { SystemFileRecord, SystemUserRecord } from '../api/types';
+import { FileQuickPreview } from '../components/displays/FileQuickPreview';
+import { CreateUserModal } from '../components/inputs/CreateUserModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
+import { CreateFileModal } from '../components/widgets/CreateFileModal';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
+import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
 import { ErdTableEditorModal } from '../components/widgets/ErdTableEditorModal';
+import { FileMetadataForm } from '../components/widgets/FileMetadataForm';
+import { UsersWorkspaceWidget } from '../components/widgets/UsersWorkspaceWidget';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
+import { useNotificationsStore } from '../state/notifications-store';
 import { useUiStore } from '../state/ui-store';
 import styles from './DataPage.module.css';
 
@@ -109,6 +123,12 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
   const [pendingDeleteTable, setPendingDeleteTable] = useState<string | null>(null);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [createFileOpen, setCreateFileOpen] = useState(false);
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [previewFile, setPreviewFile] = useState<SystemFileRecord | null>(null);
+  const [overlayDownloading, setOverlayDownloading] = useState(false);
+  const [overlayCopiedUrl, setOverlayCopiedUrl] = useState(false);
+  const [overlayDeleteOpen, setOverlayDeleteOpen] = useState(false);
 
   const openCreateDialog = () => {
     setCreateDialogOpen(true);
@@ -116,7 +136,82 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
 
   useEffect(() => {
     setDrawerState(null);
+    setPreviewFile(null);
+    setOverlayDeleteOpen(false);
   }, [activeTable?.name]);
+
+  const overlayDeleteMutation = useMutation({
+    mutationFn: (target: SystemFileRecord) => deleteFile(target.id),
+    onSuccess: async (_data, target) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.files() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/files'] }),
+      ]);
+      setOverlayDeleteOpen(false);
+      setPreviewFile(null);
+      setDrawerState((prev) =>
+        prev?.mode === 'edit' && prev.row.id === target.id ? null : prev,
+      );
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-delete',
+        variant: 'info',
+        message: `Deleted ${target.original_filename}.`,
+      });
+    },
+    onError: (err: unknown) => {
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-delete',
+        variant: 'warning',
+        message:
+          err instanceof Error
+            ? `Failed to delete file: ${err.message}`
+            : 'Failed to delete file.',
+      });
+    },
+  });
+
+  const handleOverlayDownload = async (file: SystemFileRecord) => {
+    setOverlayDownloading(true);
+    try {
+      const blob = await fetchFileContentBlob(file.id, true);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.original_filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-download-error',
+        variant: 'warning',
+        message:
+          err instanceof Error ? `Download failed: ${err.message}` : 'Download failed.',
+      });
+    } finally {
+      setOverlayDownloading(false);
+    }
+  };
+
+  const handleOverlayCopyUrl = async (file: SystemFileRecord) => {
+    try {
+      await navigator.clipboard.writeText(getFileContentStreamUrl(file.id));
+      setOverlayCopiedUrl(true);
+      window.setTimeout(() => setOverlayCopiedUrl(false), 2000);
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-copy-url',
+        variant: 'info',
+        message: 'Copied file content URL to clipboard.',
+      });
+    } catch {
+      useNotificationsStore.getState().pushNotification({
+        id: 'file-copy-url',
+        variant: 'warning',
+        message: 'Clipboard write was blocked by the browser.',
+      });
+    }
+  };
 
   const openRenameDialog = (targetName: string) => {
     setRenameTarget(targetName);
@@ -324,10 +419,84 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
 
   const inspectorOpen = drawerState !== null && activeTable !== undefined;
 
+  const isFilesEdit =
+    drawerState?.mode === 'edit' && activeTable?.name === 'system_files';
+  const isUsersEdit =
+    drawerState?.mode === 'edit' && activeTable?.name === 'system_users';
+
+  const editingFile = isFilesEdit
+    ? (drawerState.row as unknown as SystemFileRecord)
+    : null;
+  const editingUser = isUsersEdit
+    ? (drawerState.row as unknown as SystemUserRecord)
+    : null;
+
+  const inspectorTitle = editingFile
+    ? editingFile.title?.trim() || editingFile.original_filename
+    : editingUser
+      ? (editingUser.email ?? editingUser.id.slice(0, 8))
+      : undefined;
+
+  const focusOverlayNode = previewFile ? (
+    <FocusPointOverlay
+      open
+      fullWidth
+      backLabel="Back to system_files"
+      ariaLabel={`Preview ${previewFile.title ?? previewFile.original_filename}`}
+      onClose={() => setPreviewFile(null)}
+      headerActions={
+        <div className={styles.overlayActions}>
+          <Tooltip
+            content={overlayDownloading ? 'Downloading…' : 'Download file'}
+            side="bottom"
+          >
+            <IconButton
+              icon="download"
+              size="sm"
+              variant="ghost"
+              disabled={overlayDownloading}
+              label={overlayDownloading ? 'Downloading…' : 'Download file'}
+              onClick={() => {
+                void handleOverlayDownload(previewFile);
+              }}
+            />
+          </Tooltip>
+          <Tooltip
+            content={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+            side="bottom"
+          >
+            <IconButton
+              icon={overlayCopiedUrl ? 'check' : 'copy'}
+              size="sm"
+              variant="ghost"
+              label={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+              onClick={() => {
+                void handleOverlayCopyUrl(previewFile);
+              }}
+            />
+          </Tooltip>
+          <Tooltip content="Delete file" side="bottom">
+            <IconButton
+              icon="trash-2"
+              size="sm"
+              variant="ghost"
+              disabled={overlayDeleteMutation.isPending}
+              label="Delete file"
+              onClick={() => setOverlayDeleteOpen(true)}
+            />
+          </Tooltip>
+        </div>
+      }
+    >
+      <FileQuickPreview file={previewFile} />
+    </FocusPointOverlay>
+  ) : undefined;
+
   return (
     <AdminAppShell
       {...shellProps}
       sideBar={sideBarContent}
+      inspectorTitle={inspectorTitle}
       inspectorOpen={inspectorOpen}
       onInspectorOpenChange={(open) => {
         if (!open) {
@@ -345,6 +514,7 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
             ]
           : undefined
       }
+      focusOverlay={focusOverlayNode}
       topBarBanner={
         pageError ? (
           <AlertBanner variant="warning" onDismiss={() => setPageError(null)}>
@@ -367,7 +537,36 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         ) : undefined
       }
       inspector={
-        drawerState && activeTable ? (
+        editingFile ? (
+          <FileMetadataForm
+            file={editingFile}
+            onOpenPreview={() => setPreviewFile(editingFile)}
+            onUpdated={(updated) =>
+              setDrawerState({
+                mode: 'edit',
+                row: updated as unknown as Record<string, unknown>,
+              })
+            }
+            onDeleted={(deletedId) => {
+              setDrawerState(null);
+              if (previewFile?.id === deletedId) {
+                setPreviewFile(null);
+              }
+            }}
+          />
+        ) : editingUser ? (
+          <UsersWorkspaceWidget
+            user={editingUser}
+            isLoading={false}
+            onUserUpdated={(updated) =>
+              setDrawerState({
+                mode: 'edit',
+                row: updated as unknown as Record<string, unknown>,
+              })
+            }
+            onUserDeleted={() => setDrawerState(null)}
+          />
+        ) : drawerState && activeTable ? (
           <DataRowFormDrawer
             table={activeTable}
             mode={drawerState.mode}
@@ -388,8 +587,17 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
           onNavigateTable={(targetTable, targetFilter) =>
             onSelectTable(targetTable, targetFilter)
           }
-          onOpenCreateRow={() => setDrawerState({ mode: 'create' })}
+          onOpenCreateRow={() => {
+            if (activeTable.name === 'system_files') {
+              setCreateFileOpen(true);
+            } else if (activeTable.name === 'system_users') {
+              setCreateUserOpen(true);
+            } else {
+              setDrawerState({ mode: 'create' });
+            }
+          }}
           onOpenEditRow={(row) => setDrawerState({ mode: 'edit', row })}
+          onOpenPreviewFile={(file) => setPreviewFile(file)}
           onCloseRowInspector={() =>
             setDrawerState((prev) => (prev?.mode === 'edit' ? null : prev))
           }
@@ -414,6 +622,46 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         }
         onCreated={(created) => {
           onSelectTable(created.name);
+        }}
+      />
+
+      <CreateFileModal
+        open={createFileOpen}
+        onOpenChange={setCreateFileOpen}
+        onCreated={(created) => {
+          setDrawerState({
+            mode: 'edit',
+            row: created as unknown as Record<string, unknown>,
+          });
+        }}
+      />
+
+      <CreateUserModal
+        open={createUserOpen}
+        onOpenChange={setCreateUserOpen}
+        onCreated={(created) => {
+          setDrawerState({
+            mode: 'edit',
+            row: created as unknown as Record<string, unknown>,
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={overlayDeleteOpen && Boolean(previewFile)}
+        onOpenChange={setOverlayDeleteOpen}
+        title="Delete file?"
+        description={
+          previewFile
+            ? `Permanently delete "${previewFile.original_filename}" from ${previewFile.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete file"
+        variant="destructive"
+        onConfirm={async () => {
+          if (previewFile) {
+            await overlayDeleteMutation.mutateAsync(previewFile);
+          }
         }}
       />
 
