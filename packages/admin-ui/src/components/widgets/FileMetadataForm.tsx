@@ -20,6 +20,7 @@ export { formatHumanBytes };
 export interface FileMetadataFormProps {
   file: SystemFileRecord;
   onOpenPreview?: () => void;
+  onUpdated?: (updated: SystemFileRecord) => void;
   onDeleted: (deletedId: string) => void;
 }
 
@@ -48,6 +49,7 @@ function formatTimestamp(iso: string): string {
 export function FileMetadataForm({
   file,
   onOpenPreview,
+  onUpdated,
   onDeleted,
 }: FileMetadataFormProps) {
   const queryClient = useQueryClient();
@@ -84,7 +86,11 @@ export function FileMetadataForm({
         variant: 'info',
         message: `Saved metadata for ${updated.original_filename}.`,
       });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.files() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/files'] }),
+      ]);
+      onUpdated?.(updated);
     },
     onError: (err: unknown) => {
       useNotificationsStore.getState().pushNotification({
@@ -106,7 +112,10 @@ export function FileMetadataForm({
         variant: 'info',
         message: `Deleted ${file.original_filename}.`,
       });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.files() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/files'] }),
+      ]);
       onDeleted(file.id);
     },
     onError: (err: unknown) => {

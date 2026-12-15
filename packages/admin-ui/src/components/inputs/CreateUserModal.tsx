@@ -88,7 +88,10 @@ export function CreateUserModal({ open, onOpenChange, onCreated }: CreateUserMod
         });
       }
 
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/users'] }),
+      ]);
       onCreated(created);
       onOpenChange(false);
     } catch (err) {

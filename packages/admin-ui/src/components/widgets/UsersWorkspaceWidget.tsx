@@ -43,7 +43,8 @@ export interface UsersWorkspaceWidgetProps {
   isLoading: boolean;
   loadError?: string | null;
   onRetryLoad?: () => void;
-  onCreateUserClick: () => void;
+  onCreateUserClick?: () => void;
+  onUserUpdated?: (updated: SystemUserRecord) => void;
   onUserDeleted: (deletedUserId: string) => void;
 }
 
@@ -90,6 +91,7 @@ export function UsersWorkspaceWidget({
   loadError,
   onRetryLoad,
   onCreateUserClick,
+  onUserUpdated,
   onUserDeleted,
 }: UsersWorkspaceWidgetProps) {
   const queryClient = useQueryClient();
@@ -288,13 +290,15 @@ export function UsersWorkspaceWidget({
         itemKey="users-empty"
         canEdit={false}
         extraActions={
-          <IconButton
-            icon="user-plus"
-            size="sm"
-            variant="ghost"
-            label="New user"
-            onClick={onCreateUserClick}
-          />
+          onCreateUserClick ? (
+            <IconButton
+              icon="user-plus"
+              size="sm"
+              variant="ghost"
+              label="New user"
+              onClick={onCreateUserClick}
+            />
+          ) : undefined
         }
         customBody={
           <div className={styles.emptyState}>
@@ -381,6 +385,7 @@ export function UsersWorkspaceWidget({
         setIsAdmin(updated.is_admin);
         setIsSuspended(updated.status === 'suspended');
         setNewPassword('');
+        onUserUpdated?.(updated);
       }
 
       stage = 'access';
@@ -420,6 +425,7 @@ export function UsersWorkspaceWidget({
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/users'] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.userRoles(user.id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.userPolicies(user.id) }),
       ]);
@@ -434,6 +440,7 @@ export function UsersWorkspaceWidget({
         setAccessError(message);
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.users() });
+      void queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/users'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.userRoles(user.id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.userPolicies(user.id) });
     } finally {
@@ -449,7 +456,10 @@ export function UsersWorkspaceWidget({
     try {
       const deletedId = user.id;
       await deleteUser(deletedId);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/users'] }),
+      ]);
       onUserDeleted(deletedId);
     } catch (err) {
       setAccountError(err instanceof Error ? err.message : 'Failed to delete user');
@@ -664,9 +674,14 @@ export function UsersWorkspaceWidget({
         );
       }
       setEmail(updated.email ?? '');
+      setAvatarFileId(updated.avatar_file_id ?? null);
       setIsAdmin(updated.is_admin);
       setIsSuspended(updated.status === 'suspended');
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users() });
+      onUserUpdated?.(updated);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/users'] }),
+      ]);
       return true;
     } catch (err) {
       setAccountError(err instanceof Error ? err.message : 'Failed to save JSON changes');

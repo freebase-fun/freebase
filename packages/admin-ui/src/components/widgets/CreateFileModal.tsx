@@ -111,7 +111,10 @@ export function CreateFileModal({ open, onOpenChange, onCreated }: CreateFileMod
       });
     },
     onSuccess: async (created) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.files() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.files() }),
+        queryClient.invalidateQueries({ queryKey: ['table-rows', '/system/files'] }),
+      ]);
       useNotificationsStore.getState().pushNotification({
         id: 'file-create',
         variant: 'info',
