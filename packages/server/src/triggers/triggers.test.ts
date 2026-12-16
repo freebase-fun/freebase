@@ -582,10 +582,7 @@ describe('SSRF protection on trigger target_url', () => {
     await expect(
       assertSafeOutboundDnsTarget('mixed.example.com', {
         lookupImpl: () =>
-          Promise.resolve([
-            { address: '93.184.216.34' },
-            { address: '10.0.0.12' },
-          ]),
+          Promise.resolve([{ address: '93.184.216.34' }, { address: '10.0.0.12' }]),
       }),
     ).rejects.toThrow(/disallowed private or internal IP/i);
 
@@ -628,10 +625,16 @@ describe('Direct webhooks: custom_headers & payload_template', () => {
 
     // Reject invalid shapes, names, duplicates, non-strings, and control chars
     expect(() => validateCustomHeaders(['not-an-object'])).toThrow(/plain JSON object/i);
-    expect(() => validateCustomHeaders({ 'Bad Header': 'val' })).toThrow(/Invalid HTTP header name/i);
-    expect(() => validateCustomHeaders({ 'X-Dup': 'a', 'x-dup': 'b' })).toThrow(/Duplicate header/i);
+    expect(() => validateCustomHeaders({ 'Bad Header': 'val' })).toThrow(
+      /Invalid HTTP header name/i,
+    );
+    expect(() => validateCustomHeaders({ 'X-Dup': 'a', 'x-dup': 'b' })).toThrow(
+      /Duplicate header/i,
+    );
     expect(() => validateCustomHeaders({ 'X-Num': 123 })).toThrow(/must be a string/i);
-    expect(() => validateCustomHeaders({ 'X-Inject': 'ok\r\nEvil: yes' })).toThrow(/control|newline/i);
+    expect(() => validateCustomHeaders({ 'X-Inject': 'ok\r\nEvil: yes' })).toThrow(
+      /control|newline/i,
+    );
   });
 
   it('resolves whole-value and inline $ENV.* references in custom_headers and fails on missing env vars', () => {
@@ -669,7 +672,9 @@ describe('Direct webhooks: custom_headers & payload_template', () => {
     expect(validatePayloadTemplate({ text: 'Hello {{data.record.id}}' })).toEqual({
       text: 'Hello {{data.record.id}}',
     });
-    expect(() => validatePayloadTemplate(['not-an-object'])).toThrow(/plain JSON object/i);
+    expect(() => validatePayloadTemplate(['not-an-object'])).toThrow(
+      /plain JSON object/i,
+    );
     expect(() => validatePayloadTemplate('raw-string')).toThrow(/plain JSON object/i);
   });
 

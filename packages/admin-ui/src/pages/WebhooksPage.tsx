@@ -396,9 +396,10 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry-error',
         variant: 'warning',
-        message: err instanceof Error
-          ? `${isReplay ? 'Replay' : 'Retry'} failed: ${err.message}`
-          : `${isReplay ? 'Replay' : 'Retry'} failed.`,
+        message:
+          err instanceof Error
+            ? `${isReplay ? 'Replay' : 'Retry'} failed: ${err.message}`
+            : `${isReplay ? 'Replay' : 'Retry'} failed.`,
       });
     } finally {
       setRetryingJob(false);
@@ -585,8 +586,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                   }
                   extraActions={(() => {
                     const isReplay = selectedJob.status === 'completed';
-                    const canRetryOrReplay =
-                      selectedJob.status === 'failed' || isReplay;
+                    const canRetryOrReplay = selectedJob.status === 'failed' || isReplay;
                     const actionLabel = retryingJob
                       ? isReplay
                         ? 'Replaying…'
@@ -641,9 +641,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                   selectedJobId={undefined}
                   onSelectJob={(job) => setSelectedJob(job)}
                   onJobUpdated={(updated) => {
-                    setSelectedJob((prev) =>
-                      prev?.id === updated.id ? updated : prev,
-                    );
+                    setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
                   }}
                   onJobDeleted={(deletedId) => {
                     setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));

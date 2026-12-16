@@ -154,12 +154,7 @@ export function TriggersBrowserWidget({
           }
           if (stat.failed_count > 0) {
             return (
-              <Chip
-                label={`${stat.failed_count} failed`}
-                tone="danger"
-                small
-                outlined
-              />
+              <Chip label={`${stat.failed_count} failed`} tone="danger" small outlined />
             );
           }
           const pct =
@@ -346,7 +341,10 @@ export function TriggersBrowserWidget({
                     ) : null}
                     {(() => {
                       const stat = statsByTriggerId?.get(trigger.id);
-                      if (!stat || (stat.success_count === 0 && stat.failed_count === 0)) {
+                      if (
+                        !stat ||
+                        (stat.success_count === 0 && stat.failed_count === 0)
+                      ) {
                         return null;
                       }
                       if (stat.failed_count > 0) {
@@ -363,14 +361,7 @@ export function TriggersBrowserWidget({
                         stat.success_rate !== null
                           ? Math.round(stat.success_rate * 100)
                           : 100;
-                      return (
-                        <Chip
-                          label={`${pct}% ok`}
-                          tone="success"
-                          small
-                          outlined
-                        />
-                      );
+                      return <Chip label={`${pct}% ok`} tone="success" small outlined />;
                     })()}
                   </div>
 

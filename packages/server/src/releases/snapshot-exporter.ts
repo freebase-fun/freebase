@@ -840,7 +840,8 @@ function normalizeColumnDefault(rawDefault: string, schemaName: string): string 
   return normalizeSchemaQualifiedExpression(rawDefault, schemaName);
 }
 
-const SECRET_LOOKING_HEADER_PATTERN = /(auth|token|secret|key|password|credential|cookie)/i;
+const SECRET_LOOKING_HEADER_PATTERN =
+  /(auth|token|secret|key|password|credential|cookie)/i;
 
 function isSecretLookingHeaderName(headerName: string): boolean {
   return SECRET_LOOKING_HEADER_PATTERN.test(headerName);

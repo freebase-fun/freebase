@@ -483,9 +483,7 @@ export function CreateTriggerModal({
                   role="radio"
                   aria-checked={isSelected}
                   disabled={submitting}
-                  className={
-                    isSelected ? styles.presetCardSelected : styles.presetCard
-                  }
+                  className={isSelected ? styles.presetCardSelected : styles.presetCard}
                   onClick={() => handleSelectPreset(item.id)}
                 >
                   <span className={styles.presetLabel}>{item.label}</span>
@@ -497,9 +495,7 @@ export function CreateTriggerModal({
           {activePreset?.helperNote ? (
             <div className={styles.presetHelperNote}>
               <span className={styles.presetHelperLabel}>Hatchet setup:</span>{' '}
-              <code className={styles.presetHelperCode}>
-                {activePreset.helperNote}
-              </code>
+              <code className={styles.presetHelperCode}>{activePreset.helperNote}</code>
             </div>
           ) : null}
         </div>

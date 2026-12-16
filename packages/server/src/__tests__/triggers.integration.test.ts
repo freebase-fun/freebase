@@ -2842,9 +2842,9 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .post(`/system/jobs/${job1Id}/retry`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(200);
-      expect(readBody<ApiItemResponse<SystemJobRow>>(replayCompletedRes).data.status).toBe(
-        'pending',
-      );
+      expect(
+        readBody<ApiItemResponse<SystemJobRow>>(replayCompletedRes).data.status,
+      ).toBe('pending');
       await waitForJobStatus(job1Id, 'completed');
 
       // Calling /retry on a 'running' job still returns 409 CONFLICT
@@ -3982,7 +3982,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(pingData.response_body).toEqual({ pong: true });
 
       const pingDelivery = await getReceiver().waitForDelivery(
-        (d) => d.path === '/hooks/phase1-ping' && d.headers['x-freebase-event'] === 'ping',
+        (d) =>
+          d.path === '/hooks/phase1-ping' && d.headers['x-freebase-event'] === 'ping',
       );
       expect(
         verifySignedWebhookSignature({
@@ -4012,8 +4013,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(sampleData.status_code).toBe(200);
 
       const sampleDelivery = await getReceiver().waitForDelivery(
-        (d) =>
-          d.path === '/hooks/phase1-ping' && d.envelope.event === 'data.create',
+        (d) => d.path === '/hooks/phase1-ping' && d.envelope.event === 'data.create',
       );
       expect(sampleDelivery.envelope.data.table).toBe('orders');
       expect(sampleDelivery.envelope.data.record).toBeDefined();
@@ -4069,8 +4069,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           .post('/system/login')
           .send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD })
           .expect(200);
-        const ssrfAdminToken = readBody<ApiItemResponse<LoginPayload>>(loginRes).data
-          .access_token;
+        const ssrfAdminToken =
+          readBody<ApiItemResponse<LoginPayload>>(loginRes).data.access_token;
 
         const ssrfTrigRes = await request(ssrfServer.app)
           .post('/system/triggers')
@@ -4093,7 +4093,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           .set('Authorization', `Bearer ${ssrfAdminToken}`)
           .send({ mode: 'ping' })
           .expect(200);
-        const ssrfPingData = readBody<ApiItemResponse<PingTriggerResult>>(ssrfPingRes).data;
+        const ssrfPingData =
+          readBody<ApiItemResponse<PingTriggerResult>>(ssrfPingRes).data;
         expect(ssrfPingData.ok).toBe(false);
         expect(ssrfPingData.status_code).toBeNull();
         expect(ssrfPingData.error).toBeTruthy();
@@ -4327,7 +4328,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .get('/system/openapi.json')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(200);
-      const openApiPaths = (openApiRes.body as { paths?: Record<string, unknown> }).paths ?? {};
+      const openApiPaths =
+        (openApiRes.body as { paths?: Record<string, unknown> }).paths ?? {};
       expect(openApiPaths).toHaveProperty('/system/triggers/stats');
       expect(openApiPaths).toHaveProperty('/system/triggers/{id}/stats');
       expect(openApiPaths).toHaveProperty('/system/triggers/{id}/ping');
@@ -4387,9 +4389,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             ],
           })
           .expect(201);
-        const restrictedPolicyId = readBody<ApiItemResponse<{ id: string }>>(
-          restrictedPolicyRes,
-        ).data.id;
+        const restrictedPolicyId =
+          readBody<ApiItemResponse<{ id: string }>>(restrictedPolicyRes).data.id;
 
         const restrictedUserRes = await request(server.app)
           .post('/system/users')
@@ -4400,9 +4401,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             kind: 'ai',
           })
           .expect(201);
-        const restrictedUserId = readBody<ApiItemResponse<{ id: string }>>(
-          restrictedUserRes,
-        ).data.id;
+        const restrictedUserId =
+          readBody<ApiItemResponse<{ id: string }>>(restrictedUserRes).data.id;
 
         await request(server.app)
           .post('/system/user_policies')
@@ -4485,9 +4485,9 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           .set('Authorization', `Bearer ${adminAccessToken}`)
           .send({ mode: 'sample' })
           .expect(200);
-        expect(
-          readBody<ApiItemResponse<{ ok: boolean }>>(pingSampleRes).data.ok,
-        ).toBe(true);
+        expect(readBody<ApiItemResponse<{ ok: boolean }>>(pingSampleRes).data.ok).toBe(
+          true,
+        );
 
         const allDeliveries = getReceiver().deliveriesForPath('/hooks/phase2-direct');
         const sampleDelivery = allDeliveries[allDeliveries.length - 1];
@@ -4520,9 +4520,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       }
       await sql`CREATE SCHEMA IF NOT EXISTS cb_test`.execute(server.dbClient.db);
 
-      const cbStorageDir = await mkdtemp(
-        path.join(os.tmpdir(), 'freebase-triggers-cb-'),
-      );
+      const cbStorageDir = await mkdtemp(path.join(os.tmpdir(), 'freebase-triggers-cb-'));
       const cbServer = await createFreebaseServer({
         config: {
           databaseUrl: pg.connectionString,
@@ -4701,9 +4699,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         >(trigCheck).data;
         expect(trigData.consecutive_failures).toBe(3);
         expect(trigData.paused_at).not.toBeNull();
-        expect(trigData.disabled_reason).toBe(
-          'Auto-paused after 3 consecutive failures',
-        );
+        expect(trigData.disabled_reason).toBe('Auto-paused after 3 consecutive failures');
 
         // Creating another row while paused must NOT enqueue a new job
         const jobsBefore = readBody<ApiListResponse<SystemJobRow>>(

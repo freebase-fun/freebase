@@ -16,8 +16,7 @@ export const queryKeys = {
   health: ['system-health'] as const,
   authConfig: ['system-auth-config'] as const,
   triggers: ['system-triggers'] as const,
-  triggerStats: (window: string = '24h') =>
-    ['system-triggers-stats', window] as const,
+  triggerStats: (window: string = '24h') => ['system-triggers-stats', window] as const,
   triggerStat: (triggerId: string, window: string = '24h') =>
     ['system-trigger-stat', triggerId, window] as const,
   jobs: (triggerId?: string) => ['system-jobs', triggerId ?? 'all'] as const,

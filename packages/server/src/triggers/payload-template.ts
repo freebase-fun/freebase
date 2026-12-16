@@ -32,18 +32,14 @@ function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
 
 export function isReservedWebhookHeaderName(headerName: string): boolean {
   const lower = headerName.toLowerCase();
-  return (
-    RESERVED_HEADER_NAMES.has(lower) || lower.startsWith(RESERVED_HEADER_PREFIX)
-  );
+  return RESERVED_HEADER_NAMES.has(lower) || lower.startsWith(RESERVED_HEADER_PREFIX);
 }
 
 function hasHeaderControlChars(value: string): boolean {
   return value.includes('\r') || value.includes('\n') || value.includes('\0');
 }
 
-export function validateCustomHeaders(
-  headers: unknown,
-): Record<string, string> | null {
+export function validateCustomHeaders(headers: unknown): Record<string, string> | null {
   if (headers === null || headers === undefined) {
     return null;
   }
@@ -153,10 +149,7 @@ export function validatePayloadTemplate(
   return template;
 }
 
-function lookupEnvelopePath(
-  envelope: Record<string, unknown>,
-  rawPath: string,
-): unknown {
+function lookupEnvelopePath(envelope: Record<string, unknown>, rawPath: string): unknown {
   const trimmed = rawPath.trim();
   if (trimmed.length === 0) {
     return undefined;
@@ -193,10 +186,7 @@ function lookupEnvelopePath(
   return current;
 }
 
-function renderTemplateNode(
-  node: unknown,
-  envelope: Record<string, unknown>,
-): unknown {
+function renderTemplateNode(node: unknown, envelope: Record<string, unknown>): unknown {
   if (typeof node === 'string') {
     const trimmed = node.trim();
     const standaloneMatch = STANDALONE_PLACEHOLDER_PATTERN.exec(trimmed);
@@ -209,27 +199,24 @@ function renderTemplateNode(
       return node;
     }
 
-    return node.replace(
-      EMBEDDED_PLACEHOLDER_PATTERN,
-      (_match, rawPath: string) => {
-        const resolved = lookupEnvelopePath(envelope, rawPath);
-        if (resolved === undefined || resolved === null) {
-          return '';
-        }
-        if (typeof resolved === 'object') {
-          return JSON.stringify(resolved);
-        }
-        if (
-          typeof resolved === 'string' ||
-          typeof resolved === 'number' ||
-          typeof resolved === 'boolean' ||
-          typeof resolved === 'bigint'
-        ) {
-          return String(resolved);
-        }
+    return node.replace(EMBEDDED_PLACEHOLDER_PATTERN, (_match, rawPath: string) => {
+      const resolved = lookupEnvelopePath(envelope, rawPath);
+      if (resolved === undefined || resolved === null) {
         return '';
-      },
-    );
+      }
+      if (typeof resolved === 'object') {
+        return JSON.stringify(resolved);
+      }
+      if (
+        typeof resolved === 'string' ||
+        typeof resolved === 'number' ||
+        typeof resolved === 'boolean' ||
+        typeof resolved === 'bigint'
+      ) {
+        return String(resolved);
+      }
+      return '';
+    });
   }
 
   if (Array.isArray(node)) {

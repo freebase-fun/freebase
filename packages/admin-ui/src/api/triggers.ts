@@ -179,7 +179,9 @@ export async function listJobs(params: ListJobsParams = {}): Promise<ListJobsRes
   const total =
     typeof rawTotal === 'number'
       ? rawTotal
-      : typeof rawTotal === 'string' && rawTotal.length > 0 && !Number.isNaN(Number(rawTotal))
+      : typeof rawTotal === 'string' &&
+          rawTotal.length > 0 &&
+          !Number.isNaN(Number(rawTotal))
         ? Number(rawTotal)
         : undefined;
 
@@ -200,9 +202,7 @@ export async function retryJob(id: string): Promise<SystemJobRecord> {
   return res.data;
 }
 
-export async function retryJobsByIds(
-  ids: readonly string[],
-): Promise<SystemJobRecord[]> {
+export async function retryJobsByIds(ids: readonly string[]): Promise<SystemJobRecord[]> {
   return Promise.all(ids.map((id) => retryJob(id)));
 }
 

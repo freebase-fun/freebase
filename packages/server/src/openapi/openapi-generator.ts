@@ -246,10 +246,7 @@ export function generateOpenApiDocument(
       isSystemTriggerStatsHourly ||
       isSystemEmails;
     const disallowDirectUpdate =
-      isSystemJobs ||
-      isSystemJobAttempts ||
-      isSystemTriggerStatsHourly ||
-      isSystemEmails;
+      isSystemJobs || isSystemJobAttempts || isSystemTriggerStatsHourly || isSystemEmails;
     const disallowDirectDelete = isSystemSettings || isSystemTables;
 
     const canRead = permissions ? tablePerms?.read.allowed === true : true;
@@ -2217,7 +2214,8 @@ function buildSystemTriggersPingPathItem(): Record<string, unknown> {
   return {
     post: {
       tags: ['Triggers & Automations'],
-      summary: 'Send a signed test ping (or Dev-only sample payload) to a trigger target_url',
+      summary:
+        'Send a signed test ping (or Dev-only sample payload) to a trigger target_url',
       parameters: [
         {
           name: 'id',

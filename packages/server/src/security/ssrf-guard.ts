@@ -84,27 +84,17 @@ export async function assertSafeOutboundDnsTarget(
     return;
   }
 
-  const lookupFn: DnsLookupFn =
-    options?.lookupImpl ??
-    ((h, opts) => lookup(h, opts));
+  const lookupFn: DnsLookupFn = options?.lookupImpl ?? ((h, opts) => lookup(h, opts));
 
   let records: ReadonlyArray<{ address: string }>;
   try {
     records = await lookupFn(host, { all: true, verbatim: true });
   } catch {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `Failed to resolve ${label} host`,
-      details,
-    );
+    throw new AppError('VALIDATION_ERROR', `Failed to resolve ${label} host`, details);
   }
 
   if (records.length === 0) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      `Failed to resolve ${label} host`,
-      details,
-    );
+    throw new AppError('VALIDATION_ERROR', `Failed to resolve ${label} host`, details);
   }
 
   for (const record of records) {

@@ -602,10 +602,7 @@ export function WebhooksWorkspaceWidget({
       if (!runAsUserId && trimmedEnv.length === 0) {
         return 'Select a user or enter a $ENV.VAR_NAME reference when Run As is set to user.';
       }
-      if (
-        trimmedEnv.length > 0 &&
-        !/^\$ENV\.[A-Za-z_][A-Za-z0-9_]*$/.test(trimmedEnv)
-      ) {
+      if (trimmedEnv.length > 0 && !/^\$ENV\.[A-Za-z_][A-Za-z0-9_]*$/.test(trimmedEnv)) {
         return 'Run As User Env must match $ENV.VAR_NAME.';
       }
     }
@@ -614,7 +611,11 @@ export function WebhooksWorkspaceWidget({
       return 'Max attempts must be an integer between 1 and 20.';
     }
     const parsedTimeout = Number(timeoutMs);
-    if (!Number.isInteger(parsedTimeout) || parsedTimeout < 500 || parsedTimeout > 30000) {
+    if (
+      !Number.isInteger(parsedTimeout) ||
+      parsedTimeout < 500 ||
+      parsedTimeout > 30000
+    ) {
       return 'Timeout must be an integer between 500 and 30000 ms.';
     }
     const parsedTtl = Number(tokenTtlSeconds);
@@ -797,9 +798,7 @@ export function WebhooksWorkspaceWidget({
         message: `Resumed webhook "${updated.name}".`,
       });
     } catch (err) {
-      setResumeError(
-        err instanceof Error ? err.message : 'Failed to resume webhook.',
-      );
+      setResumeError(err instanceof Error ? err.message : 'Failed to resume webhook.');
     } finally {
       setIsResuming(false);
     }
@@ -810,8 +809,7 @@ export function WebhooksWorkspaceWidget({
     [filteredJobs, selectedJobIds],
   );
   const retryableSelectedJobs = useMemo(
-    () =>
-      selectedJobs.filter((j) => j.status === 'failed' || j.status === 'completed'),
+    () => selectedJobs.filter((j) => j.status === 'failed' || j.status === 'completed'),
     [selectedJobs],
   );
   const deletableSelectedJobs = useMemo(
@@ -885,11 +883,7 @@ export function WebhooksWorkspaceWidget({
         onJobUpdated?.(updated);
       }
       setSelectedJobIds(new Set());
-      const actionNoun = allCompleted
-        ? 'replay'
-        : allFailed
-          ? 'retry'
-          : 'retry/replay';
+      const actionNoun = allCompleted ? 'replay' : allFailed ? 'retry' : 'retry/replay';
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry',
         variant: 'info',
@@ -1834,8 +1828,7 @@ export function WebhooksWorkspaceWidget({
           <div className={styles.pausedBannerRow}>
             <div className={styles.pausedBannerCopy}>
               <p className={styles.noticeText}>
-                {trigger.disabled_reason ??
-                  'Auto-paused after consecutive failures'}
+                {trigger.disabled_reason ?? 'Auto-paused after consecutive failures'}
               </p>
               <span className={styles.pausedMeta}>
                 {trigger.consecutive_failures}{' '}
@@ -1880,10 +1873,7 @@ export function WebhooksWorkspaceWidget({
         <div className={styles.healthGrid}>
           <div className={styles.statItem}>
             <span className={styles.statLabel}>Last fired</span>
-            <span
-              className={styles.statValue}
-              title={stat?.last_fired_at ?? undefined}
-            >
+            <span className={styles.statValue} title={stat?.last_fired_at ?? undefined}>
               {statsQuery.isPending
                 ? '…'
                 : stat?.last_fired_at
@@ -1918,9 +1908,7 @@ export function WebhooksWorkspaceWidget({
             <span className={styles.statLabel}>Failed</span>
             <span
               className={
-                stat && stat.failed_count > 0
-                  ? styles.statValueDanger
-                  : styles.statValue
+                stat && stat.failed_count > 0 ? styles.statValueDanger : styles.statValue
               }
             >
               {statsQuery.isPending ? '…' : stat ? String(stat.failed_count) : '0'}
@@ -2042,8 +2030,8 @@ export function WebhooksWorkspaceWidget({
       >
         <div className={`fb-base ${styles.pingModalBody}`}>
           <Text preset="body-sm" color="muted">
-            Sends a signed test event directly to this trigger&apos;s target URL
-            without queuing real workflow deliveries.
+            Sends a signed test event directly to this trigger&apos;s target URL without
+            queuing real workflow deliveries.
           </Text>
 
           <div className={styles.pingTargetPreview}>{trigger.target_url}</div>

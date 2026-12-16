@@ -158,7 +158,9 @@ export function FailedDeliveriesWidget({
             : `Queued retries for ${updatedJobs.length} failed jobs.`,
       });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to retry selected jobs.');
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to retry selected jobs.',
+      );
     } finally {
       setBusy(false);
     }
@@ -244,12 +246,7 @@ export function FailedDeliveriesWidget({
         render: (job) => (
           <div className={styles.statusErrorCell}>
             {job.last_status_code !== null ? (
-              <Chip
-                label={String(job.last_status_code)}
-                tone="danger"
-                small
-                outlined
-              />
+              <Chip label={String(job.last_status_code)} tone="danger" small outlined />
             ) : null}
             <span className={styles.errorText} title={job.last_error ?? undefined}>
               {job.last_error ?? '—'}
@@ -272,10 +269,7 @@ export function FailedDeliveriesWidget({
         label: 'Actions',
         width: '96px',
         render: (job) => (
-          <div
-            className={styles.rowActions}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className={styles.rowActions} onClick={(e) => e.stopPropagation()}>
             <Tooltip content="Retry job" side="bottom">
               <IconButton
                 icon="rotate-cw"

@@ -81,6 +81,7 @@ All new routes follow existing `AccessGate` rules (admin-only by default) and ar
 Sends a signed `ping` event (or Dev-only fake sample payload) directly to `target_url` without triggering real workflows. Runs through the same SSRF guard as normal deliveries.
 
 **Request**
+
 ```json
 {
   "mode": "ping" // "ping" (default) | "sample" (Dev only; 400 in production)
@@ -88,6 +89,7 @@ Sends a signed `ping` event (or Dev-only fake sample payload) directly to `targe
 ```
 
 **Response `200 OK`**
+
 ```json
 {
   "data": {
@@ -106,6 +108,7 @@ Sends a signed `ping` event (or Dev-only fake sample payload) directly to `targe
 Aggregates `system_trigger_stats_hourly` over `?window=24h|7d|30d` (default `24h`).
 
 **Response `200 OK`**
+
 ```json
 {
   "data": [
@@ -124,6 +127,7 @@ Aggregates `system_trigger_stats_hourly` over `?window=24h|7d|30d` (default `24h
 ### Retry History & Replay — `GET /system/jobs/:id/attempts` & `POST /system/jobs/:id/retry`
 
 **`GET /system/jobs/:id/attempts` → `200 OK`**
+
 ```json
 {
   "data": [
@@ -143,6 +147,7 @@ Aggregates `system_trigger_stats_hourly` over `?window=24h|7d|30d` (default `24h
 ```
 
 **`POST /system/jobs/:id/retry` (updated)**
+
 - Now accepts both `failed` **and** `completed` jobs (still returns `409 CONFLICT` for `pending` or `running`).
 - Keeps all prior rows in `system_job_attempts` and continues incrementing `attempt_number`.
 - Update MCP `retry_job` description accordingly.
@@ -159,11 +164,12 @@ Two optional fields on `system_triggers`:
   - Custom JSON object sent instead of the default `OutboundTriggerEnvelope`. When `null`, behavior is unchanged.
   - Placeholders mirror the envelope: `{{data.record.<column>}}`, `{{data.previous_record.<column>}}`, `{{data.table}}`, `{{data.action}}`, `{{event}}`, `{{occurred_at}}`, `{{trigger.name}}`, `{{actor.id}}`, etc. (plus dot-paths into JSONB columns like `{{data.record.metadata.tier}}`).
   - **Type preservation:** Standalone placeholder (`"amount": "{{data.record.total_cents}}"`) preserves native JSON types (number, boolean, array, object, `null`). Embedded in text (`"Order #{{data.record.id}}"`) stringifies cleanly (missing/null → `""`).
-  - **Policy safety:** `data.record` and `data.previous_record` are filtered and masked under `run_as` *before* rendering. Blocked columns resolve as missing.
+  - **Policy safety:** `data.record` and `data.previous_record` are filtered and masked under `run_as` _before_ rendering. Blocked columns resolve as missing.
   - **Signing:** `X-Freebase-Signature` and `X-Freebase-Signature-256` sign the final rendered body.
   - Pure path lookup only — no eval, loops, or arbitrary expressions.
 
 **Example (Slack)**
+
 ```json
 {
   "name": "Notify Slack on new order",
@@ -191,10 +197,10 @@ Two optional fields on `system_triggers`:
 
 ## 3. Environment Variables (Optional)
 
-| Env Var | Default | Purpose |
-| --- | --- | --- |
-| `TRIGGERS_STATS_FLUSH_INTERVAL_MS` | `15000` | Interval to flush in-memory stats tallies to Postgres. |
-| `TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` | `10` | Consecutive failed jobs before auto-pausing a trigger (`0` disables). |
+| Env Var                              | Default | Purpose                                                               |
+| ------------------------------------ | ------- | --------------------------------------------------------------------- |
+| `TRIGGERS_STATS_FLUSH_INTERVAL_MS`   | `15000` | Interval to flush in-memory stats tallies to Postgres.                |
+| `TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` | `10`    | Consecutive failed jobs before auto-pausing a trigger (`0` disables). |
 
 ---
 
@@ -221,6 +227,7 @@ Two optional fields on `system_triggers`:
 ## 6. Out of Scope (Webhooks 2.0)
 
 Explicitly parked in `TODO.md` → Post-V1 Roadmap:
+
 - Zero-downtime signing secret rotation (dual `v1=` grace window)
 - Pluggable bulk delivery adapter (batching events to Hatchet, S3, warehouses)
 - Self-serve / end-user webhooks capped at the creator's permissions

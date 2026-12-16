@@ -59,9 +59,7 @@ export function isReservedHeaderName(name: string): boolean {
   );
 }
 
-export function validateHeaderEntries(
-  entries: readonly HeaderEntry[],
-): string | null {
+export function validateHeaderEntries(entries: readonly HeaderEntry[]): string | null {
   const seen = new Set<string>();
   for (const entry of entries) {
     const trimmedKey = entry.key.trim();
@@ -150,9 +148,7 @@ export function validatePayloadTemplateJson(raw: string): string | null {
   }
 }
 
-export function parsePayloadTemplateJson(
-  raw: string,
-): Record<string, unknown> | null {
+export function parsePayloadTemplateJson(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
     return null;
@@ -223,11 +219,7 @@ export function DirectWebhookEditor({
     onChangeHeaders([...headers, createHeaderEntry()]);
   };
 
-  const handleUpdateHeader = (
-    id: string,
-    field: 'key' | 'value',
-    nextVal: string,
-  ) => {
+  const handleUpdateHeader = (id: string, field: 'key' | 'value', nextVal: string) => {
     onChangeHeaders(
       headers.map((row) => (row.id === id ? { ...row, [field]: nextVal } : row)),
     );
@@ -251,9 +243,7 @@ export function DirectWebhookEditor({
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const next =
-      payloadTemplateJson.slice(0, start) +
-      token +
-      payloadTemplateJson.slice(end);
+      payloadTemplateJson.slice(0, start) + token + payloadTemplateJson.slice(end);
     onChangePayloadTemplateJson(next);
     const caret = start + token.length;
     requestAnimationFrame(() => {
@@ -278,8 +268,7 @@ export function DirectWebhookEditor({
           ) : null}
 
           <span className={styles.hint}>
-            Extra HTTP headers sent on every delivery. Supports $ENV.VAR_NAME
-            references.
+            Extra HTTP headers sent on every delivery. Supports $ENV.VAR_NAME references.
           </span>
 
           {readOnly ? (
@@ -399,16 +388,14 @@ export function DirectWebhookEditor({
 
           {sectionMode === 'both' ? (
             <span className={styles.hint}>
-              Optional JSON object sent instead of the default Freebase envelope.
-              Leave blank for the standard envelope.
+              Optional JSON object sent instead of the default Freebase envelope. Leave
+              blank for the standard envelope.
             </span>
           ) : null}
 
           {readOnly ? (
             payloadTemplateJson.trim().length === 0 ? (
-              <div className={styles.emptyReadOnly}>
-                Using default Freebase envelope
-              </div>
+              <div className={styles.emptyReadOnly}>Using default Freebase envelope</div>
             ) : (
               <pre className={styles.readOnlyPre}>{payloadTemplateJson.trim()}</pre>
             )
@@ -439,7 +426,9 @@ export function DirectWebhookEditor({
                 rows={5}
                 spellCheck={false}
                 disabled={disabled}
-                placeholder={'{\n  "text": "New {{data.action}} on {{data.table}} (#{{data.record.id}})"\n}'}
+                placeholder={
+                  '{\n  "text": "New {{data.action}} on {{data.table}} (#{{data.record.id}})"\n}'
+                }
                 onChange={(e) => onChangePayloadTemplateJson(e.target.value)}
               />
 

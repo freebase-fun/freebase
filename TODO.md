@@ -74,9 +74,9 @@ AI Instructions:
       - [x] Buffer in memory, flush every 10–30 seconds (Best fit for Freebase)
       - [x] Each server counts finishes in memory (basically a tiny tally sheet).
       - [x] Every 15 seconds, it adds its tally to the hourly summary table in one quick write.
-            Why it works: 300 writes/sec drops to 1 write every 15 seconds. 
-                          Works cleanly with multiple servers too.
-                          Fast at 100 runs or 50 million runs.
+            Why it works: 300 writes/sec drops to 1 write every 15 seconds.
+            Works cleanly with multiple servers too.
+            Fast at 100 runs or 50 million runs.
     - [x] Keep full attempt-by-attempt retry history and allow replaying completed jobs
       - store each attempt in its own history table (status, latency, error, response)
       - let admins replay completed jobs without wiping past attempts

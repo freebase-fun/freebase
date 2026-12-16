@@ -308,7 +308,7 @@ Call Slack, Discord, or partner APIs directly without middleware by setting two 
 - **`payload_template` (`Record<string, unknown> | null`):** Custom JSON body sent instead of the default `OutboundTriggerEnvelope` (when `null`, behavior is unchanged).
   - **Placeholders:** Mirror the envelope with pure path lookup (`{{data.record.<column>}}`, `{{data.previous_record.<column>}}`, `{{data.table}}`, `{{data.action}}`, `{{event}}`, `{{occurred_at}}`, `{{trigger.name}}`, `{{actor.id}}`, plus dot-paths into JSONB columns like `{{data.record.metadata.tier}}`). No eval, loops, or arbitrary expressions.
   - **Native type preservation:** A standalone placeholder (`"amount": "{{data.record.total_cents}}"`) preserves its native JSON type (number, boolean, array, object, `null`). Embedded in a string (`"Order #{{data.record.id}}"`) it stringifies cleanly (missing or `null` becomes `""`).
-  - **Policy masking:** `data.record` and `data.previous_record` are filtered and masked under `run_as` *before* rendering, so blocked columns resolve as missing.
+  - **Policy masking:** `data.record` and `data.previous_record` are filtered and masked under `run_as` _before_ rendering, so blocked columns resolve as missing.
   - **Rendered body signing:** `X-Freebase-Signature` and `X-Freebase-Signature-256` always sign the final rendered JSON body.
 
 **Example (Slack Incoming Webhook):**

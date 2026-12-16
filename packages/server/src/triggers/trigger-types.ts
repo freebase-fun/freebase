@@ -225,10 +225,7 @@ export interface TriggerService {
   invokeAutomation(input: InvokeAutomationInput): Promise<InvokeAutomationResult>;
   retryJob(actor: RequestActor, jobId: string): Promise<SystemJobRow>;
   getJobAttempts(actor: RequestActor, jobId: string): Promise<SystemJobAttemptRow[]>;
-  getTriggerStatsAll(
-    actor: RequestActor,
-    window?: string,
-  ): Promise<TriggerHealthStats[]>;
+  getTriggerStatsAll(actor: RequestActor, window?: string): Promise<TriggerHealthStats[]>;
   getTriggerStatsById(
     actor: RequestActor,
     triggerId: string,

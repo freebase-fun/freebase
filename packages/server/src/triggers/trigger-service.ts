@@ -12,7 +12,11 @@ import type { KyselyExecutor } from '../db/database-types.js';
 import { AppError } from '../errors/app-error.js';
 import type { ServerPlugin, WriteLifecycleEvent } from '../plugins/server-plugin.js';
 import { compileFilterToSql } from '../query-engine/index.js';
-import type { ColumnSchema, SchemaRegistry, TableSchema } from '../schema/schema-types.js';
+import type {
+  ColumnSchema,
+  SchemaRegistry,
+  TableSchema,
+} from '../schema/schema-types.js';
 import {
   assertSafeOutboundDnsTarget,
   isDisallowedPrivateOrLocalHostname,
@@ -1562,7 +1566,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           : 'Failed to resolve trigger environment configuration',
       );
       const finishedAt = getNow();
-      const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
+      const durationMs = Math.max(
+        0,
+        Math.round(performance.now() - syncAttemptStartPerf),
+      );
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
         triggerId: triggerLookup.id,
@@ -1610,7 +1617,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     } catch (err) {
       const finishedAt = getNow();
       const completedIso = finishedAt.toISOString();
-      const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
+      const durationMs = Math.max(
+        0,
+        Math.round(performance.now() - syncAttemptStartPerf),
+      );
       if (isAbortOrTimeoutError(err)) {
         const timeoutMsg = 'Upstream automation endpoint timed out';
         await finalizeSyncJobOutcome(deps, schema, {
@@ -4249,8 +4259,7 @@ function normalizeTriggerStatsRow(
     failed_count: failedCount,
     success_rate:
       totalCount > 0 ? Math.round((successCount / totalCount) * 10000) / 10000 : null,
-    avg_duration_ms:
-      totalCount > 0 ? Math.round(totalDurationMs / totalCount) : null,
+    avg_duration_ms: totalCount > 0 ? Math.round(totalDurationMs / totalCount) : null,
   };
 }
 
