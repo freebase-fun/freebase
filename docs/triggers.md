@@ -31,37 +31,42 @@ Write / Auth / Cron / POST /system/automations/:idOrSlug
 
 ---
 
-## Database Schema (`system_triggers` & `system_jobs`)
+## Database Schema (`system_triggers`, `system_jobs`, Stats & Attempts)
 
-When `ENABLE_SYSTEM_TABLES=true` (default), the server bootstraps both tables and their indexes in `DATABASE_SCHEMA`:
+When `ENABLE_SYSTEM_TABLES=true` (default), the server bootstraps these tables and their indexes in `DATABASE_SCHEMA`:
 
 ### 1. `system_triggers` (`/system/triggers`)
 
 ```sql
 CREATE TABLE IF NOT EXISTS system_triggers (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name                text NOT NULL,
-  slug                text UNIQUE,
-  enabled             boolean NOT NULL DEFAULT true,
-  kind                text NOT NULL CHECK (kind IN ('data', 'auth', 'schedule', 'endpoint')),
-  table_name          text,
-  actions             text[],
-  filter              jsonb,
-  watch_columns       text[],
-  cron                text,
-  endpoint_auth       text NOT NULL DEFAULT 'policy' CHECK (endpoint_auth IN ('public', 'authenticated', 'policy', 'secret')),
-  endpoint_mode       text NOT NULL DEFAULT 'async' CHECK (endpoint_mode IN ('async', 'sync')),
-  webhook_secret_hash text,
-  run_as              text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
-  run_as_user_id      uuid REFERENCES system_users(id) ON DELETE SET NULL,
-  token_ttl_seconds   integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
-  target_url          text NOT NULL,
-  signing_secret      text NOT NULL,
-  max_attempts        integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
-  timeout_ms          integer NOT NULL DEFAULT 10000 CHECK (timeout_ms >= 500 AND timeout_ms <= 30000),
-  last_scheduled_at   timestamptz,
-  created_at          timestamptz NOT NULL DEFAULT now(),
-  updated_at          timestamptz NOT NULL DEFAULT now()
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name                 text NOT NULL,
+  slug                 text UNIQUE,
+  enabled              boolean NOT NULL DEFAULT true,
+  kind                 text NOT NULL CHECK (kind IN ('data', 'auth', 'schedule', 'endpoint')),
+  table_name           text,
+  actions              text[],
+  filter               jsonb,
+  watch_columns        text[],
+  cron                 text,
+  endpoint_auth        text NOT NULL DEFAULT 'policy' CHECK (endpoint_auth IN ('public', 'authenticated', 'policy', 'secret')),
+  endpoint_mode        text NOT NULL DEFAULT 'async' CHECK (endpoint_mode IN ('async', 'sync')),
+  webhook_secret_hash  text,
+  run_as               text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
+  run_as_user_id       uuid REFERENCES system_users(id) ON DELETE SET NULL,
+  token_ttl_seconds    integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
+  target_url           text NOT NULL,
+  signing_secret       text NOT NULL,
+  custom_headers       jsonb,
+  payload_template     jsonb,
+  max_attempts         integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
+  timeout_ms           integer NOT NULL DEFAULT 10000 CHECK (timeout_ms >= 500 AND timeout_ms <= 30000),
+  consecutive_failures integer NOT NULL DEFAULT 0,
+  paused_at            timestamptz,
+  disabled_reason      text,
+  last_scheduled_at    timestamptz,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now()
 );
 ```
 
@@ -103,16 +108,60 @@ CREATE TABLE IF NOT EXISTS system_jobs (
 - **Queue integrity guardrails:**
   - `GET /system/jobs` and `GET /system/jobs/:id` support standard filtering, sorting, and pagination under normal `AccessGate` rules (admin-only by default).
   - Direct `POST /system/jobs` and `PATCH /system/jobs*` return `400 BAD_REQUEST` (jobs are created only by triggers).
-  - `POST /system/jobs/:id/retry` resets a `"failed"` job back to `"pending"` (`attempts = 0`, `next_run_at = now()`, `last_error = null`) and wakes the worker immediately (`409 CONFLICT` if the job is not `"failed"`).
+  - `POST /system/jobs/:id/retry` resets a `"failed"` or `"completed"` job back to `"pending"` (`attempts = 0`, `next_run_at = now()`, `last_error = null`) and wakes the worker immediately (`409 CONFLICT` if the job is `"pending"` or `"running"`). Prior rows in `system_job_attempts` are preserved and `attempt_number` continues incrementing.
   - `DELETE /system/jobs/:id` and `DELETE /system/jobs?filter=...` clean up finished jobs, returning `409 CONFLICT` if any targeted job currently has `status = 'running'`.
+
+### 3. `system_trigger_stats_hourly`
+
+Stores hourly delivery rollups per trigger so health metrics survive `system_jobs` pruning and stay fast at high volume:
+
+```sql
+CREATE TABLE IF NOT EXISTS system_trigger_stats_hourly (
+  trigger_id        uuid NOT NULL REFERENCES system_triggers(id) ON DELETE CASCADE,
+  bucket_hour       timestamptz NOT NULL,
+  success_count     integer NOT NULL DEFAULT 0,
+  failed_count      integer NOT NULL DEFAULT 0,
+  total_duration_ms bigint NOT NULL DEFAULT 0,
+  last_fired_at     timestamptz,
+  PRIMARY KEY (trigger_id, bucket_hour)
+);
+```
+
+- Each server tallies finished deliveries in memory and flushes once every `TRIGGERS_STATS_FLUSH_INTERVAL_MS` (default `15000` ms) using an atomic `INSERT ... ON CONFLICT DO UPDATE` upsert (multi-server safe).
+- Read-only via API and excluded from Dev → Prod snapshots.
+
+### 4. `system_job_attempts`
+
+Records one row per delivery attempt so retries and replays never overwrite past errors, status codes, or response bodies:
+
+```sql
+CREATE TABLE IF NOT EXISTS system_job_attempts (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id         uuid NOT NULL REFERENCES system_jobs(id) ON DELETE CASCADE,
+  attempt_number integer NOT NULL,
+  status_code    integer,
+  duration_ms    integer NOT NULL,
+  error          text,
+  response_body  jsonb,
+  started_at     timestamptz NOT NULL,
+  finished_at    timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_job_attempts_job_id
+  ON system_job_attempts (job_id, attempt_number ASC);
+```
+
+- Read-only via API (`POST`/`PATCH` return `400 BAD_REQUEST`); cascades on `system_jobs` delete; excluded from Dev → Prod snapshots.
 
 ---
 
 ## HTTP Routes
 
-### 1. Manage Triggers: `/system/triggers`
+### 1. Manage Triggers, Ping & Health Stats: `/system/triggers`
 
-Standard CRUD at `GET`, `POST`, `DELETE /system/triggers` and `GET`, `PATCH`, `DELETE /system/triggers/:id` (plus `PATCH /system/triggers?filter=...` to enable or pause matching triggers in bulk). Governed by `AccessGate` (`system_triggers` defaults to admin-only).
+- Standard CRUD at `GET`, `POST`, `DELETE /system/triggers` and `GET`, `PATCH`, `DELETE /system/triggers/:id` (plus `PATCH /system/triggers?filter=...` to enable or pause matching triggers in bulk). Governed by `AccessGate` (`system_triggers` defaults to admin-only).
+- **`POST /system/triggers/:id/ping`** — Sends a signed test request directly to `target_url` through the same SSRF guard without triggering real workflows. Pass `{ "mode": "ping" }` (default) for a `{ "event": "ping", "trigger": { ... }, "occurred_at": "..." }` envelope, or `{ "mode": "sample" }` (Dev only; returns `400` in production) to send a sample event or rendered `payload_template`. Returns `{ ok, status_code, duration_ms, response_body }`.
+- **`GET /system/triggers/stats` & `GET /system/triggers/:id/stats`** — Aggregates `system_trigger_stats_hourly` over `?window=24h|7d|30d` (default `24h`), returning `trigger_id`, `last_fired_at`, `success_count`, `failed_count`, `success_rate`, and `avg_duration_ms`.
 
 ### 2. Invoke Custom Automation Endpoints: `POST /system/automations/:idOrSlug`
 
@@ -159,7 +208,8 @@ Looks up an enabled `kind = 'endpoint'` trigger by UUID `id` or `slug`. Disabled
 ### 3. Inspect, Retry & Prune Jobs: `/system/jobs`
 
 - `GET /system/jobs` & `GET /system/jobs/:id` — Filter by `status`, `trigger_id`, `event_type`, or `created_at`.
-- `POST /system/jobs/:id/retry` — Replay a `"failed"` delivery right away.
+- `GET /system/jobs/:id/attempts` — Returns the full attempt-by-attempt timeline (`attempt_number`, `status_code`, `duration_ms`, `error`, `response_body`, `started_at`, `finished_at`) from `system_job_attempts`.
+- `POST /system/jobs/:id/retry` — Replays a `"failed"` or `"completed"` delivery right away (preserves prior attempt rows; returns `409 CONFLICT` for `"pending"` or `"running"` jobs).
 - `DELETE /system/jobs/:id` & `DELETE /system/jobs?filter=...` — Delete `"completed"`, `"failed"`, or `"pending"` jobs (blocks `"running"` jobs with `409 CONFLICT`).
 
 ---
@@ -248,21 +298,55 @@ interface OutboundTriggerEnvelope {
 
 ---
 
+## Direct Webhooks (`custom_headers` & `payload_template`)
+
+Call Slack, Discord, or partner APIs directly without middleware by setting two optional fields on `system_triggers`:
+
+- **`custom_headers` (`Record<string, string> | null`):** Extra HTTP headers sent on every delivery.
+  - Supports `$ENV.VAR_NAME` references inline or as whole values (e.g., `"Authorization": "Bearer $ENV.PARTNER_API_KEY"`).
+  - Blocks reserved headers (`Content-Type`, `X-Freebase-*`, `Host`, `Content-Length`) with `400 VALIDATION_ERROR`.
+- **`payload_template` (`Record<string, unknown> | null`):** Custom JSON body sent instead of the default `OutboundTriggerEnvelope` (when `null`, behavior is unchanged).
+  - **Placeholders:** Mirror the envelope with pure path lookup (`{{data.record.<column>}}`, `{{data.previous_record.<column>}}`, `{{data.table}}`, `{{data.action}}`, `{{event}}`, `{{occurred_at}}`, `{{trigger.name}}`, `{{actor.id}}`, plus dot-paths into JSONB columns like `{{data.record.metadata.tier}}`). No eval, loops, or arbitrary expressions.
+  - **Native type preservation:** A standalone placeholder (`"amount": "{{data.record.total_cents}}"`) preserves its native JSON type (number, boolean, array, object, `null`). Embedded in a string (`"Order #{{data.record.id}}"`) it stringifies cleanly (missing or `null` becomes `""`).
+  - **Policy masking:** `data.record` and `data.previous_record` are filtered and masked under `run_as` *before* rendering, so blocked columns resolve as missing.
+  - **Rendered body signing:** `X-Freebase-Signature` and `X-Freebase-Signature-256` always sign the final rendered JSON body.
+
+**Example (Slack Incoming Webhook):**
+
+```json
+{
+  "name": "Notify Slack on new order",
+  "kind": "data",
+  "table_name": "orders",
+  "actions": ["create"],
+  "target_url": "$ENV.SLACK_WEBHOOK_URL",
+  "signing_secret": "$ENV.WEBHOOK_SECRET",
+  "payload_template": {
+    "text": "New order #{{data.record.id}} — ${{data.record.total}}"
+  }
+}
+```
+
+---
+
 ## Retries, Crash Recovery & Environment Variables
 
 - **Claiming jobs safely:** Background workers claim due jobs (`status = 'pending' AND next_run_at <= now()`) or stale crashed jobs (`status = 'running' AND locked_at <= now() - TRIGGERS_STALE_LOCK_MS`) using `FOR UPDATE SKIP LOCKED`, so even multiple server instances never double-deliver the same attempt.
-- **Retry backoff:** Any `2xx` response marks the job `"completed"`. Network errors, timeouts, or non-`2xx` statuses increment `attempts`; if `attempts < max_attempts`, `status` returns to `"pending"` with exponential backoff `min(300, 2^(attempts - 1) * 2)` seconds (`2s`, `4s`, `8s`, `16s`...); otherwise `status` becomes `"failed"`.
+- **Retry backoff & jitter:** Any `2xx` response marks the job `"completed"`. Network errors, timeouts, or non-`2xx` statuses increment `attempts`; if `attempts < max_attempts`, `status` returns to `"pending"` with exponential backoff `min(300, 2^(attempts - 1) * 2)` seconds (`2s`, `4s`, `8s`, `16s`...) plus **±20% random jitter** so failing endpoints aren't hit in synchronized spikes; otherwise `status` becomes `"failed"`.
+- **Auto-pause circuit breaker:** Every final job failure increments `consecutive_failures` on the trigger (any successful delivery resets it to `0`). When `consecutive_failures` reaches `TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` (default `10`; set `0` to disable), the server sets `paused_at = now()` and `disabled_reason`, skipping new enqueues and deliveries until resumed. Resume via `PATCH /system/triggers/:id` with `{ "paused_at": null }` (which resets `consecutive_failures = 0` and clears `disabled_reason`).
 - **Inactive target user cutoff:** If a trigger is configured to run as a user (`"actor"` or `"user"`) and that user has been suspended or deleted before delivery, the job fails immediately without calling `target_url`.
 
-| Env Var                     | Default                   | Purpose                                                                                  |
-| --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `FREEBASE_PUBLIC_URL`       | `http://localhost:<PORT>` | Base URL sent in `auth.freebase_url` so external workflows know where to call back.      |
-| `TRIGGERS_WORKER_ENABLED`   | `true`                    | Starts the background Postgres delivery and cron loop on server boot.                    |
-| `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Poll interval in milliseconds for due retries, stale locks, and cron ticks.              |
-| `TRIGGERS_CONCURRENCY`      | `5`                       | Maximum concurrent outbound HTTP deliveries per server process.                          |
-| `TRIGGERS_STALE_LOCK_MS`    | `60000`                   | Milliseconds before a `"running"` job from a crashed process is reclaimed.               |
-| `TRIGGERS_MAX_CHAIN_DEPTH`       | `3`                       | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.                                   |
-| `TRIGGERS_ALLOW_PRIVATE_TARGETS` | `false`                   | Allows outbound webhooks to target localhost, private networks, and link-local addresses (keep `false` in production).     |
+| Env Var                              | Default                   | Purpose                                                                                                                |
+| ------------------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `FREEBASE_PUBLIC_URL`                | `http://localhost:<PORT>` | Base URL sent in `auth.freebase_url` so external workflows know where to call back.                                    |
+| `TRIGGERS_WORKER_ENABLED`            | `true`                    | Starts the background Postgres delivery and cron loop on server boot.                                                  |
+| `TRIGGERS_POLL_INTERVAL_MS`          | `1000`                    | Poll interval in milliseconds for due retries, stale locks, and cron ticks.                                            |
+| `TRIGGERS_CONCURRENCY`               | `5`                       | Maximum concurrent outbound HTTP deliveries per server process.                                                        |
+| `TRIGGERS_STALE_LOCK_MS`             | `60000`                   | Milliseconds before a `"running"` job from a crashed process is reclaimed.                                             |
+| `TRIGGERS_MAX_CHAIN_DEPTH`           | `3`                       | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.                               |
+| `TRIGGERS_STATS_FLUSH_INTERVAL_MS`   | `15000`                   | Interval in milliseconds to flush in-memory webhook stats tallies to Postgres.                                         |
+| `TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` | `10`                      | Consecutive failed jobs before auto-pausing a trigger (`0` disables).                                                  |
+| `TRIGGERS_ALLOW_PRIVATE_TARGETS`     | `false`                   | Allows outbound webhooks to target localhost, private networks, and link-local addresses (keep `false` in production). |
 
 ---
 
