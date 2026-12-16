@@ -314,10 +314,11 @@ export function FileDataItemInspector({
   };
 
   for (const colName of CREATE_AUTO_COLUMNS) {
+    const label = colName === 'uploaded_by' ? '$USER_ID' : 'Auto-generated';
     createFieldOverrides[colName] = ({ defaultField }) => ({
       ...defaultField,
-      value: 'Auto-generated',
-      placeholder: 'Auto-generated',
+      value: label,
+      placeholder: label,
       readOnly: true,
     });
   }
