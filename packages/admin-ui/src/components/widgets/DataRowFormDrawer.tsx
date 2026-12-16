@@ -1,20 +1,63 @@
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
 import type { RecordFieldDef } from '@ds/components/widgets/RecordFormWidget';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { queryKeys } from '../../api/query-keys';
 import { createRecord, deleteRecord, updateRecord } from '../../api/records';
 import { updateSettings } from '../../api/settings';
 import type { ManagedColumnMetadata, ManagedTableMetadata } from '../../api/types';
 import { formatScalarValue } from '../displays/DataCellValue';
-import { ItemDetailsWidget } from './ItemDetailsWidget';
+import {
+  ItemDetailsWidget,
+  type ItemDetailsExtraCard,
+} from './ItemDetailsWidget';
+
+export interface DataRowFieldOverrideContext {
+  table: ManagedTableMetadata;
+  column: ManagedColumnMetadata;
+  mode: 'create' | 'edit';
+  initialRow?: Record<string, unknown>;
+  defaultField: RecordFieldDef;
+  value: unknown;
+  isEditing: boolean;
+  isSaving: boolean;
+  setValue: (nextVal: unknown) => void;
+}
 
 export interface DataRowFormDrawerProps {
   table: ManagedTableMetadata;
   mode: 'create' | 'edit';
   initialRow?: Record<string, unknown>;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (savedRow?: Record<string, unknown>) => void;
+  onDeleted?: (deletedId: string) => void;
+  hero?: ReactNode;
+  topBarExtra?: ReactNode;
+  extraActions?: ReactNode;
+  extraNotices?: ReactNode;
+  extraCards?: readonly ItemDetailsExtraCard[];
+  customBody?: ReactNode;
+  fieldOverrides?: Record<
+    string,
+    (ctx: DataRowFieldOverrideContext) => RecordFieldDef
+  >;
+  extraFields?: readonly RecordFieldDef[];
+  extraDirty?: boolean;
+  saveDisabled?: boolean;
+  onDiscardExtra?: () => void;
+  onEditingChange?: (editing: boolean) => void;
+  onCustomSubmit?:
+    | ((payload: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>)
+    | ((payload: Record<string, unknown>) => Promise<void>);
+  onAfterSave?: (savedRow: Record<string, unknown>) => Promise<void>;
+  onCustomDelete?: () => Promise<void>;
+  deleteDisabled?: boolean;
+  deleteDisabledReason?: string;
+  deleteTitle?: string;
+  deleteDescription?: string;
+  deleteConfirmLabel?: string;
+  extraInvalidateKeys?: ReadonlyArray<readonly unknown[]>;
+  closeOnSave?: boolean;
 }
 
 const NULL_SELECT_SENTINEL = '__freebase_null__';
@@ -337,6 +380,29 @@ export function DataRowFormDrawer({
   initialRow,
   onClose,
   onSaved,
+  onDeleted,
+  hero,
+  topBarExtra,
+  extraActions,
+  extraNotices,
+  extraCards,
+  customBody,
+  fieldOverrides,
+  extraFields,
+  extraDirty,
+  saveDisabled,
+  onDiscardExtra,
+  onEditingChange,
+  onCustomSubmit,
+  onAfterSave,
+  onCustomDelete,
+  deleteDisabled,
+  deleteDisabledReason,
+  deleteTitle,
+  deleteDescription,
+  deleteConfirmLabel,
+  extraInvalidateKeys,
+  closeOnSave = true,
 }: DataRowFormDrawerProps) {
   const queryClient = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, FieldDraftState>>(() =>
@@ -378,6 +444,7 @@ export function DataRowFormDrawer({
     (table.name === 'system_triggers' &&
       (signingSecret.length > 0 || webhookSecret.length > 0));
   const hasAnyTouchedField = hasTouchedColumn || hasVirtualSecretChange;
+  const isEditDirty = hasAnyTouchedField || Boolean(extraDirty);
 
   const clearFieldError = (name: string) => {
     setFieldErrors((prev) => {
@@ -408,6 +475,29 @@ export function DataRowFormDrawer({
     });
   };
 
+  const invalidateRelatedQueries = async () => {
+    const invalidations: Array<Promise<unknown>> = [
+      queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] }),
+    ];
+    if (table.name === 'system_settings') {
+      invalidations.push(
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+      );
+    } else if (table.name === 'system_users') {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-users'] }));
+    } else if (table.name === 'system_roles') {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.roles }));
+    } else if (table.name === 'system_files') {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-files'] }));
+    }
+    if (extraInvalidateKeys) {
+      for (const key of extraInvalidateKeys) {
+        invalidations.push(queryClient.invalidateQueries({ queryKey: key }));
+      }
+    }
+    await Promise.all(invalidations);
+  };
+
   const handleReset = () => {
     setDrafts(buildInitialDrafts(table, mode, initialRow));
     setPassword('');
@@ -416,11 +506,12 @@ export function DataRowFormDrawer({
     setWebhookSecret('');
     setError(null);
     setFieldErrors({});
+    onDiscardExtra?.();
   };
 
-  const handleSubmit = async () => {
-    if (busy || (mode === 'edit' && !hasAnyTouchedField)) {
-      return;
+  const handleSubmit = async (): Promise<boolean> => {
+    if (busy || (mode === 'edit' && !isEditDirty)) {
+      return false;
     }
     setError(null);
     setFieldErrors({});
@@ -491,7 +582,7 @@ export function DataRowFormDrawer({
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
       setError(Object.values(nextFieldErrors)[0] ?? 'Please fix validation errors.');
-      return;
+      return false;
     }
 
     if (table.name === 'system_users') {
@@ -513,10 +604,21 @@ export function DataRowFormDrawer({
 
     setBusy(true);
     try {
-      if (mode === 'create') {
-        await createRecord(table.routePath, payload);
+      let saved: Record<string, unknown> | undefined;
+      if (onCustomSubmit) {
+        const result = await onCustomSubmit(payload);
+        if (result) {
+          saved = result;
+        }
+      } else if (mode === 'create') {
+        saved = await createRecord(table.routePath, payload);
       } else if (table.name === 'system_settings') {
-        await updateSettings(payload);
+        if (Object.keys(payload).length > 0) {
+          const updatedSettings = await updateSettings(payload);
+          saved = { ...updatedSettings };
+        } else {
+          saved = initialRow;
+        }
       } else {
         const pkCol = table.primaryKey[0];
         const rawId = pkCol && initialRow ? initialRow[pkCol] : undefined;
@@ -524,29 +626,27 @@ export function DataRowFormDrawer({
         if (!id) {
           throw new Error('Cannot update row without a primary key value.');
         }
-        await updateRecord(table.routePath, id, payload);
+        if (Object.keys(payload).length > 0) {
+          saved = await updateRecord(table.routePath, id, payload);
+        } else {
+          saved = initialRow;
+        }
       }
 
-      const invalidations: Array<Promise<unknown>> = [
-        queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] }),
-      ];
-      if (table.name === 'system_settings') {
-        invalidations.push(
-          queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
-        );
-      } else if (table.name === 'system_users') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-users'] }));
-      } else if (table.name === 'system_roles') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.roles }));
-      } else if (table.name === 'system_files') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-files'] }));
+      if (onAfterSave) {
+        await onAfterSave(saved ?? initialRow ?? {});
       }
-      await Promise.all(invalidations);
 
-      onSaved?.();
-      onClose();
+      await invalidateRelatedQueries();
+
+      onSaved?.(saved);
+      if (closeOnSave) {
+        onClose();
+      }
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save record.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -607,143 +707,168 @@ export function DataRowFormDrawer({
       !writable && mode === 'edit' && (col.isPrimaryKey || col.udtName === 'uuid');
     const colError = fieldErrors[col.name];
 
-    if (col.jsonType === 'boolean') {
-      if (writable && col.nullable) {
+    const buildDefaultField = (): RecordFieldDef => {
+      if (col.jsonType === 'boolean') {
+        if (writable && col.nullable) {
+          return {
+            name: col.name,
+            label: col.name,
+            type: 'select',
+            value: draft.isNull ? NULL_SELECT_SENTINEL : draft.boolVal ? 'true' : 'false',
+            options: [
+              { label: 'null (unset)', value: NULL_SELECT_SENTINEL },
+              { label: 'true', value: 'true' },
+              { label: 'false', value: 'false' },
+            ],
+            badge,
+            meta,
+            error: colError,
+            onChange: (next) => {
+              const val = String(next);
+              if (val === NULL_SELECT_SENTINEL) {
+                updateDraft(col.name, { isNull: true });
+              } else {
+                updateDraft(col.name, { boolVal: val === 'true', isNull: false });
+              }
+            },
+          };
+        }
+
+        if (!writable && draft.isNull) {
+          return {
+            name: col.name,
+            label: col.name,
+            type: 'text',
+            value: '',
+            readOnly: true,
+            badge,
+            meta,
+          };
+        }
+
+        return {
+          name: col.name,
+          label: col.name,
+          type: 'boolean',
+          value: draft.boolVal,
+          booleanLabel: draft.boolVal ? 'true' : 'false',
+          readOnly: !writable,
+          badge,
+          meta,
+          error: colError,
+          onChange: (next) =>
+            updateDraft(col.name, { boolVal: Boolean(next), isNull: false }),
+        };
+      }
+
+      if (col.isEnum && col.enumValues && col.enumValues.length > 0) {
+        const options = [
+          ...(col.nullable
+            ? [{ label: 'null (unset)', value: NULL_SELECT_SENTINEL }]
+            : []),
+          ...col.enumValues.map((ev) => ({ label: ev, value: ev })),
+        ];
+
         return {
           name: col.name,
           label: col.name,
           type: 'select',
-          value: draft.isNull ? NULL_SELECT_SENTINEL : draft.boolVal ? 'true' : 'false',
-          options: [
-            { label: 'null (unset)', value: NULL_SELECT_SENTINEL },
-            { label: 'true', value: 'true' },
-            { label: 'false', value: 'false' },
-          ],
+          value:
+            !writable && draft.isNull
+              ? ''
+              : draft.isNull
+                ? NULL_SELECT_SENTINEL
+                : draft.textVal,
+          options,
+          readOnly: !writable,
           badge,
           meta,
           error: colError,
           onChange: (next) => {
             const val = String(next);
-            if (val === NULL_SELECT_SENTINEL) {
+            if (col.nullable && val === NULL_SELECT_SENTINEL) {
               updateDraft(col.name, { isNull: true });
             } else {
-              updateDraft(col.name, { boolVal: val === 'true', isNull: false });
+              updateDraft(col.name, { textVal: val, isNull: false });
             }
           },
         };
       }
 
-      if (!writable && draft.isNull) {
+      if (isJsonCol(col)) {
         return {
           name: col.name,
           label: col.name,
-          type: 'text',
-          value: '',
-          readOnly: true,
+          type: 'json',
+          value: draft.isNull ? '' : draft.textVal,
+          placeholder: placeholder || (col.jsonType === 'array' ? '[]' : '{}'),
+          rows: 4,
+          readOnly: !writable,
           badge,
           meta,
+          error: colError,
+          onChange: (next) => {
+            const val = String(next);
+            updateDraft(col.name, {
+              textVal: val,
+              isNull: col.nullable && val.trim() === '',
+            });
+          },
+        };
+      }
+
+      if (writable && isStandardNumericInput(col)) {
+        return {
+          name: col.name,
+          label: col.name,
+          type: 'number',
+          value: draft.isNull ? '' : draft.textVal,
+          placeholder,
+          badge,
+          meta,
+          error: colError,
+          onChange: (next) => {
+            const val = String(next);
+            updateDraft(col.name, {
+              textVal: val,
+              isNull: col.nullable && val.trim() === '',
+            });
+          },
+        };
+      }
+
+      if (draft.textVal.includes('\n') || draft.textVal.length > 120) {
+        return {
+          name: col.name,
+          label: col.name,
+          type: 'textarea',
+          value: draft.isNull ? '' : draft.textVal,
+          placeholder,
+          rows: 4,
+          readOnly: !writable,
+          mono: isMono,
+          badge,
+          meta,
+          error: colError,
+          onChange: (next) => {
+            const val = String(next);
+            updateDraft(col.name, {
+              textVal: val,
+              isNull: col.nullable && val === '',
+            });
+          },
         };
       }
 
       return {
         name: col.name,
         label: col.name,
-        type: 'boolean',
-        value: draft.boolVal,
-        booleanLabel: draft.boolVal ? 'true' : 'false',
-        readOnly: !writable,
-        badge,
-        meta,
-        error: colError,
-        onChange: (next) =>
-          updateDraft(col.name, { boolVal: Boolean(next), isNull: false }),
-      };
-    }
-
-    if (col.isEnum && col.enumValues && col.enumValues.length > 0) {
-      const options = [
-        ...(col.nullable ? [{ label: 'null (unset)', value: NULL_SELECT_SENTINEL }] : []),
-        ...col.enumValues.map((ev) => ({ label: ev, value: ev })),
-      ];
-
-      return {
-        name: col.name,
-        label: col.name,
-        type: 'select',
-        value:
-          !writable && draft.isNull
-            ? ''
-            : draft.isNull
-              ? NULL_SELECT_SENTINEL
-              : draft.textVal,
-        options,
-        readOnly: !writable,
-        badge,
-        meta,
-        error: colError,
-        onChange: (next) => {
-          const val = String(next);
-          if (col.nullable && val === NULL_SELECT_SENTINEL) {
-            updateDraft(col.name, { isNull: true });
-          } else {
-            updateDraft(col.name, { textVal: val, isNull: false });
-          }
-        },
-      };
-    }
-
-    if (isJsonCol(col)) {
-      return {
-        name: col.name,
-        label: col.name,
-        type: 'json',
-        value: draft.isNull ? '' : draft.textVal,
-        placeholder: placeholder || (col.jsonType === 'array' ? '[]' : '{}'),
-        rows: 4,
-        readOnly: !writable,
-        badge,
-        meta,
-        error: colError,
-        onChange: (next) => {
-          const val = String(next);
-          updateDraft(col.name, {
-            textVal: val,
-            isNull: col.nullable && val.trim() === '',
-          });
-        },
-      };
-    }
-
-    if (writable && isStandardNumericInput(col)) {
-      return {
-        name: col.name,
-        label: col.name,
-        type: 'number',
+        type: 'text',
         value: draft.isNull ? '' : draft.textVal,
         placeholder,
-        badge,
-        meta,
-        error: colError,
-        onChange: (next) => {
-          const val = String(next);
-          updateDraft(col.name, {
-            textVal: val,
-            isNull: col.nullable && val.trim() === '',
-          });
-        },
-      };
-    }
-
-    if (draft.textVal.includes('\n') || draft.textVal.length > 120) {
-      return {
-        name: col.name,
-        label: col.name,
-        type: 'textarea',
-        value: draft.isNull ? '' : draft.textVal,
-        placeholder,
-        rows: 4,
         readOnly: !writable,
         mono: isMono,
+        copyable: isCopyable,
         badge,
         meta,
         error: colError,
@@ -755,28 +880,48 @@ export function DataRowFormDrawer({
           });
         },
       };
+    };
+
+    const defaultField = buildDefaultField();
+    const override = fieldOverrides?.[col.name];
+    if (override) {
+      return override({
+        table,
+        column: col,
+        mode,
+        initialRow,
+        defaultField,
+        value: draft.isNull
+          ? null
+          : col.jsonType === 'boolean'
+            ? draft.boolVal
+            : draft.textVal,
+        isEditing,
+        isSaving: busy,
+        setValue: (nextVal: unknown) => {
+          if (nextVal === null || nextVal === undefined) {
+            updateDraft(col.name, { isNull: true, textVal: '' });
+          } else if (typeof nextVal === 'boolean') {
+            updateDraft(col.name, { boolVal: nextVal, isNull: false });
+          } else if (typeof nextVal === 'object') {
+            updateDraft(col.name, {
+              textVal: JSON.stringify(nextVal, null, 2),
+              isNull: false,
+            });
+          } else if (
+            typeof nextVal === 'string' ||
+            typeof nextVal === 'number' ||
+            typeof nextVal === 'bigint'
+          ) {
+            updateDraft(col.name, { textVal: String(nextVal), isNull: false });
+          } else {
+            updateDraft(col.name, { textVal: '', isNull: false });
+          }
+        },
+      });
     }
 
-    return {
-      name: col.name,
-      label: col.name,
-      type: 'text',
-      value: draft.isNull ? '' : draft.textVal,
-      placeholder,
-      readOnly: !writable,
-      mono: isMono,
-      copyable: isCopyable,
-      badge,
-      meta,
-      error: colError,
-      onChange: (next) => {
-        const val = String(next);
-        updateDraft(col.name, {
-          textVal: val,
-          isNull: col.nullable && val === '',
-        });
-      },
-    };
+    return defaultField;
   });
 
   if (table.name === 'system_users') {
@@ -858,6 +1003,10 @@ export function DataRowFormDrawer({
     );
   }
 
+  if (extraFields && extraFields.length > 0) {
+    fields.push(...extraFields);
+  }
+
   const hasWritableFields = fields.some((field) => !field.readOnly);
   const pkSummary =
     mode === 'edit' && initialRow
@@ -910,8 +1059,10 @@ export function DataRowFormDrawer({
     setBusy(true);
     setError(null);
     try {
+      let saved: Record<string, unknown> | undefined;
       if (table.name === 'system_settings') {
-        await updateSettings(patch);
+        const updatedSettings = await updateSettings(patch);
+        saved = { ...updatedSettings };
       } else {
         const pk = table.primaryKey[0];
         const pkVal = pk ? initialRow[pk] : undefined;
@@ -922,10 +1073,10 @@ export function DataRowFormDrawer({
           typeof pkVal === 'string' || typeof pkVal === 'number'
             ? String(pkVal)
             : JSON.stringify(pkVal);
-        await updateRecord(table.name, pkId, patch);
+        saved = await updateRecord(table.routePath, pkId, patch);
       }
-      await queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] });
-      onSaved?.();
+      await invalidateRelatedQueries();
+      onSaved?.(saved);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save JSON changes.');
@@ -954,18 +1105,13 @@ export function DataRowFormDrawer({
     setBusy(true);
     setError(null);
     try {
-      await deleteRecord(table.routePath, rowPkId);
-      const invalidations: Array<Promise<unknown>> = [
-        queryClient.invalidateQueries({ queryKey: ['table-rows', table.routePath] }),
-      ];
-      if (table.name === 'system_users') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-users'] }));
-      } else if (table.name === 'system_roles') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: queryKeys.roles }));
-      } else if (table.name === 'system_files') {
-        invalidations.push(queryClient.invalidateQueries({ queryKey: ['system-files'] }));
+      if (onCustomDelete) {
+        await onCustomDelete();
+      } else {
+        await deleteRecord(table.routePath, rowPkId);
       }
-      await Promise.all(invalidations);
+      await invalidateRelatedQueries();
+      onDeleted?.(rowPkId);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete row.');
@@ -975,33 +1121,51 @@ export function DataRowFormDrawer({
     }
   };
 
-  return (
-    <ItemDetailsWidget
-      itemKey={`${table.name}:${pkSummary}`}
-      initialEditing={mode === 'create'}
-      canEdit={hasWritableFields}
-      onEditingChange={setIsEditing}
-      notices={
-        error ? (
+  const combinedNotices =
+    error || extraNotices ? (
+      <>
+        {error ? (
           <AlertBanner variant="warning" onDismiss={() => setError(null)}>
             {error}
           </AlertBanner>
-        ) : undefined
-      }
+        ) : null}
+        {extraNotices}
+      </>
+    ) : undefined;
+
+  return (
+    <ItemDetailsWidget
+      itemKey={`${table.name}:${pkSummary}`}
+      hero={hero}
+      topBarExtra={topBarExtra}
+      extraActions={extraActions}
+      extraCards={extraCards}
+      customBody={customBody}
+      initialEditing={mode === 'create'}
+      canEdit={hasWritableFields}
+      onEditingChange={(next) => {
+        setIsEditing(next);
+        onEditingChange?.(next);
+      }}
+      notices={combinedNotices}
       fields={fields}
       rawJson={mode === 'edit' ? initialRow : undefined}
-      isDirty={mode === 'create' ? true : hasAnyTouchedField}
+      isDirty={mode === 'create' ? true : isEditDirty}
       isSaving={busy}
+      saveDisabled={saveDisabled}
       onDiscard={mode === 'edit' ? handleReset : onClose}
-      onSave={async () => {
-        await handleSubmit();
-      }}
+      onSave={handleSubmit}
       validateJson={mode === 'edit' && hasWritableFields ? validateRowJson : undefined}
       onSaveJson={mode === 'edit' && hasWritableFields ? handleSaveRowJson : undefined}
       onDelete={canDeleteRow ? handleDeleteRow : undefined}
-      deleteTitle={`Delete ${table.name} row?`}
-      deleteDescription={`Permanently delete this record from "${table.name}"? This cannot be undone.`}
-      deleteConfirmLabel="Delete row"
+      deleteDisabled={deleteDisabled}
+      deleteDisabledReason={deleteDisabledReason}
+      deleteTitle={deleteTitle ?? `Delete ${table.name} row?`}
+      deleteDescription={
+        deleteDescription ??
+        `Permanently delete this record from "${table.name}"? This cannot be undone.`
+      }
+      deleteConfirmLabel={deleteConfirmLabel ?? 'Delete row'}
     />
   );
 }
