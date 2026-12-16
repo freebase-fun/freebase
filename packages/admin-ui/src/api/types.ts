@@ -400,8 +400,13 @@ export interface SystemTriggerRecord extends Record<string, unknown> {
   run_as_user_env: string | null;
   token_ttl_seconds: number;
   target_url: string;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
+  consecutive_failures: number;
+  paused_at: string | null;
+  disabled_reason: string | null;
   last_scheduled_at: string | null;
   created_at: string;
   updated_at: string;

@@ -123,6 +123,26 @@ export function TriggersBrowserWidget({
         key: 'enabled',
         label: 'Status',
         meta: 'bool',
+        render: (trigger) => (
+          <div className={styles.statusChips}>
+            <Chip
+              label={trigger.enabled ? 'Enabled' : 'Paused'}
+              tone="neutral"
+              small
+              active={!trigger.enabled}
+              outlined={trigger.enabled}
+            />
+            {trigger.paused_at ? (
+              <span
+                title={
+                  trigger.disabled_reason ?? 'Auto-paused after consecutive failures'
+                }
+              >
+                <Chip label="Auto-paused" tone="warning" small />
+              </span>
+            ) : null}
+          </div>
+        ),
       },
       {
         key: 'health',
@@ -314,6 +334,16 @@ export function TriggersBrowserWidget({
                       active={!trigger.enabled}
                       outlined={trigger.enabled}
                     />
+                    {trigger.paused_at ? (
+                      <span
+                        title={
+                          trigger.disabled_reason ??
+                          'Auto-paused after consecutive failures'
+                        }
+                      >
+                        <Chip label="Auto-paused" tone="warning" small />
+                      </span>
+                    ) : null}
                     {(() => {
                       const stat = statsByTriggerId?.get(trigger.id);
                       if (!stat || (stat.success_count === 0 && stat.failed_count === 0)) {

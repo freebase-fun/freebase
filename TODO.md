@@ -87,18 +87,18 @@ AI Instructions:
     - [x] Swap the raw filter box for the visual filter builder
       - pure frontend (wire existing FilterBuilder to the selected table's columns)
   - **Harden Workflows**
-    - [ ] Direct webhooks — custom headers & fill-in-the-blank JSON payloads
+    - [x] Direct webhooks — custom headers & fill-in-the-blank JSON payloads
       - add optional custom headers (support `$ENV.*`, block reserved headers)
       - add optional JSON payload template with row column placeholders
         - preserve native JSON types when standalone; stringify inside text
         - enforce `run_as` read policy before filling placeholders (no column leaks)
         - sign the final rendered body
       - include both fields in Dev-to-Prod release snapshots
-    - [ ] Lightweight UI starter templates (Slack, Discord, Hatchet)
+    - [x] Lightweight UI starter templates (Slack, Discord, Hatchet)
       - pure frontend preset picker in the create-trigger modal
-    - [ ] Retry jitter
+    - [x] Retry jitter
       - add small random spread to retry backoff to avoid thundering herds
-    - [ ] Auto-pause dead endpoints (circuit breaker)
+    - [x] Auto-pause dead endpoints (circuit breaker)
       - track consecutive failures and pause after threshold (separate from `enabled`)
       - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
       - show paused badge + reason in UI with a one-click Resume button

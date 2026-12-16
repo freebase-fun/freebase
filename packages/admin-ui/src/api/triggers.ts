@@ -35,11 +35,15 @@ export interface CreateTriggerInput {
   token_ttl_seconds?: number;
   target_url: string;
   signing_secret: string;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
   max_attempts?: number;
   timeout_ms?: number;
 }
 
-export type UpdateTriggerInput = Partial<CreateTriggerInput>;
+export type UpdateTriggerInput = Partial<CreateTriggerInput> & {
+  paused_at?: null;
+};
 
 export async function listTriggers(): Promise<SystemTriggerRecord[]> {
   const res = await listRecords<SystemTriggerRecord>('/system/triggers', {
@@ -71,6 +75,10 @@ export async function updateTrigger(
     },
   );
   return res.data;
+}
+
+export async function resumeTrigger(id: string): Promise<SystemTriggerRecord> {
+  return updateTrigger(id, { paused_at: null });
 }
 
 export async function deleteTrigger(id: string): Promise<void> {

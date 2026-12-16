@@ -37,6 +37,7 @@ import {
   getTriggerStat,
   listJobs,
   pingTrigger,
+  resumeTrigger,
   retryJob,
   updateTrigger,
   type UpdateTriggerInput,
@@ -56,6 +57,19 @@ import type {
   TriggerStatsWindow,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
+import {
+  DirectWebhookEditor,
+  formatPayloadTemplateJson,
+  headerEntriesToRecord,
+  headersRecordToEntries,
+  parsePayloadTemplateJson,
+  sameHeadersRecord,
+  samePayloadTemplate,
+  validateCustomHeadersRecord,
+  validateHeaderEntries,
+  validatePayloadTemplateJson,
+  type HeaderEntry,
+} from '../inputs/DirectWebhookEditor';
 import { TriggerFilterEditor } from '../inputs/TriggerFilterEditor';
 import { ItemDetailsWidget, type ItemFieldDef } from './ItemDetailsWidget';
 import styles from './WebhooksWorkspaceWidget.module.css';
@@ -282,6 +296,8 @@ export function WebhooksWorkspaceWidget({
   const [timeoutMs, setTimeoutMs] = useState('10000');
   const [tokenTtlSeconds, setTokenTtlSeconds] = useState('600');
   const [newSigningSecret, setNewSigningSecret] = useState('');
+  const [customHeaders, setCustomHeaders] = useState<HeaderEntry[]>([]);
+  const [payloadTemplateJson, setPayloadTemplateJson] = useState('');
 
   // Kind-specific draft fields
   const [tableName, setTableName] = useState('');
@@ -294,9 +310,11 @@ export function WebhooksWorkspaceWidget({
   const [endpointAuth, setEndpointAuth] = useState<EndpointAuthMode>('policy');
   const [newWebhookSecret, setNewWebhookSecret] = useState('');
 
-  // Save / delete state
+  // Save / delete / resume state
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isResuming, setIsResuming] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
 
   // Health stats & ping state
   const [statsWindow, setStatsWindow] = useState<TriggerStatsWindow>('24h');
@@ -332,6 +350,8 @@ export function WebhooksWorkspaceWidget({
     setTimeoutMs(String(t.timeout_ms));
     setTokenTtlSeconds(String(t.token_ttl_seconds));
     setNewSigningSecret('');
+    setCustomHeaders(headersRecordToEntries(t.custom_headers));
+    setPayloadTemplateJson(formatPayloadTemplateJson(t.payload_template));
     setTableName(t.table_name ?? '');
     setActions(t.actions ? [...t.actions] : []);
     setWatchColumnsText((t.watch_columns ?? []).join(', '));
@@ -342,6 +362,7 @@ export function WebhooksWorkspaceWidget({
     setEndpointAuth(t.endpoint_auth);
     setNewWebhookSecret('');
     setSaveError(null);
+    setResumeError(null);
   };
 
   useEffect(() => {
@@ -469,6 +490,16 @@ export function WebhooksWorkspaceWidget({
     }
   }, [trigger, filterJsonText]);
 
+  const headersError = useMemo(
+    () => validateHeaderEntries(customHeaders),
+    [customHeaders],
+  );
+
+  const payloadTemplateError = useMemo(
+    () => validatePayloadTemplateJson(payloadTemplateJson),
+    [payloadTemplateJson],
+  );
+
   const isDirty = useMemo(() => {
     if (!trigger) {
       return false;
@@ -485,6 +516,14 @@ export function WebhooksWorkspaceWidget({
     if (timeoutMs.trim() !== String(trigger.timeout_ms)) return true;
     if (tokenTtlSeconds.trim() !== String(trigger.token_ttl_seconds)) return true;
     if (newSigningSecret.length > 0) return true;
+    if (
+      !sameHeadersRecord(headerEntriesToRecord(customHeaders), trigger.custom_headers)
+    ) {
+      return true;
+    }
+    if (!samePayloadTemplate(payloadTemplateJson, trigger.payload_template)) {
+      return true;
+    }
 
     if (trigger.kind === 'data') {
       if (tableName !== (trigger.table_name ?? '')) return true;
@@ -521,6 +560,8 @@ export function WebhooksWorkspaceWidget({
     timeoutMs,
     tokenTtlSeconds,
     newSigningSecret,
+    customHeaders,
+    payloadTemplateJson,
     tableName,
     actions,
     watchColumnsText,
@@ -566,6 +607,12 @@ export function WebhooksWorkspaceWidget({
     if (!Number.isInteger(parsedTtl) || parsedTtl < 10 || parsedTtl > 86400) {
       return 'Token TTL must be an integer between 10 and 86400 seconds.';
     }
+    if (headersError) {
+      return headersError;
+    }
+    if (payloadTemplateError) {
+      return payloadTemplateError;
+    }
     if (trigger.kind === 'data') {
       if (!tableName) {
         return 'Select a target table.';
@@ -596,6 +643,8 @@ export function WebhooksWorkspaceWidget({
     maxAttempts,
     timeoutMs,
     tokenTtlSeconds,
+    headersError,
+    payloadTemplateError,
     tableName,
     actions,
     filterJsonError,
@@ -604,6 +653,7 @@ export function WebhooksWorkspaceWidget({
 
   const retainedLoadError = useRetainedMessage(loadError);
   const retainedSaveError = useRetainedMessage(saveError);
+  const retainedResumeError = useRetainedMessage(resumeError);
   const retainedJobsError = useRetainedMessage(
     jobsQuery.error instanceof Error ? jobsQuery.error.message : null,
   );
@@ -651,6 +701,8 @@ export function WebhooksWorkspaceWidget({
         max_attempts: Number(maxAttempts),
         timeout_ms: Number(timeoutMs),
         token_ttl_seconds: Number(tokenTtlSeconds),
+        custom_headers: headerEntriesToRecord(customHeaders),
+        payload_template: parsePayloadTemplateJson(payloadTemplateJson),
       };
 
       if (newSigningSecret.trim().length > 0) {
@@ -708,6 +760,35 @@ export function WebhooksWorkspaceWidget({
       message: `Deleted trigger "${trigger.name}".`,
     });
     onTriggerDeleted(trigger.id);
+  };
+
+  const handleResumeTrigger = async () => {
+    if (!trigger || isResuming) {
+      return;
+    }
+    setIsResuming(true);
+    setResumeError(null);
+    try {
+      const updated = await resumeTrigger(trigger.id);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.triggers }),
+        queryClient.invalidateQueries({ queryKey: ['system-triggers-stats'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['system-trigger-stat', trigger.id],
+        }),
+      ]);
+      useNotificationsStore.getState().pushNotification({
+        id: 'trigger-resume',
+        variant: 'info',
+        message: `Resumed webhook "${updated.name}".`,
+      });
+    } catch (err) {
+      setResumeError(
+        err instanceof Error ? err.message : 'Failed to resume webhook.',
+      );
+    } finally {
+      setIsResuming(false);
+    }
   };
 
   const selectedJobs = useMemo(
@@ -1086,6 +1167,54 @@ export function WebhooksWorkspaceWidget({
         setSaveError(null);
       },
     },
+    {
+      name: 'custom_headers',
+      label: 'Custom Headers',
+      type: 'custom',
+      value: customHeaders,
+      width: 'full',
+      render: (isReadOnly) => (
+        <DirectWebhookEditor
+          sectionMode="headers"
+          headers={customHeaders}
+          onChangeHeaders={(next) => {
+            setCustomHeaders(next);
+            setSaveError(null);
+          }}
+          payloadTemplateJson={payloadTemplateJson}
+          onChangePayloadTemplateJson={setPayloadTemplateJson}
+          kind={trigger.kind}
+          table={selectedTable}
+          readOnly={Boolean(isReadOnly)}
+          disabled={isSaving}
+          headersError={headersError}
+        />
+      ),
+    },
+    {
+      name: 'payload_template',
+      label: 'Payload Template (JSON)',
+      type: 'custom',
+      value: payloadTemplateJson,
+      width: 'full',
+      render: (isReadOnly) => (
+        <DirectWebhookEditor
+          sectionMode="payload"
+          headers={customHeaders}
+          onChangeHeaders={setCustomHeaders}
+          payloadTemplateJson={payloadTemplateJson}
+          onChangePayloadTemplateJson={(next) => {
+            setPayloadTemplateJson(next);
+            setSaveError(null);
+          }}
+          kind={trigger.kind}
+          table={selectedTable}
+          readOnly={Boolean(isReadOnly)}
+          disabled={isSaving}
+          payloadTemplateError={payloadTemplateError}
+        />
+      ),
+    },
   ];
 
   const kindFields: ItemFieldDef[] = [];
@@ -1324,6 +1453,7 @@ export function WebhooksWorkspaceWidget({
 
   const hasNotices = Boolean(
     loadError ||
+    resumeError ||
     (viewMode === 'config' && saveError) ||
     (viewMode === 'jobs' && (jobsQuery.isError || jobActionError)),
   );
@@ -1340,6 +1470,12 @@ export function WebhooksWorkspaceWidget({
               </Button>
             ) : null}
           </div>
+        </Notice>
+      </Reveal>
+
+      <Reveal open={Boolean(resumeError)} duration={400}>
+        <Notice type="danger" title="Could not resume webhook">
+          <p className={styles.noticeText}>{retainedResumeError}</p>
         </Notice>
       </Reveal>
 
@@ -1467,6 +1603,28 @@ export function WebhooksWorkspaceWidget({
     if (parsed.enabled !== undefined && typeof parsed.enabled !== 'boolean') {
       return '"enabled" must be a boolean.';
     }
+    if (parsed.custom_headers !== undefined && parsed.custom_headers !== null) {
+      if (
+        typeof parsed.custom_headers !== 'object' ||
+        Array.isArray(parsed.custom_headers)
+      ) {
+        return '"custom_headers" must be a JSON object or null.';
+      }
+      const headerErr = validateCustomHeadersRecord(
+        parsed.custom_headers as Record<string, unknown>,
+      );
+      if (headerErr) {
+        return headerErr;
+      }
+    }
+    if (parsed.payload_template !== undefined && parsed.payload_template !== null) {
+      if (
+        typeof parsed.payload_template !== 'object' ||
+        Array.isArray(parsed.payload_template)
+      ) {
+        return '"payload_template" must be a JSON object or null.';
+      }
+    }
     return null;
   };
 
@@ -1538,6 +1696,19 @@ export function WebhooksWorkspaceWidget({
         parsed.webhook_secret.trim().length > 0
           ? { webhook_secret: parsed.webhook_secret.trim() }
           : {}),
+        ...(parsed.custom_headers === null ||
+        (typeof parsed.custom_headers === 'object' &&
+          !Array.isArray(parsed.custom_headers))
+          ? { custom_headers: parsed.custom_headers as Record<string, string> | null }
+          : {}),
+        ...(parsed.payload_template === null ||
+        (typeof parsed.payload_template === 'object' &&
+          !Array.isArray(parsed.payload_template))
+          ? {
+              payload_template: parsed.payload_template as Record<string, unknown> | null,
+            }
+          : {}),
+        ...(parsed.paused_at === null ? { paused_at: null } : {}),
       };
       const updated = await updateTrigger(trigger.id, patch);
       hydrateFromTrigger(updated);
@@ -1644,6 +1815,35 @@ export function WebhooksWorkspaceWidget({
 
   const heroContent = (
     <div className={styles.heroStack}>
+      {trigger.paused_at ? (
+        <Notice type="warning" title="Webhook auto-paused">
+          <div className={styles.pausedBannerRow}>
+            <div className={styles.pausedBannerCopy}>
+              <p className={styles.noticeText}>
+                {trigger.disabled_reason ??
+                  'Auto-paused after consecutive failures'}
+              </p>
+              <span className={styles.pausedMeta}>
+                {trigger.consecutive_failures}{' '}
+                {trigger.consecutive_failures === 1
+                  ? 'consecutive failure'
+                  : 'consecutive failures'}{' '}
+                · Paused {formatTriggerDateTime(trigger.paused_at)}
+              </span>
+            </div>
+            <Button
+              type="button"
+              kind="primary"
+              small
+              disabled={isResuming}
+              onClick={() => void handleResumeTrigger()}
+            >
+              {isResuming ? 'Resuming…' : 'Resume Webhook'}
+            </Button>
+          </div>
+        </Notice>
+      ) : null}
+
       <div className={styles.healthCard}>
         <div className={styles.healthHeader}>
           <span className={styles.healthTitle}>Health ({statsWindow})</span>
@@ -1806,7 +2006,7 @@ export function WebhooksWorkspaceWidget({
         customBody={jobsBody}
         isDirty={isDirty}
         isSaving={isSaving}
-        saveDisabled={Boolean(filterJsonError)}
+        saveDisabled={Boolean(filterJsonError || headersError || payloadTemplateError)}
         onDiscard={handleDiscard}
         onSave={async () => {
           await handleSave();

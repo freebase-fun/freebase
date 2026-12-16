@@ -5,6 +5,78 @@
   color: var(--fg-default);
 }
 
+.presetGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.presetCard,
+.presetCardSelected {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.presetCard:hover:not(:disabled) {
+  border-color: var(--border-default);
+  background: var(--bg-normal);
+}
+
+.presetCardSelected {
+  border-color: var(--interactive-focus);
+  background: var(--bg-normal);
+  box-shadow: 0 0 0 1px var(--interactive-focus);
+}
+
+.presetCard:focus-visible,
+.presetCardSelected:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 1px;
+}
+
+.presetLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.presetDesc {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+  color: var(--fg-muted);
+}
+
+.presetHelperNote {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.presetHelperLabel {
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.presetHelperCode {
+  font-family: var(--font-mono);
+  color: var(--fg-default);
+}
+
 .field {
   display: flex;
   flex-direction: column;

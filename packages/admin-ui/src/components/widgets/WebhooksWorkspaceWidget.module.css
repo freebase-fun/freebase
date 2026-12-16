@@ -7,6 +7,26 @@
   width: 100%;
 }
 
+.pausedBannerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.pausedBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.pausedMeta {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
 .healthCard {
   display: flex;
   flex-direction: column;
