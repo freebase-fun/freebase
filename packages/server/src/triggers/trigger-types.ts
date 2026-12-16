@@ -77,6 +77,11 @@ export interface SystemTriggerRow {
   token_ttl_seconds: number;
   target_url: string;
   signing_secret: string;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  consecutive_failures: number;
+  paused_at: string | null;
+  disabled_reason: string | null;
   max_attempts: number;
   timeout_ms: number;
   last_scheduled_at: string | null;
@@ -186,6 +191,7 @@ export interface TriggerServiceConfig {
   triggersMaxChainDepth: number;
   triggersAllowPrivateTargets?: boolean;
   triggersStatsFlushIntervalMs?: number;
+  triggersCircuitBreakerThreshold?: number;
 }
 
 export interface TriggerServiceDependencies {

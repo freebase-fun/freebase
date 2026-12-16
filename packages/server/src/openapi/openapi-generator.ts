@@ -643,6 +643,30 @@ function buildTableWriteInputSchema(
           'Plaintext incoming endpoint secret hashed server-side into webhook_secret_hash',
       });
     }
+    if (allowedFields === '*' || allowedFields.has('custom_headers')) {
+      setSafeProperty(properties, 'custom_headers', {
+        type: ['object', 'null'],
+        additionalProperties: { type: 'string' },
+        description:
+          'Optional extra HTTP headers sent on outbound webhook deliveries (supports $ENV.VAR_NAME interpolation; reserved headers are rejected)',
+      });
+    }
+    if (allowedFields === '*' || allowedFields.has('payload_template')) {
+      setSafeProperty(properties, 'payload_template', {
+        type: ['object', 'null'],
+        additionalProperties: true,
+        description:
+          'Optional JSON object template rendered against the outbound trigger envelope using {{path.to.field}} placeholders',
+      });
+    }
+    if (allowedFields === '*' || allowedFields.has('paused_at')) {
+      setSafeProperty(properties, 'paused_at', {
+        type: ['string', 'null'],
+        format: 'date-time',
+        description:
+          'Timestamp when the trigger was auto-paused by the circuit breaker; set to null via PATCH to resume and reset consecutive_failures',
+      });
+    }
   }
 
   for (const [relName, rel] of table.relations.entries()) {

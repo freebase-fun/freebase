@@ -103,6 +103,8 @@ export const IMMUTABLE_SYSTEM_TABLE_COLUMNS: ReadonlySet<string> = new Set([
 
 export const IMMUTABLE_SYSTEM_TRIGGER_COLUMNS: ReadonlySet<string> = new Set([
   'id',
+  'consecutive_failures',
+  'disabled_reason',
   'last_scheduled_at',
   'created_at',
   'updated_at',
@@ -2660,6 +2662,13 @@ async function validateAndPrepareWriteData(
         if (!Object.prototype.hasOwnProperty.call(data, 'run_as_user_id')) {
           setSafeProperty(preparedData, 'run_as_user_id', null);
         }
+      }
+      if (key === 'paused_at' && rawValue === null) {
+        setSafeProperty(preparedData, 'paused_at', null);
+        setSafeProperty(preparedData, 'consecutive_failures', 0);
+        setSafeProperty(preparedData, 'disabled_reason', null);
+        permissionKeys.push('paused_at');
+        continue;
       }
     }
 

@@ -1049,6 +1049,8 @@ async function insertTrigger(
       token_ttl_seconds,
       target_url,
       signing_secret,
+      custom_headers,
+      payload_template,
       max_attempts,
       timeout_ms
     )
@@ -1071,6 +1073,8 @@ async function insertTrigger(
       ${trigger.token_ttl_seconds},
       ${trigger.target_url},
       ${trigger.signing_secret},
+      ${trigger.custom_headers !== undefined && trigger.custom_headers !== null ? JSON.stringify(trigger.custom_headers) : null}::jsonb,
+      ${trigger.payload_template !== undefined && trigger.payload_template !== null ? JSON.stringify(trigger.payload_template) : null}::jsonb,
       ${trigger.max_attempts},
       ${trigger.timeout_ms}
     )
@@ -1096,6 +1100,8 @@ async function updateTrigger(
     sql`run_as = ${trigger.run_as}`,
     sql`token_ttl_seconds = ${trigger.token_ttl_seconds}`,
     sql`target_url = ${trigger.target_url}`,
+    sql`custom_headers = ${trigger.custom_headers !== undefined && trigger.custom_headers !== null ? JSON.stringify(trigger.custom_headers) : null}::jsonb`,
+    sql`payload_template = ${trigger.payload_template !== undefined && trigger.payload_template !== null ? JSON.stringify(trigger.payload_template) : null}::jsonb`,
     sql`max_attempts = ${trigger.max_attempts}`,
     sql`timeout_ms = ${trigger.timeout_ms}`,
     sql`updated_at = now()`,

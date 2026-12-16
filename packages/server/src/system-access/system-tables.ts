@@ -628,6 +628,11 @@ export async function bootstrapSystemTables(
         token_ttl_seconds integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
         target_url text NOT NULL,
         signing_secret text NOT NULL,
+        custom_headers jsonb,
+        payload_template jsonb,
+        consecutive_failures integer NOT NULL DEFAULT 0,
+        paused_at timestamptz,
+        disabled_reason text,
         max_attempts integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
         timeout_ms integer NOT NULL DEFAULT 10000 CHECK (timeout_ms >= 500 AND timeout_ms <= 30000),
         last_scheduled_at timestamptz,
@@ -636,11 +641,16 @@ export async function bootstrapSystemTables(
       )
     `.execute(trx);
 
-    // Idempotent column upgrades for databases bootstrapped before Portable Triggers.
+    // Idempotent column upgrades for databases bootstrapped before Portable Triggers & Direct Webhooks.
     await sql`
       ALTER TABLE ${sql.id(schema, 'system_triggers')}
         ADD COLUMN IF NOT EXISTS webhook_secret_env text,
-        ADD COLUMN IF NOT EXISTS run_as_user_env text
+        ADD COLUMN IF NOT EXISTS run_as_user_env text,
+        ADD COLUMN IF NOT EXISTS custom_headers jsonb,
+        ADD COLUMN IF NOT EXISTS payload_template jsonb,
+        ADD COLUMN IF NOT EXISTS consecutive_failures integer NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS paused_at timestamptz,
+        ADD COLUMN IF NOT EXISTS disabled_reason text
     `.execute(trx);
 
     // Idempotent column rename for databases bootstrapped before API naming cleanup.

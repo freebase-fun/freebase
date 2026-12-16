@@ -22,6 +22,10 @@ import {
   MAX_UPSTREAM_RESPONSE_BYTES,
   parseCronExpression,
   projectRowForTrigger,
+  renderPayloadTemplate,
+  resolveCustomHeaders,
+  validateCustomHeaders,
+  validatePayloadTemplate,
   verifySignedWebhookSignature,
   verifyWebhookSecret,
 } from './index.js';
@@ -441,12 +445,32 @@ describe('row-policy-projector & trigger helpers', () => {
     expect(areJsonValuesEqual('42', '42')).toBe(true);
     expect(areJsonValuesEqual(undefined, null)).toBe(true);
 
-    expect(computeRetryBackoffSeconds(1)).toBe(2);
-    expect(computeRetryBackoffSeconds(2)).toBe(4);
-    expect(computeRetryBackoffSeconds(3)).toBe(8);
-    expect(computeRetryBackoffSeconds(4)).toBe(16);
-    expect(computeRetryBackoffSeconds(10)).toBe(300);
+    expect(computeRetryBackoffSeconds(1, () => 0.5)).toBe(2);
+    expect(computeRetryBackoffSeconds(2, () => 0.5)).toBe(4);
+    expect(computeRetryBackoffSeconds(3, () => 0.5)).toBe(8);
+    expect(computeRetryBackoffSeconds(4, () => 0.5)).toBe(16);
+    expect(computeRetryBackoffSeconds(10, () => 0.5)).toBe(300);
     expect(MAX_UPSTREAM_RESPONSE_BYTES).toBe(262_144);
+  });
+
+  it('applies +/-20% jitter to retry backoff and clamps to at least 1 second', () => {
+    // Low bound (0.8x)
+    expect(computeRetryBackoffSeconds(1, () => 0)).toBe(1.6);
+    expect(computeRetryBackoffSeconds(3, () => 0)).toBe(6.4);
+    expect(computeRetryBackoffSeconds(10, () => 0)).toBe(240);
+
+    // High bound (1.2x)
+    expect(computeRetryBackoffSeconds(1, () => 1)).toBe(2.4);
+    expect(computeRetryBackoffSeconds(3, () => 1)).toBe(9.6);
+    expect(computeRetryBackoffSeconds(10, () => 1)).toBe(360);
+
+    // Default rng stays within [base*0.8, base*1.2] and >= 1
+    for (let i = 0; i < 25; i += 1) {
+      const val = computeRetryBackoffSeconds(4);
+      expect(val).toBeGreaterThanOrEqual(16 * 0.8);
+      expect(val).toBeLessThanOrEqual(16 * 1.2);
+      expect(computeRetryBackoffSeconds(1)).toBeGreaterThanOrEqual(1);
+    }
   });
 
   it('preserves 64-bit bigint values (> Number.MAX_SAFE_INTEGER) as exact strings and Date values as ISO-8601 strings', async () => {
@@ -567,5 +591,147 @@ describe('SSRF protection on trigger target_url', () => {
         lookupImpl: async () => [{ address: '93.184.216.34' }],
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('Direct webhooks: custom_headers & payload_template', () => {
+  it('validates custom_headers and rejects reserved, malformed, duplicate, or non-string entries', () => {
+    expect(validateCustomHeaders(null)).toBeNull();
+    expect(validateCustomHeaders(undefined)).toBeNull();
+    expect(
+      validateCustomHeaders({
+        Authorization: 'Bearer $ENV.PARTNER_API_KEY',
+        'X-Custom-Source': 'freebase',
+      }),
+    ).toEqual({
+      Authorization: 'Bearer $ENV.PARTNER_API_KEY',
+      'X-Custom-Source': 'freebase',
+    });
+
+    // Reject reserved headers case-insensitively
+    for (const reserved of [
+      'Content-Type',
+      'content-type',
+      'Host',
+      'Content-Length',
+      'Transfer-Encoding',
+      'Connection',
+      'X-Freebase-Signature',
+      'x-freebase-event',
+      'X-Freebase-Custom',
+    ]) {
+      expect(() => validateCustomHeaders({ [reserved]: 'bad' })).toThrow(/reserved/i);
+    }
+
+    // Reject invalid shapes, names, duplicates, non-strings, and control chars
+    expect(() => validateCustomHeaders(['not-an-object'])).toThrow(/plain JSON object/i);
+    expect(() => validateCustomHeaders({ 'Bad Header': 'val' })).toThrow(/Invalid HTTP header name/i);
+    expect(() => validateCustomHeaders({ 'X-Dup': 'a', 'x-dup': 'b' })).toThrow(/Duplicate header/i);
+    expect(() => validateCustomHeaders({ 'X-Num': 123 })).toThrow(/must be a string/i);
+    expect(() => validateCustomHeaders({ 'X-Inject': 'ok\r\nEvil: yes' })).toThrow(/control|newline/i);
+  });
+
+  it('resolves whole-value and inline $ENV.* references in custom_headers and fails on missing env vars', () => {
+    const env = {
+      API_KEY: 'sk-live-123',
+      PARTNER_TOKEN: 'tok-xyz',
+      TENANT_ID: 'acme',
+    } as NodeJS.ProcessEnv;
+
+    expect(
+      resolveCustomHeaders(
+        {
+          'X-Api-Key': '$ENV.API_KEY',
+          Authorization: 'Bearer $ENV.PARTNER_TOKEN',
+          'X-Composite': 'tenant=$ENV.TENANT_ID;key=$ENV.API_KEY',
+          'X-Static': 'plain-value',
+        },
+        env,
+      ),
+    ).toEqual({
+      'X-Api-Key': 'sk-live-123',
+      Authorization: 'Bearer tok-xyz',
+      'X-Composite': 'tenant=acme;key=sk-live-123',
+      'X-Static': 'plain-value',
+    });
+
+    expect(() =>
+      resolveCustomHeaders({ Authorization: 'Bearer $ENV.MISSING_SECRET' }, env),
+    ).toThrow(/MISSING_SECRET/);
+  });
+
+  it('validates payload_template as plain JSON object or null', () => {
+    expect(validatePayloadTemplate(null)).toBeNull();
+    expect(validatePayloadTemplate(undefined)).toBeNull();
+    expect(validatePayloadTemplate({ text: 'Hello {{data.record.id}}' })).toEqual({
+      text: 'Hello {{data.record.id}}',
+    });
+    expect(() => validatePayloadTemplate(['not-an-object'])).toThrow(/plain JSON object/i);
+    expect(() => validatePayloadTemplate('raw-string')).toThrow(/plain JSON object/i);
+  });
+
+  it('renders payload_template with type preservation, string interpolation, missing values, and proto-pollution guards', () => {
+    const envelope: Record<string, unknown> = {
+      id: 'job-123',
+      event: 'data.create',
+      occurred_at: '2026-12-16T10:00:00.000Z',
+      trigger: { id: 'trig-1', name: 'Notify Slack', slug: 'notify-slack', kind: 'data' },
+      actor: { id: 'user-9', kind: 'human' },
+      data: {
+        table: 'orders',
+        action: 'create',
+        record: {
+          id: 42,
+          total_cents: 1999,
+          paid: true,
+          tags: ['vip', 'rush'],
+          metadata: { tier: 'gold', note: null },
+        },
+      },
+    };
+
+    const template = {
+      text: 'Order #{{data.record.id}} ({{data.record.metadata.tier}}) — missing:{{data.record.secret_notes}} null:{{data.record.metadata.note}}',
+      amount: '{{data.record.total_cents}}',
+      trimmedAmount: '  {{ data.record.total_cents }}  ',
+      paid: '{{data.record.paid}}',
+      tags: '{{data.record.tags}}',
+      firstTag: '{{data.record.tags.0}}',
+      metadata: '{{data.record.metadata}}',
+      embeddedMeta: 'meta={{data.record.metadata}}',
+      missingStandalone: '{{data.record.does_not_exist}}',
+      blockedProto: '{{data.record.__proto__.polluted}}',
+      blockedConstructor: '{{data.record.constructor.name}}',
+      blockedPrototype: '{{data.record.prototype}}',
+      nested: [
+        {
+          event: '{{event}}',
+          literalNum: 7,
+          literalBool: false,
+        },
+      ],
+    };
+
+    expect(renderPayloadTemplate(template, envelope)).toEqual({
+      text: 'Order #42 (gold) — missing: null:',
+      amount: 1999,
+      trimmedAmount: 1999,
+      paid: true,
+      tags: ['vip', 'rush'],
+      firstTag: 'vip',
+      metadata: { tier: 'gold', note: null },
+      embeddedMeta: 'meta={"tier":"gold","note":null}',
+      missingStandalone: null,
+      blockedProto: null,
+      blockedConstructor: null,
+      blockedPrototype: null,
+      nested: [
+        {
+          event: 'data.create',
+          literalNum: 7,
+          literalBool: false,
+        },
+      ],
+    });
   });
 });

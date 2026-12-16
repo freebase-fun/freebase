@@ -490,6 +490,9 @@ export function loadServerConfig(
     triggersStatsFlushIntervalMs:
       overrides.triggersStatsFlushIntervalMs ??
       parsePositiveInt(env.TRIGGERS_STATS_FLUSH_INTERVAL_MS, 15000),
+    triggersCircuitBreakerThreshold:
+      overrides.triggersCircuitBreakerThreshold ??
+      parseNonNegativeInt(env.TRIGGERS_CIRCUIT_BREAKER_THRESHOLD, 10),
   };
 }
 
@@ -1005,6 +1008,7 @@ export interface ServerConfig {
   triggersMaxChainDepth: number;
   triggersAllowPrivateTargets: boolean;
   triggersStatsFlushIntervalMs: number;
+  triggersCircuitBreakerThreshold: number;
 }
 
 export type ServerConfigCategory =
@@ -1771,6 +1775,15 @@ const SERVER_CONFIG_SPEC_MAP: {
     productionRequirement: 'Optional',
     description:
       'Interval in milliseconds to flush in-memory webhook delivery health stats to system_trigger_stats_hourly.',
+  },
+  triggersCircuitBreakerThreshold: {
+    envVar: 'TRIGGERS_CIRCUIT_BREAKER_THRESHOLD',
+    configKey: 'triggersCircuitBreakerThreshold',
+    category: 'Triggers & Automations',
+    defaultValue: '10',
+    productionRequirement: 'Optional',
+    description:
+      'Consecutive failed webhook jobs before auto-pausing a trigger (`0` disables auto-pause).',
   },
 };
 

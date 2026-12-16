@@ -25,6 +25,12 @@ import {
   parseCronExpression,
 } from './cron-parser.js';
 import {
+  renderPayloadTemplate,
+  resolveCustomHeaders,
+  validateCustomHeaders,
+  validatePayloadTemplate,
+} from './payload-template.js';
+import {
   isConcealedTriggerColumn,
   projectRowForTrigger,
 } from './row-policy-projector.js';
@@ -78,6 +84,7 @@ const MAX_SYNC_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_SECONDS = 300;
 const DEFAULT_MAX_NESTING_DEPTH = 5;
 const DEFAULT_STATS_FLUSH_INTERVAL_MS = 15_000;
+const DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 10;
 export const MAX_UPSTREAM_RESPONSE_BYTES = 262_144;
 const MAX_TRUNCATED_PREVIEW_BYTES = 4_096;
 const MAX_LAST_ERROR_LENGTH = 2_048;
@@ -241,9 +248,20 @@ interface RawTriggerStatsDbRow {
 
 interface RawTriggerDbRow extends Omit<
   SystemTriggerRow,
-  'filter' | 'token_ttl_seconds' | 'max_attempts' | 'timeout_ms'
+  | 'filter'
+  | 'custom_headers'
+  | 'payload_template'
+  | 'consecutive_failures'
+  | 'paused_at'
+  | 'token_ttl_seconds'
+  | 'max_attempts'
+  | 'timeout_ms'
 > {
   filter: unknown;
+  custom_headers?: unknown;
+  payload_template?: unknown;
+  consecutive_failures?: number | string | null;
+  paused_at?: Date | string | null;
   token_ttl_seconds: number | string;
   max_attempts: number | string;
   timeout_ms: number | string;
@@ -284,6 +302,12 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
   const statsFlushIntervalMs = Math.max(
     100,
     deps.config.triggersStatsFlushIntervalMs ?? DEFAULT_STATS_FLUSH_INTERVAL_MS,
+  );
+  const circuitBreakerThreshold = Math.max(
+    0,
+    Math.floor(
+      deps.config.triggersCircuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
+    ),
   );
   const maxNestingDepth = deps.config.maxNestingDepth ?? DEFAULT_MAX_NESTING_DEPTH;
 
@@ -468,6 +492,18 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       allowEnvRef: true,
       allowPrivateTargets,
     });
+
+    const rawCustomHeaders =
+      payload.custom_headers !== undefined
+        ? payload.custom_headers
+        : (prev?.custom_headers ?? null);
+    validateCustomHeaders(rawCustomHeaders);
+
+    const rawPayloadTemplate =
+      payload.payload_template !== undefined
+        ? payload.payload_template
+        : (prev?.payload_template ?? null);
+    validatePayloadTemplate(rawPayloadTemplate);
 
     if (mode === 'create') {
       validateSecretBytes(payload.signing_secret, 'signing_secret');
@@ -919,6 +955,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       SELECT *
       FROM ${sql.id(schema, 'system_triggers')}
       WHERE enabled = true
+        AND paused_at IS NULL
         AND kind = 'data'
         AND table_name IN (${sql.join(
           touchedTables.map((tableName) => sql`${tableName}`),
@@ -1131,6 +1168,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       SELECT *
       FROM ${sql.id(schema, 'system_triggers')}
       WHERE enabled = true
+        AND paused_at IS NULL
         AND kind = 'auth'
       ORDER BY created_at ASC, id ASC
     `.execute(trx);
@@ -1208,6 +1246,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           FROM ${sql.id(schema, 'system_triggers')}
           WHERE kind = 'endpoint'
             AND enabled = true
+            AND paused_at IS NULL
             AND id = ${idOrSlug}::uuid
           LIMIT 1
         `.execute(trx);
@@ -1219,6 +1258,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         FROM ${sql.id(schema, 'system_triggers')}
         WHERE kind = 'endpoint'
           AND enabled = true
+          AND paused_at IS NULL
           AND slug = ${idOrSlug}
         LIMIT 1
       `.execute(trx);
@@ -1269,7 +1309,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       const createdJob = await deps.dbClient.withTimeout(async (trx) => {
         if (triggerLookup.run_as === 'user') {
           if (!resolvedTargetUserId) {
-            return insertFailedJobInTransaction(trx, schema, {
+            const failed = await insertFailedJobInTransaction(trx, schema, {
               triggerId: triggerLookup.id,
               eventType: 'endpoint.invoke',
               actorUserId: input.actor.userId ?? null,
@@ -1281,10 +1321,18 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
               lastError: 'Target user is missing or inactive',
               nowIso: now.toISOString(),
             });
+            await recordTriggerFinalFailureInTransaction(
+              trx,
+              schema,
+              triggerLookup.id,
+              circuitBreakerThreshold,
+              now.toISOString(),
+            );
+            return failed;
           }
           const botUser = await lookupActiveUser(trx, schema, resolvedTargetUserId);
           if (!botUser) {
-            return insertFailedJobInTransaction(trx, schema, {
+            const failed = await insertFailedJobInTransaction(trx, schema, {
               triggerId: triggerLookup.id,
               eventType: 'endpoint.invoke',
               actorUserId: input.actor.userId ?? null,
@@ -1296,6 +1344,14 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
               lastError: 'Target user is missing or inactive',
               nowIso: now.toISOString(),
             });
+            await recordTriggerFinalFailureInTransaction(
+              trx,
+              schema,
+              triggerLookup.id,
+              circuitBreakerThreshold,
+              now.toISOString(),
+            );
+            return failed;
           }
         }
 
@@ -1425,6 +1481,13 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           startedAtIso: syncInit.createdAtIso,
           finishedAtIso: syncInit.createdAtIso,
         });
+        await recordTriggerFinalFailureInTransaction(
+          trx,
+          schema,
+          triggerLookup.id,
+          circuitBreakerThreshold,
+          syncInit.createdAtIso,
+        );
       });
       recordDeliveryStat(triggerLookup.id, false, 0, now);
       throw new AppError(
@@ -1466,10 +1529,18 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       data: normalizedPayload,
     };
 
-    const rawBody = JSON.stringify(envelope);
+    const outboundPayload =
+      triggerLookup.payload_template !== null
+        ? renderPayloadTemplate(
+            triggerLookup.payload_template,
+            envelope as unknown as Record<string, unknown>,
+          )
+        : envelope;
+    const rawBody = JSON.stringify(outboundPayload);
 
     let resolvedTargetUrl: string;
     let resolvedSigningSecret: string;
+    let resolvedCustomHeaders: Record<string, string>;
     try {
       resolvedTargetUrl = resolveEnvRef(triggerLookup.target_url).resolved;
       validateTargetUrl(resolvedTargetUrl, {
@@ -1483,6 +1554,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         });
       }
       resolvedSigningSecret = resolveEnvRef(triggerLookup.signing_secret).resolved;
+      resolvedCustomHeaders = resolveCustomHeaders(triggerLookup.custom_headers);
     } catch (err) {
       const configMsg = truncateErrorMessage(
         err instanceof Error && err.message.length > 0
@@ -1493,6 +1565,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
+        triggerId: triggerLookup.id,
+        circuitBreakerThreshold,
         status: 'failed',
         statusCode: null,
         lastError: configMsg,
@@ -1512,6 +1586,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       signingSecret: resolvedSigningSecret,
       timestampSeconds: nowSeconds,
     });
+    const outboundHeaders: Record<string, string> = {
+      ...resolvedCustomHeaders,
+      ...signedHeaders,
+    };
 
     const effectiveTimeoutMs = Math.min(triggerLookup.timeout_ms, MAX_SYNC_TIMEOUT_MS);
 
@@ -1520,7 +1598,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     try {
       response = await fetchFn(resolvedTargetUrl, {
         method: 'POST',
-        headers: signedHeaders,
+        headers: outboundHeaders,
         body: rawBody,
         redirect: 'error',
         signal: AbortSignal.timeout(effectiveTimeoutMs),
@@ -1537,6 +1615,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         const timeoutMsg = 'Upstream automation endpoint timed out';
         await finalizeSyncJobOutcome(deps, schema, {
           jobId: syncInit.jobId,
+          triggerId: triggerLookup.id,
+          circuitBreakerThreshold,
           status: 'failed',
           statusCode: null,
           lastError: timeoutMsg,
@@ -1558,6 +1638,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       );
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
+        triggerId: triggerLookup.id,
+        circuitBreakerThreshold,
         status: 'failed',
         statusCode: null,
         lastError: networkMsg,
@@ -1582,6 +1664,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       const sizeMsg = `Upstream automation response exceeded maximum size of ${MAX_UPSTREAM_RESPONSE_BYTES} bytes`;
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
+        triggerId: triggerLookup.id,
+        circuitBreakerThreshold,
         status: 'failed',
         statusCode: response.status,
         lastError: sizeMsg,
@@ -1607,6 +1691,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       const statusMsg = `Upstream automation endpoint returned HTTP ${response.status}`;
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
+        triggerId: triggerLookup.id,
+        circuitBreakerThreshold,
         status: 'failed',
         statusCode: response.status,
         lastError: statusMsg,
@@ -1624,6 +1710,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     await finalizeSyncJobOutcome(deps, schema, {
       jobId: syncInit.jobId,
+      triggerId: triggerLookup.id,
+      circuitBreakerThreshold,
       status: 'completed',
       statusCode: response.status,
       lastError: null,
@@ -2208,7 +2296,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         schemaRegistry,
       });
       eventType = sample.eventType;
-      bodyObj = sample.body;
+      bodyObj =
+        trigger.payload_template !== null
+          ? renderPayloadTemplate(trigger.payload_template, sample.body)
+          : sample.body;
     }
 
     const rawBody = JSON.stringify(bodyObj);
@@ -2216,6 +2307,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     let resolvedTargetUrl: string;
     let resolvedSigningSecret: string;
+    let resolvedCustomHeaders: Record<string, string>;
     try {
       resolvedTargetUrl = resolveEnvRef(trigger.target_url).resolved;
       validateTargetUrl(resolvedTargetUrl, {
@@ -2229,6 +2321,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         });
       }
       resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
+      resolvedCustomHeaders = resolveCustomHeaders(trigger.custom_headers);
     } catch (err) {
       const durationMs = Math.max(0, Math.round(performance.now() - startPerf));
       const errorMsg = truncateErrorMessage(
@@ -2245,13 +2338,17 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       };
     }
 
-    const headers = buildSignedWebhookHeaders({
+    const signedHeaders = buildSignedWebhookHeaders({
       jobId: pingId,
       eventType,
       rawBody,
       signingSecret: resolvedSigningSecret,
       timestampSeconds: nowSeconds,
     });
+    const headers: Record<string, string> = {
+      ...resolvedCustomHeaders,
+      ...signedHeaders,
+    };
 
     const effectiveTimeoutMs = Math.min(trigger.timeout_ms, MAX_SYNC_TIMEOUT_MS);
 
@@ -2332,6 +2429,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         SELECT *
         FROM ${sql.id(schema, 'system_triggers')}
         WHERE enabled = true
+          AND paused_at IS NULL
           AND kind = 'schedule'
           AND (
             last_scheduled_at IS NULL
@@ -2470,6 +2568,26 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
 
     const { trigger, targetUser, actorUser } = context;
+
+    if (trigger.paused_at !== null) {
+      const completedDate = referenceNow ?? getNow();
+      const completedIso = completedDate.toISOString();
+      const pausedError = 'Trigger is paused';
+      await deps.dbClient.withTimeout(async (trx) => {
+        await sql`
+          UPDATE ${sql.id(schema, 'system_jobs')}
+          SET
+            status = 'failed',
+            locked_at = NULL,
+            last_status_code = NULL,
+            last_error = ${pausedError},
+            completed_at = ${completedIso}::timestamptz
+          WHERE id = ${job.id}::uuid
+        `.execute(trx);
+      });
+      return;
+    }
+
     const nextAttempt = job.attempts + 1;
 
     const requiresUserButMissing =
@@ -2509,6 +2627,13 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           startedAtIso: attemptStartedAtIso,
           finishedAtIso: completedIso,
         });
+        await recordTriggerFinalFailureInTransaction(
+          trx,
+          schema,
+          trigger.id,
+          circuitBreakerThreshold,
+          completedIso,
+        );
       });
       recordDeliveryStat(trigger.id, false, durationMs, completedDate);
       return;
@@ -2542,7 +2667,14 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       data: ensurePlainObject(job.payload),
     };
 
-    const rawBody = JSON.stringify(envelope);
+    const outboundPayload =
+      trigger.payload_template !== null
+        ? renderPayloadTemplate(
+            trigger.payload_template,
+            envelope as unknown as Record<string, unknown>,
+          )
+        : envelope;
+    const rawBody = JSON.stringify(outboundPayload);
 
     let statusCode: number | null = null;
     let parsedResponseBody: unknown = null;
@@ -2561,14 +2693,19 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         });
       }
       const resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
+      const resolvedCustomHeaders = resolveCustomHeaders(trigger.custom_headers);
 
-      const headers = buildSignedWebhookHeaders({
+      const signedHeaders = buildSignedWebhookHeaders({
         jobId: job.id,
         eventType: job.event_type,
         rawBody,
         signingSecret: resolvedSigningSecret,
         timestampSeconds: nowSeconds,
       });
+      const headers: Record<string, string> = {
+        ...resolvedCustomHeaders,
+        ...signedHeaders,
+      };
 
       const response = await fetchFn(resolvedTargetUrl, {
         method: 'POST',
@@ -2632,6 +2769,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           startedAtIso: attemptStartedAtIso,
           finishedAtIso: finishIso,
         });
+        await resetTriggerConsecutiveFailuresInTransaction(trx, schema, trigger.id);
       });
       recordDeliveryStat(trigger.id, true, durationMs, finishBaseDate);
       return;
@@ -2693,6 +2831,13 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         startedAtIso: attemptStartedAtIso,
         finishedAtIso: finishIso,
       });
+      await recordTriggerFinalFailureInTransaction(
+        trx,
+        schema,
+        trigger.id,
+        circuitBreakerThreshold,
+        finishIso,
+      );
     });
     recordDeliveryStat(trigger.id, false, durationMs, finishBaseDate);
   };
@@ -2946,9 +3091,16 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
   };
 }
 
-export function computeRetryBackoffSeconds(attemptNumber: number): number {
+export function computeRetryBackoffSeconds(
+  attemptNumber: number,
+  rng: () => number = Math.random,
+): number {
   const exponent = Math.max(0, attemptNumber - 1);
-  return Math.min(MAX_BACKOFF_SECONDS, 2 ** exponent * 2);
+  const base = Math.min(MAX_BACKOFF_SECONDS, 2 ** exponent * 2);
+  const rawRand = rng();
+  const clampedRand = Number.isFinite(rawRand) ? Math.min(1, Math.max(0, rawRand)) : 0.5;
+  const jitterFactor = 0.8 + clampedRand * 0.4;
+  return Math.max(1, Math.round(base * jitterFactor * 1000) / 1000);
 }
 
 export function areJsonValuesEqual(left: unknown, right: unknown): boolean {
@@ -3498,6 +3650,8 @@ async function insertFailedJobInTransaction(
 
 interface FinalizeSyncJobOutcomeInput {
   jobId: string;
+  triggerId: string;
+  circuitBreakerThreshold: number;
   status: 'completed' | 'failed';
   statusCode: number | null;
   lastError: string | null;
@@ -3534,7 +3688,65 @@ async function finalizeSyncJobOutcome(
       startedAtIso: outcome.startedAtIso,
       finishedAtIso: outcome.completedIso,
     });
+    if (outcome.status === 'completed') {
+      await resetTriggerConsecutiveFailuresInTransaction(trx, schema, outcome.triggerId);
+    } else {
+      await recordTriggerFinalFailureInTransaction(
+        trx,
+        schema,
+        outcome.triggerId,
+        outcome.circuitBreakerThreshold,
+        outcome.completedIso,
+      );
+    }
   });
+}
+
+async function resetTriggerConsecutiveFailuresInTransaction(
+  trx: KyselyExecutor,
+  schema: string,
+  triggerId: string,
+): Promise<void> {
+  await sql`
+    UPDATE ${sql.id(schema, 'system_triggers')}
+    SET consecutive_failures = 0
+    WHERE id = ${triggerId}::uuid
+      AND consecutive_failures > 0
+  `.execute(trx);
+}
+
+async function recordTriggerFinalFailureInTransaction(
+  trx: KyselyExecutor,
+  schema: string,
+  triggerId: string,
+  threshold: number,
+  nowIso: string,
+): Promise<void> {
+  if (threshold > 0) {
+    const reason = `Auto-paused after ${threshold} consecutive failures`;
+    await sql`
+      UPDATE ${sql.id(schema, 'system_triggers')}
+      SET
+        consecutive_failures = consecutive_failures + 1,
+        paused_at = CASE
+          WHEN consecutive_failures + 1 >= ${threshold} AND paused_at IS NULL
+            THEN ${nowIso}::timestamptz
+          ELSE paused_at
+        END,
+        disabled_reason = CASE
+          WHEN consecutive_failures + 1 >= ${threshold} AND paused_at IS NULL
+            THEN ${reason}
+          ELSE disabled_reason
+        END
+      WHERE id = ${triggerId}::uuid
+    `.execute(trx);
+  } else {
+    await sql`
+      UPDATE ${sql.id(schema, 'system_triggers')}
+      SET consecutive_failures = consecutive_failures + 1
+      WHERE id = ${triggerId}::uuid
+    `.execute(trx);
+  }
 }
 
 interface BuildCallbackAuthParams {
@@ -3828,30 +4040,46 @@ function ensurePlainObject(value: unknown): Record<string, unknown> {
   return {};
 }
 
-function normalizeTriggerRow(row: RawTriggerDbRow): SystemTriggerRow {
-  let parsedFilter: Record<string, unknown> | null = null;
-  if (typeof row.filter === 'string') {
+function parseNullableJsonObject(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw === 'string') {
     try {
-      const parsed: unknown = JSON.parse(row.filter);
+      const parsed: unknown = JSON.parse(raw);
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        parsedFilter = parsed as Record<string, unknown>;
+        return parsed as Record<string, unknown>;
       }
     } catch {
-      parsedFilter = null;
+      return null;
     }
-  } else if (
-    typeof row.filter === 'object' &&
-    row.filter !== null &&
-    !Array.isArray(row.filter)
-  ) {
-    parsedFilter = row.filter as Record<string, unknown>;
+  } else if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
   }
+  return null;
+}
+
+function normalizeTriggerRow(row: RawTriggerDbRow): SystemTriggerRow {
+  const parsedFilter = parseNullableJsonObject(row.filter);
+  const parsedCustomHeadersRaw = parseNullableJsonObject(row.custom_headers);
+  let parsedCustomHeaders: Record<string, string> | null = null;
+  if (parsedCustomHeadersRaw !== null) {
+    parsedCustomHeaders = {};
+    for (const [key, val] of Object.entries(parsedCustomHeadersRaw)) {
+      if (typeof val === 'string') {
+        parsedCustomHeaders[key] = val;
+      }
+    }
+  }
+  const parsedPayloadTemplate = parseNullableJsonObject(row.payload_template);
 
   return {
     ...row,
     webhook_secret_env: row.webhook_secret_env ?? null,
     run_as_user_env: row.run_as_user_env ?? null,
     filter: parsedFilter,
+    custom_headers: parsedCustomHeaders,
+    payload_template: parsedPayloadTemplate,
+    consecutive_failures: Number(row.consecutive_failures ?? 0),
+    paused_at: row.paused_at ? normalizeTimestampString(row.paused_at, new Date()) : null,
+    disabled_reason: row.disabled_reason ?? null,
     token_ttl_seconds: Number(row.token_ttl_seconds),
     max_attempts: Number(row.max_attempts),
     timeout_ms: Number(row.timeout_ms),

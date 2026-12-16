@@ -1,6 +1,7 @@
 import { AppError } from '../errors/app-error.js';
 
 export const ENV_REF_PATTERN = /^\$ENV\.([A-Z_][A-Z0-9_]*)$/;
+export const INLINE_ENV_REF_PATTERN = /\$ENV\.([A-Z_][A-Z0-9_]*)/g;
 
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +44,47 @@ export function resolveEnvRef(
   }
 
   return { resolved: raw, envVar };
+}
+
+export function extractInlineEnvVarNames(value: string | null | undefined): string[] {
+  if (typeof value !== 'string' || !value.includes('$ENV.')) {
+    return [];
+  }
+  const names = new Set<string>();
+  const regex = new RegExp(INLINE_ENV_REF_PATTERN.source, 'g');
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(value)) !== null) {
+    if (match[1]) {
+      names.add(match[1]);
+    }
+  }
+  return Array.from(names);
+}
+
+export function hasInlineEnvRef(value: string | null | undefined): boolean {
+  return extractInlineEnvVarNames(value).length > 0;
+}
+
+export function resolveInlineEnvRefs(
+  value: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (!value.includes('$ENV.')) {
+    return value;
+  }
+
+  const regex = new RegExp(INLINE_ENV_REF_PATTERN.source, 'g');
+  return value.replace(regex, (fullMatch, envVar: string) => {
+    const raw = env[envVar];
+    if (raw === undefined || raw.trim().length === 0) {
+      throw new AppError(
+        'INTERNAL_ERROR',
+        `Environment variable "${envVar}" referenced by trigger is not set or empty`,
+        { envVar, ref: fullMatch },
+      );
+    }
+    return raw;
+  });
 }
 
 export function slugifyTriggerName(name: string): string {

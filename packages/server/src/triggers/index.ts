@@ -13,12 +13,24 @@ export {
 } from './row-policy-projector.js';
 
 export {
+  isReservedWebhookHeaderName,
+  renderPayloadTemplate,
+  resolveCustomHeaders,
+  validateCustomHeaders,
+  validatePayloadTemplate,
+} from './payload-template.js';
+
+export {
   ENV_REF_PATTERN,
   extractEnvVarName,
+  extractInlineEnvVarNames,
+  hasInlineEnvRef,
+  INLINE_ENV_REF_PATTERN,
   isEnvRef,
   MAX_TRIGGER_SLUG_LENGTH,
   pickUniqueTriggerSlug,
   resolveEnvRef,
+  resolveInlineEnvRefs,
   slugifyTriggerName,
   UUID_PATTERN,
   withSlugCollisionSuffix,

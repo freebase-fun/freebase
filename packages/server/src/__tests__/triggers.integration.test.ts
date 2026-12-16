@@ -4336,4 +4336,426 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .expect(200);
     });
   });
+
+  describe('Webhooks V1 Phase 2: Direct webhooks & circuit breaker', () => {
+    it('delivers direct webhooks with inline $ENV custom_headers, policy-masked payload_template, signed rendered body, and sample ping rendering', async () => {
+      const envKey = 'PHASE2_PARTNER_API_KEY';
+      const prevEnv = process.env[envKey];
+      process.env[envKey] = 'partner-secret-token-999';
+
+      try {
+        // Reject reserved header names with 422 VALIDATION_ERROR
+        const badHeaderRes = await request(server.app)
+          .post('/system/triggers')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            name: 'Bad Reserved Header Trigger',
+            kind: 'data',
+            table_name: 'orders',
+            actions: ['create'],
+            run_as: 'none',
+            target_url: receiverUrl('/hooks/phase2-bad'),
+            signing_secret: SIGNING_SECRET,
+            custom_headers: { 'X-Freebase-Signature': 'forged' },
+          })
+          .expect(422);
+        expect(readBody<ApiErrorResponse>(badHeaderRes).error.code).toBe(
+          'VALIDATION_ERROR',
+        );
+
+        getReceiver().setHandler('/hooks/phase2-direct', () => ({
+          status: 200,
+          body: { accepted: true },
+        }));
+
+        // Create a role + policy for botUser that hides `notes` on `orders`
+        const restrictedPolicyRes = await request(server.app)
+          .post('/system/policies')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            name: 'phase2_orders_masked_policy',
+            rules: [
+              {
+                table: 'orders',
+                action: 'read',
+                columns: ['id', 'title', 'status', 'amount'],
+              },
+            ],
+          })
+          .expect(201);
+        const restrictedPolicyId = readBody<ApiItemResponse<{ id: string }>>(
+          restrictedPolicyRes,
+        ).data.id;
+
+        const restrictedUserRes = await request(server.app)
+          .post('/system/users')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            email: 'phase2-masked-bot@test.local',
+            password: 'BotPassword123!',
+            kind: 'ai',
+          })
+          .expect(201);
+        const restrictedUserId = readBody<ApiItemResponse<{ id: string }>>(
+          restrictedUserRes,
+        ).data.id;
+
+        await request(server.app)
+          .post('/system/user_policies')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            user_id: restrictedUserId,
+            policy_id: restrictedPolicyId,
+          })
+          .expect(201);
+
+        const trigRes = await request(server.app)
+          .post('/system/triggers')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            name: 'Phase2 Direct Webhook',
+            kind: 'data',
+            table_name: 'orders',
+            actions: ['create'],
+            run_as: 'user',
+            run_as_user_id: restrictedUserId,
+            target_url: receiverUrl('/hooks/phase2-direct'),
+            signing_secret: SIGNING_SECRET,
+            custom_headers: {
+              Authorization: `Bearer $ENV.${envKey}`,
+              'X-Channel': 'orders-feed',
+            },
+            payload_template: {
+              text: 'New order: {{data.record.title}} ({{data.record.status}})',
+              amount: '{{data.record.amount}}',
+              concealedNotes: '{{data.record.notes}}',
+              event: '{{event}}',
+            },
+          })
+          .expect(201);
+        const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
+
+        await request(server.app)
+          .post('/orders')
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({
+            title: 'Direct Webhook Order',
+            status: 'paid',
+            amount: 250,
+            notes: 'top-secret-internal-note',
+          })
+          .expect(201);
+
+        const captured = await getReceiver().waitForDelivery(
+          (d) => d.path === '/hooks/phase2-direct',
+        );
+
+        // Verify custom headers resolved and signed headers preserved
+        expect(captured.headers['authorization']).toBe('Bearer partner-secret-token-999');
+        expect(captured.headers['x-channel']).toBe('orders-feed');
+        expect(captured.headers['content-type']).toBe('application/json');
+        expect(captured.headers['x-freebase-event']).toBe('data.create');
+
+        // Verify rendered payload preserves native number type and masks blocked `notes`
+        const parsedBody = JSON.parse(captured.rawBody) as Record<string, unknown>;
+        expect(parsedBody).toEqual({
+          text: 'New order: Direct Webhook Order (paid)',
+          amount: 250,
+          concealedNotes: null,
+          event: 'data.create',
+        });
+
+        // Verify HMAC signature signs the final rendered body
+        const sigHeader = String(captured.headers['x-freebase-signature'] ?? '');
+        expect(
+          verifySignedWebhookSignature({
+            rawBody: captured.rawBody,
+            signatureHeader: sigHeader,
+            signingSecret: SIGNING_SECRET,
+          }),
+        ).toBe(true);
+
+        // Verify ping (mode: 'sample') sends custom_headers and renders payload_template
+        const pingSampleRes = await request(server.app)
+          .post(`/system/triggers/${triggerId}/ping`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({ mode: 'sample' })
+          .expect(200);
+        expect(
+          readBody<ApiItemResponse<{ ok: boolean }>>(pingSampleRes).data.ok,
+        ).toBe(true);
+
+        const allDeliveries = getReceiver().deliveriesForPath('/hooks/phase2-direct');
+        const sampleDelivery = allDeliveries[allDeliveries.length - 1];
+        expect(sampleDelivery?.headers['authorization']).toBe(
+          'Bearer partner-secret-token-999',
+        );
+        const sampleBody = JSON.parse(sampleDelivery?.rawBody ?? '{}') as Record<
+          string,
+          unknown
+        >;
+        expect(typeof sampleBody.text).toBe('string');
+        expect(sampleBody.event).toBe('data.create');
+
+        await request(server.app)
+          .delete(`/system/triggers/${triggerId}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .expect(200);
+      } finally {
+        if (prevEnv === undefined) {
+          delete process.env[envKey];
+        } else {
+          process.env[envKey] = prevEnv;
+        }
+      }
+    });
+
+    it('auto-pauses dead endpoints after threshold consecutive failures, skips new enqueues, resets on resume PATCH, and resets consecutive_failures on success', async () => {
+      if (!pg) {
+        throw new Error('Expected Postgres instance');
+      }
+      await sql`CREATE SCHEMA IF NOT EXISTS cb_test`.execute(server.dbClient.db);
+
+      const cbStorageDir = await mkdtemp(
+        path.join(os.tmpdir(), 'freebase-triggers-cb-'),
+      );
+      const cbServer = await createFreebaseServer({
+        config: {
+          databaseUrl: pg.connectionString,
+          databaseSchema: 'cb_test',
+          jwtSecret: 'cb-test-jwt-secret-key-at-least-32chars!!',
+          cursorSecret: 'cb-test-cursor-secret-at-least-32chars!!',
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          adminEmail: ADMIN_EMAIL,
+          adminPassword: ADMIN_PASSWORD,
+          storageDriver: 'local',
+          storageLocalDir: cbStorageDir,
+          triggersWorkerEnabled: true,
+          triggersPollIntervalMs: 100,
+          triggersAllowPrivateTargets: true,
+          triggersCircuitBreakerThreshold: 3,
+          logRequests: false,
+        },
+      });
+
+      try {
+        await cbServer.start(0);
+
+        const loginRes = await request(cbServer.app)
+          .post('/system/login')
+          .send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD })
+          .expect(200);
+        const cbAdmin = readBody<ApiItemResponse<LoginPayload>>(loginRes).data;
+        const cbToken = cbAdmin.access_token;
+
+        await request(cbServer.app)
+          .post('/system/schema/tables')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({
+            name: 'cb_events',
+            primaryKey: 'bigint',
+            timestamps: false,
+            columns: [{ name: 'label', type: 'text', nullable: false }],
+          })
+          .expect(201);
+
+        let shouldFail = true;
+        getReceiver().setHandler('/hooks/cb-target', () =>
+          shouldFail
+            ? { status: 500, body: { error: 'down' } }
+            : { status: 200, body: { ok: true } },
+        );
+
+        const trigRes = await request(cbServer.app)
+          .post('/system/triggers')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({
+            name: 'CB Data Trigger',
+            kind: 'data',
+            table_name: 'cb_events',
+            actions: ['create'],
+            run_as: 'none',
+            max_attempts: 1,
+            target_url: receiverUrl('/hooks/cb-target'),
+            signing_secret: SIGNING_SECRET,
+          })
+          .expect(201);
+        const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
+
+        const waitForCbJobCount = async (expectedFailed: number): Promise<void> => {
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline) {
+            await cbServer.triggerService?.runTickNow();
+            const res = await request(cbServer.app)
+              .get('/system/jobs')
+              .query({
+                filter: JSON.stringify({
+                  trigger_id: { _equals: triggerId },
+                  status: { _equals: 'failed' },
+                }),
+              })
+              .set('Authorization', `Bearer ${cbToken}`)
+              .expect(200);
+            const list = readBody<ApiListResponse<SystemJobRow>>(res).data;
+            if (list.length >= expectedFailed) {
+              return;
+            }
+            await waitMs(25);
+          }
+          throw new Error(`Timed out waiting for ${expectedFailed} failed jobs`);
+        };
+
+        // 1 failure, then 1 success -> consecutive_failures resets to 0
+        await request(cbServer.app)
+          .post('/cb_events')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({ label: 'fail-once' })
+          .expect(201);
+        await waitForCbJobCount(1);
+
+        let trigCheck = await request(cbServer.app)
+          .get(`/system/triggers/${triggerId}`)
+          .set('Authorization', `Bearer ${cbToken}`)
+          .expect(200);
+        let trigData = readBody<
+          ApiItemResponse<{
+            consecutive_failures: number;
+            paused_at: string | null;
+            disabled_reason: string | null;
+          }>
+        >(trigCheck).data;
+        expect(trigData.consecutive_failures).toBe(1);
+        expect(trigData.paused_at).toBeNull();
+
+        shouldFail = false;
+        await request(cbServer.app)
+          .post('/cb_events')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({ label: 'succeed-reset' })
+          .expect(201);
+
+        const waitForCompleted = async (expectedCompleted: number): Promise<void> => {
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline) {
+            await cbServer.triggerService?.runTickNow();
+            const res = await request(cbServer.app)
+              .get('/system/jobs')
+              .query({
+                filter: JSON.stringify({
+                  trigger_id: { _equals: triggerId },
+                  status: { _equals: 'completed' },
+                }),
+              })
+              .set('Authorization', `Bearer ${cbToken}`)
+              .expect(200);
+            const list = readBody<ApiListResponse<SystemJobRow>>(res).data;
+            if (list.length >= expectedCompleted) {
+              return;
+            }
+            await waitMs(25);
+          }
+          throw new Error(`Timed out waiting for ${expectedCompleted} completed jobs`);
+        };
+        await waitForCompleted(1);
+
+        trigCheck = await request(cbServer.app)
+          .get(`/system/triggers/${triggerId}`)
+          .set('Authorization', `Bearer ${cbToken}`)
+          .expect(200);
+        trigData = readBody<
+          ApiItemResponse<{
+            consecutive_failures: number;
+            paused_at: string | null;
+            disabled_reason: string | null;
+          }>
+        >(trigCheck).data;
+        expect(trigData.consecutive_failures).toBe(0);
+        expect(trigData.paused_at).toBeNull();
+
+        // Now fail 3 consecutive jobs -> auto-paused!
+        shouldFail = true;
+        for (let i = 1; i <= 3; i += 1) {
+          await request(cbServer.app)
+            .post('/cb_events')
+            .set('Authorization', `Bearer ${cbToken}`)
+            .send({ label: `trip-${i}` })
+            .expect(201);
+          await waitForCbJobCount(1 + i);
+        }
+
+        trigCheck = await request(cbServer.app)
+          .get(`/system/triggers/${triggerId}`)
+          .set('Authorization', `Bearer ${cbToken}`)
+          .expect(200);
+        trigData = readBody<
+          ApiItemResponse<{
+            consecutive_failures: number;
+            paused_at: string | null;
+            disabled_reason: string | null;
+          }>
+        >(trigCheck).data;
+        expect(trigData.consecutive_failures).toBe(3);
+        expect(trigData.paused_at).not.toBeNull();
+        expect(trigData.disabled_reason).toBe(
+          'Auto-paused after 3 consecutive failures',
+        );
+
+        // Creating another row while paused must NOT enqueue a new job
+        const jobsBefore = readBody<ApiListResponse<SystemJobRow>>(
+          await request(cbServer.app)
+            .get('/system/jobs')
+            .query({ filter: JSON.stringify({ trigger_id: { _equals: triggerId } }) })
+            .set('Authorization', `Bearer ${cbToken}`)
+            .expect(200),
+        ).data.length;
+
+        await request(cbServer.app)
+          .post('/cb_events')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({ label: 'skipped-while-paused' })
+          .expect(201);
+        await cbServer.triggerService?.runTickNow();
+
+        const jobsAfter = readBody<ApiListResponse<SystemJobRow>>(
+          await request(cbServer.app)
+            .get('/system/jobs')
+            .query({ filter: JSON.stringify({ trigger_id: { _equals: triggerId } }) })
+            .set('Authorization', `Bearer ${cbToken}`)
+            .expect(200),
+        ).data.length;
+        expect(jobsAfter).toBe(jobsBefore);
+
+        // Resume via PATCH { paused_at: null } -> resets consecutive_failures & disabled_reason
+        const resumeRes = await request(cbServer.app)
+          .patch(`/system/triggers/${triggerId}`)
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({ paused_at: null })
+          .expect(200);
+        const resumed = readBody<
+          ApiItemResponse<{
+            consecutive_failures: number;
+            paused_at: string | null;
+            disabled_reason: string | null;
+          }>
+        >(resumeRes).data;
+        expect(resumed.paused_at).toBeNull();
+        expect(resumed.consecutive_failures).toBe(0);
+        expect(resumed.disabled_reason).toBeNull();
+
+        // After resume, deliveries flow again
+        shouldFail = false;
+        await request(cbServer.app)
+          .post('/cb_events')
+          .set('Authorization', `Bearer ${cbToken}`)
+          .send({ label: 'after-resume' })
+          .expect(201);
+        await waitForCompleted(2);
+      } finally {
+        await cbServer.stop();
+        await rm(cbStorageDir, { recursive: true, force: true });
+        await sql`DROP SCHEMA IF EXISTS cb_test CASCADE`.execute(server.dbClient.db);
+      }
+    });
+  });
 });
