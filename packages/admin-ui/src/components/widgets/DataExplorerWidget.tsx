@@ -1065,74 +1065,74 @@ export function DataExplorerWidget({
         cellMenu: isPickMode
           ? undefined
           : (row) => {
-          const cellVal = row[col.name];
-          const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
-          const rowKey = getRowKey(row);
-          const isSelfProtectedField =
-            isUsersTable &&
-            rowPkId === signedInUserId &&
-            (col.name === 'is_admin' || col.name === 'status');
-          const cellWritable =
-            canUpdateRow &&
-            !isLocked &&
-            !isSelfProtectedField &&
-            isColumnWritableInForm(table, col, 'edit') &&
-            (Boolean(rowPkId) || table.name === 'system_settings');
-          const isEditingThisCell =
-            cellWritable &&
-            editingCell !== null &&
-            editingCell.rowKey === rowKey &&
-            editingCell.colName === col.name;
+              const cellVal = row[col.name];
+              const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
+              const rowKey = getRowKey(row);
+              const isSelfProtectedField =
+                isUsersTable &&
+                rowPkId === signedInUserId &&
+                (col.name === 'is_admin' || col.name === 'status');
+              const cellWritable =
+                canUpdateRow &&
+                !isLocked &&
+                !isSelfProtectedField &&
+                isColumnWritableInForm(table, col, 'edit') &&
+                (Boolean(rowPkId) || table.name === 'system_settings');
+              const isEditingThisCell =
+                cellWritable &&
+                editingCell !== null &&
+                editingCell.rowKey === rowKey &&
+                editingCell.colName === col.name;
 
-          if (isEditingThisCell) {
-            return null;
-          }
+              if (isEditingThisCell) {
+                return null;
+              }
 
-          return (
-            <DataCellMenu
-              column={col}
-              value={cellVal}
-              row={row}
-              foreignKey={fk}
-              canEditCell={cellWritable}
-              canEditRow={
-                canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
-              }
-              canDeleteRow={
-                canDeleteRow &&
-                Boolean(rowPkId) &&
-                !(isUsersTable && rowPkId === signedInUserId)
-              }
-              onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
-              onFilterByCell={handleFilterByCell}
-              onNavigateForeignKey={
-                fk
-                  ? (refTable, refCol, fkVal) => {
-                      onNavigateTable(
-                        refTable,
-                        JSON.stringify({
-                          [refCol]: { _equals: fkVal },
-                        }),
-                      );
-                    }
-                  : undefined
-              }
-              onEditRow={() => onOpenEditRow(row)}
-              onDeleteRow={async () => {
-                await deleteRecord(table.routePath, rowPkId);
-                setSelectedIds((prev) => {
-                  if (!prev.has(rowPkId)) {
-                    return prev;
+              return (
+                <DataCellMenu
+                  column={col}
+                  value={cellVal}
+                  row={row}
+                  foreignKey={fk}
+                  canEditCell={cellWritable}
+                  canEditRow={
+                    canUpdateRow && (Boolean(rowPkId) || table.name === 'system_settings')
                   }
-                  const next = new Set(prev);
-                  next.delete(rowPkId);
-                  return next;
-                });
-                await invalidateAfterMutation();
-              }}
-            />
-          );
-        },
+                  canDeleteRow={
+                    canDeleteRow &&
+                    Boolean(rowPkId) &&
+                    !(isUsersTable && rowPkId === signedInUserId)
+                  }
+                  onStartInlineEdit={() => setEditingCell({ rowKey, colName: col.name })}
+                  onFilterByCell={handleFilterByCell}
+                  onNavigateForeignKey={
+                    fk
+                      ? (refTable, refCol, fkVal) => {
+                          onNavigateTable(
+                            refTable,
+                            JSON.stringify({
+                              [refCol]: { _equals: fkVal },
+                            }),
+                          );
+                        }
+                      : undefined
+                  }
+                  onEditRow={() => onOpenEditRow(row)}
+                  onDeleteRow={async () => {
+                    await deleteRecord(table.routePath, rowPkId);
+                    setSelectedIds((prev) => {
+                      if (!prev.has(rowPkId)) {
+                        return prev;
+                      }
+                      const next = new Set(prev);
+                      next.delete(rowPkId);
+                      return next;
+                    });
+                    await invalidateAfterMutation();
+                  }}
+                />
+              );
+            },
       };
     }),
   ];

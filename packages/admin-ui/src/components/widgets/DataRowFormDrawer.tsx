@@ -9,10 +9,7 @@ import { updateSettings } from '../../api/settings';
 import type { ManagedColumnMetadata, ManagedTableMetadata } from '../../api/types';
 import { formatScalarValue } from '../displays/DataCellValue';
 import { ItemDetailsWidget, type ItemDetailsExtraCard } from './ItemDetailsWidget';
-import {
-  RelationPickerField,
-  type RelationPickerRequest,
-} from './RelationPickerField';
+import { RelationPickerField, type RelationPickerRequest } from './RelationPickerField';
 
 export interface DataRowFieldOverrideContext {
   table: ManagedTableMetadata;

@@ -7,7 +7,7 @@ import { Spinner } from '@ds/components/primitives/Spinner';
 import { Text } from '@ds/components/primitives/Text';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { uploadFile } from '../../api/files';
 import { queryKeys } from '../../api/query-keys';
 import { listRecords } from '../../api/records';
@@ -60,8 +60,7 @@ const PREFERRED_DISPLAY_COLUMNS = [
   'key',
 ] as const;
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const INTEGER_REGEX = /^-?\d+$/;
 
@@ -198,9 +197,7 @@ function getRecordSecondaryMeta(
     }
     const formatted = formatScalarValue(val).trim();
     if (formatted) {
-      parts.push(
-        formatted.length > 48 ? `${formatted.slice(0, 48)}…` : formatted,
-      );
+      parts.push(formatted.length > 48 ? `${formatted.slice(0, 48)}…` : formatted);
     }
   }
   return parts.join(' · ');
@@ -236,9 +233,7 @@ function buildSearchFilter(
     orClauses.push({ [col.name]: { _containsInsensitive: q } });
   }
 
-  const targetAlreadyIncluded = searchableStringCols.some(
-    (c) => c.name === targetCol,
-  );
+  const targetAlreadyIncluded = searchableStringCols.some((c) => c.name === targetCol);
   if (!targetAlreadyIncluded) {
     if (isUuidColumn(targetColMeta) && UUID_REGEX.test(q)) {
       orClauses.push({ [targetCol]: { _equals: q } });
@@ -272,7 +267,6 @@ export function RelationPickerField({
   onRequestOpenPicker,
 }: RelationPickerFieldProps) {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -320,11 +314,7 @@ export function RelationPickerField({
   );
 
   const listQuery = useQuery({
-    queryKey: [
-      'relation-picker',
-      referencedTable.routePath,
-      debouncedSearch.trim(),
-    ],
+    queryKey: ['relation-picker', referencedTable.routePath, debouncedSearch.trim()],
     queryFn: () =>
       listRecords(referencedTable.routePath, {
         filter: serverFilter,
@@ -344,9 +334,7 @@ export function RelationPickerField({
       return rawRows;
     }
     return rawRows.filter((row) =>
-      Object.values(row).some((v) =>
-        formatScalarValue(v).toLowerCase().includes(q),
-      ),
+      Object.values(row).some((v) => formatScalarValue(v).toLowerCase().includes(q)),
     );
   }, [listQuery.data, search, serverFilter]);
 
@@ -374,12 +362,7 @@ export function RelationPickerField({
   }, [value, targetColMeta]);
 
   const selectedLookupQuery = useQuery({
-    queryKey: [
-      'relation-record',
-      referencedTable.routePath,
-      referencedColumn,
-      value,
-    ],
+    queryKey: ['relation-record', referencedTable.routePath, referencedColumn, value],
     queryFn: () =>
       listRecords(referencedTable.routePath, {
         filter: {
@@ -394,18 +377,12 @@ export function RelationPickerField({
     retry: false,
   });
 
-  const selectedRow =
-    matchedFromList ?? selectedLookupQuery.data?.data[0] ?? null;
+  const selectedRow = matchedFromList ?? selectedLookupQuery.data?.data[0] ?? null;
 
   const selectedLabel = useMemo(() => {
     if (!value) return '';
     if (selectedRow) {
-      return getRecordLabel(
-        selectedRow,
-        referencedTable,
-        referencedColumn,
-        displayCol,
-      );
+      return getRecordLabel(selectedRow, referencedTable, referencedColumn, displayCol);
     }
     return value;
   }, [value, selectedRow, referencedTable, referencedColumn, displayCol]);
@@ -480,12 +457,23 @@ export function RelationPickerField({
       setPickerOpen(false);
       setSearch('');
     } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Failed to upload file.',
-      );
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload file.');
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleOpenFileUpload = () => {
+    if (!isFilesTable || uploading || disabled) return;
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.onchange = () => {
+      const picked = picker.files?.item(0);
+      if (picked) {
+        void handleUploadFile(picked);
+      }
+    };
+    picker.click();
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -519,19 +507,12 @@ export function RelationPickerField({
     <>
       <div className={fieldBarCls}>
         <div
-          className={[
-            styles.triggerArea,
-            canInteract && styles.triggerAreaInteractive,
-          ]
+          className={[styles.triggerArea, canInteract && styles.triggerAreaInteractive]
             .filter(Boolean)
             .join(' ')}
           role={canInteract ? 'button' : undefined}
           tabIndex={canInteract ? 0 : undefined}
-          aria-label={
-            canInteract
-              ? `Select ${referencedTable.name} record`
-              : undefined
-          }
+          aria-label={canInteract ? `Select ${referencedTable.name} record` : undefined}
           onClick={handleOpenPicker}
           onKeyDown={(e) => {
             if (canInteract && (e.key === 'Enter' || e.key === ' ')) {
@@ -618,11 +599,7 @@ export function RelationPickerField({
           </Tooltip>
 
           <Tooltip
-            content={
-              nullable
-                ? 'Clear relation'
-                : 'Required field (cannot be cleared)'
-            }
+            content={nullable ? 'Clear relation' : 'Required field (cannot be cleared)'}
             side="top"
           >
             <IconButton
@@ -649,19 +626,12 @@ export function RelationPickerField({
             }
           }
         }}
-        title={
-          isFilesTable
-            ? 'Select or upload file'
-            : `Select ${referencedTable.name}`
-        }
+        title={isFilesTable ? 'Select or upload file' : `Select ${referencedTable.name}`}
         maxWidth="560px"
         portal
       >
         <div
-          className={[
-            styles.modalBody,
-            dragActive && styles.modalBodyDragActive,
-          ]
+          className={[styles.modalBody, dragActive && styles.modalBodyDragActive]
             .filter(Boolean)
             .join(' ')}
           onDragOver={(e) => {
@@ -672,21 +642,6 @@ export function RelationPickerField({
           onDragLeave={() => setDragActive(false)}
           onDrop={handleDrop}
         >
-          {isFilesTable ? (
-            <input
-              ref={fileInputRef}
-              type="file"
-              className={styles.hiddenInput}
-              onChange={(e) => {
-                const picked = e.target.files?.[0];
-                if (picked) {
-                  void handleUploadFile(picked);
-                }
-                e.target.value = '';
-              }}
-            />
-          ) : null}
-
           <div className={styles.modalToolbar}>
             <div className={styles.searchWrap}>
               <Input
@@ -708,7 +663,7 @@ export function RelationPickerField({
                 type="button"
                 small
                 disabled={uploading}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleOpenFileUpload}
               >
                 <span className={styles.btnInline}>
                   <Icon name={uploading ? 'loader' : 'upload'} size={14} />
@@ -738,11 +693,7 @@ export function RelationPickerField({
                   ? listQuery.error.message
                   : `Failed to load ${referencedTable.name}.`}
               </Text>
-              <Button
-                type="button"
-                small
-                onClick={() => void listQuery.refetch()}
-              >
+              <Button type="button" small onClick={() => void listQuery.refetch()}>
                 Retry
               </Button>
             </div>
@@ -780,9 +731,7 @@ export function RelationPickerField({
                     role="option"
                     aria-selected={isSelected}
                     tabIndex={0}
-                    className={
-                      isSelected ? styles.recordRowSelected : styles.recordRow
-                    }
+                    className={isSelected ? styles.recordRowSelected : styles.recordRow}
                     onClick={() => handleSelectRow(row)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -802,10 +751,7 @@ export function RelationPickerField({
                         </span>
                       ) : isUsersTable ? (
                         <span className={styles.rowThumb}>
-                          <Icon
-                            name={row.kind === 'ai' ? 'bot' : 'user'}
-                            size={14}
-                          />
+                          <Icon name={row.kind === 'ai' ? 'bot' : 'user'} size={14} />
                         </span>
                       ) : null}
 

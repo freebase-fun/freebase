@@ -510,16 +510,11 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
       if (!Object.prototype.hasOwnProperty.call(prev, frameId)) {
         return prev;
       }
-      return Object.fromEntries(
-        Object.entries(prev).filter(([key]) => key !== frameId),
-      );
+      return Object.fromEntries(Object.entries(prev).filter(([key]) => key !== frameId));
     });
   };
 
-  const handleOpenRelationPicker = (
-    frameId: string,
-    request: RelationPickerRequest,
-  ) => {
+  const handleOpenRelationPicker = (frameId: string, request: RelationPickerRequest) => {
     setRelationPickers((prev) => ({
       ...prev,
       [frameId]: { request, filter: undefined },
@@ -733,59 +728,59 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         </div>
       </FocusPointOverlay>
     ) : previewFile ? (
-    <FocusPointOverlay
-      open
-      fullWidth
-      backLabel="Back to system_files"
-      ariaLabel={`Preview ${previewFile.title ?? previewFile.original_filename}`}
-      onClose={() => setPreviewFile(null)}
-      headerActions={
-        <div className={styles.overlayActions}>
-          <Tooltip
-            content={overlayDownloading ? 'Downloading…' : 'Download file'}
-            side="bottom"
-          >
-            <IconButton
-              icon="download"
-              size="sm"
-              variant="ghost"
-              disabled={overlayDownloading}
-              label={overlayDownloading ? 'Downloading…' : 'Download file'}
-              onClick={() => {
-                void handleOverlayDownload(previewFile);
-              }}
-            />
-          </Tooltip>
-          <Tooltip
-            content={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
-            side="bottom"
-          >
-            <IconButton
-              icon={overlayCopiedUrl ? 'check' : 'copy'}
-              size="sm"
-              variant="ghost"
-              label={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
-              onClick={() => {
-                void handleOverlayCopyUrl(previewFile);
-              }}
-            />
-          </Tooltip>
-          <Tooltip content="Delete file" side="bottom">
-            <IconButton
-              icon="trash-2"
-              size="sm"
-              variant="ghost"
-              disabled={overlayDeleteMutation.isPending}
-              label="Delete file"
-              onClick={() => setOverlayDeleteOpen(true)}
-            />
-          </Tooltip>
-        </div>
-      }
-    >
-      <FileQuickPreview file={previewFile} />
-    </FocusPointOverlay>
-  ) : undefined;
+      <FocusPointOverlay
+        open
+        fullWidth
+        backLabel="Back to system_files"
+        ariaLabel={`Preview ${previewFile.title ?? previewFile.original_filename}`}
+        onClose={() => setPreviewFile(null)}
+        headerActions={
+          <div className={styles.overlayActions}>
+            <Tooltip
+              content={overlayDownloading ? 'Downloading…' : 'Download file'}
+              side="bottom"
+            >
+              <IconButton
+                icon="download"
+                size="sm"
+                variant="ghost"
+                disabled={overlayDownloading}
+                label={overlayDownloading ? 'Downloading…' : 'Download file'}
+                onClick={() => {
+                  void handleOverlayDownload(previewFile);
+                }}
+              />
+            </Tooltip>
+            <Tooltip
+              content={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+              side="bottom"
+            >
+              <IconButton
+                icon={overlayCopiedUrl ? 'check' : 'copy'}
+                size="sm"
+                variant="ghost"
+                label={overlayCopiedUrl ? 'Copied URL' : 'Copy content URL'}
+                onClick={() => {
+                  void handleOverlayCopyUrl(previewFile);
+                }}
+              />
+            </Tooltip>
+            <Tooltip content="Delete file" side="bottom">
+              <IconButton
+                icon="trash-2"
+                size="sm"
+                variant="ghost"
+                disabled={overlayDeleteMutation.isPending}
+                label="Delete file"
+                onClick={() => setOverlayDeleteOpen(true)}
+              />
+            </Tooltip>
+          </div>
+        }
+      >
+        <FileQuickPreview file={previewFile} />
+      </FocusPointOverlay>
+    ) : undefined;
 
   return (
     <AdminAppShell
@@ -866,10 +861,7 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
                     return (
                       <div
                         key={frame.id}
-                        className={[
-                          styles.stackPanel,
-                          !isTop && styles.stackPanelBehind,
-                        ]
+                        className={[styles.stackPanel, !isTop && styles.stackPanelBehind]
                           .filter(Boolean)
                           .join(' ')}
                         style={
@@ -897,11 +889,9 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
                           <div className={styles.stackBreadcrumbTrail}>
                             <Breadcrumb
                               ariaLabel="Form stack"
-                              items={inspectorStack
-                                .slice(0, pushedIdx + 2)
-                                .map((f) => ({
-                                  label: getFrameLabel(f),
-                                }))}
+                              items={inspectorStack.slice(0, pushedIdx + 2).map((f) => ({
+                                label: getFrameLabel(f),
+                              }))}
                             />
                           </div>
                         </div>
