@@ -42,14 +42,20 @@ export type {
   InvokeAutomationSyncData,
   OutboundEventType,
   OutboundTriggerEnvelope,
+  PingTriggerMode,
+  PingTriggerOptions,
+  PingTriggerResult,
+  SystemJobAttemptRow,
   SystemJobRow,
   SystemTriggerRow,
+  TriggerHealthStats,
   TriggerJobStatus,
   TriggerKind,
   TriggerRunAsMode,
   TriggerService,
   TriggerServiceConfig,
   TriggerServiceDependencies,
+  TriggerStatsWindow,
 } from './trigger-types.js';
 
 export {

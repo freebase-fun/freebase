@@ -1901,9 +1901,10 @@ function buildPermittedToolDefinitions(
   if (capabilities.canRetryJob) {
     tools.push({
       name: 'retry_job',
-      description: 'Replay a failed trigger delivery job in system_jobs immediately.',
+      description:
+        'Replay a failed or completed trigger delivery job in system_jobs immediately.',
       annotations: {
-        title: 'Retry Failed Trigger Job',
+        title: 'Retry or Replay Trigger Job',
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
@@ -1915,7 +1916,7 @@ function buildPermittedToolDefinitions(
         properties: {
           id: {
             type: 'string',
-            description: 'UUID of the failed system_jobs record to retry.',
+            description: 'UUID of the failed or completed system_jobs record to replay.',
           },
         },
         additionalProperties: false,

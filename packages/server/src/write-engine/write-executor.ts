@@ -309,13 +309,15 @@ async function executeWriteStepCore(
   }
 
   if (
-    tableSchema.name === 'system_jobs' &&
+    (tableSchema.name === 'system_jobs' ||
+      tableSchema.name === 'system_job_attempts' ||
+      tableSchema.name === 'system_trigger_stats_hourly') &&
     (op.action === 'create' || op.action === 'update')
   ) {
     throw new AppError(
       'BAD_REQUEST',
-      'system_jobs rows are managed by the trigger engine and cannot be created or updated directly',
-      { table: 'system_jobs' },
+      `${tableSchema.name} rows are managed by the trigger engine and cannot be created or updated directly`,
+      { table: tableSchema.name },
     );
   }
 
@@ -1524,11 +1526,15 @@ export async function executeFilterUpdateInTransaction(
     throw new AppError('READ_ONLY_VIEW', `View "${tableSchema.name}" is read-only`);
   }
 
-  if (tableSchema.name === 'system_jobs') {
+  if (
+    tableSchema.name === 'system_jobs' ||
+    tableSchema.name === 'system_job_attempts' ||
+    tableSchema.name === 'system_trigger_stats_hourly'
+  ) {
     throw new AppError(
       'BAD_REQUEST',
-      'system_jobs rows are managed by the trigger engine and cannot be created or updated directly',
-      { table: 'system_jobs' },
+      `${tableSchema.name} rows are managed by the trigger engine and cannot be created or updated directly`,
+      { table: tableSchema.name },
     );
   }
 

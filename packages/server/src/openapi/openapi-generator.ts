@@ -93,7 +93,11 @@ const RESERVED_PLATFORM_PATHS: ReadonlySet<string> = new Set([
   '/system/websockets',
   '/system/automations',
   '/system/automations/{idOrSlug}',
+  '/system/triggers/stats',
+  '/system/triggers/{id}/stats',
+  '/system/triggers/{id}/ping',
   '/system/jobs/{id}/retry',
+  '/system/jobs/{id}/attempts',
   '/system/emails/send',
   '/system/releases',
   '/system/releases/snapshot',
@@ -229,6 +233,8 @@ export function generateOpenApiDocument(
     const isSystemTables = table.name === 'system_tables';
     const isSystemTriggers = table.name === 'system_triggers';
     const isSystemJobs = table.name === 'system_jobs';
+    const isSystemJobAttempts = table.name === 'system_job_attempts';
+    const isSystemTriggerStatsHourly = table.name === 'system_trigger_stats_hourly';
     const isSystemEmails = table.name === 'system_emails';
     const disallowDirectCreate =
       isSystemFiles ||
@@ -236,8 +242,14 @@ export function generateOpenApiDocument(
       isSystemSettings ||
       isSystemTables ||
       isSystemJobs ||
+      isSystemJobAttempts ||
+      isSystemTriggerStatsHourly ||
       isSystemEmails;
-    const disallowDirectUpdate = isSystemJobs || isSystemEmails;
+    const disallowDirectUpdate =
+      isSystemJobs ||
+      isSystemJobAttempts ||
+      isSystemTriggerStatsHourly ||
+      isSystemEmails;
     const disallowDirectDelete = isSystemSettings || isSystemTables;
 
     const canRead = permissions ? tablePerms?.read.allowed === true : true;
@@ -419,6 +431,35 @@ export function generateOpenApiDocument(
         paths,
         '/system/files/{id}/content',
         buildSystemFilesContentPathItem(),
+      );
+    }
+
+    if (isSystemTriggers && canRead) {
+      setSafeProperty(
+        paths,
+        '/system/triggers/stats',
+        buildSystemTriggersStatsListPathItem(),
+      );
+      setSafeProperty(
+        paths,
+        '/system/triggers/{id}/stats',
+        buildSystemTriggersStatsByIdPathItem(),
+      );
+    }
+
+    if (isSystemTriggers && canUpdate) {
+      setSafeProperty(
+        paths,
+        '/system/triggers/{id}/ping',
+        buildSystemTriggersPingPathItem(),
+      );
+    }
+
+    if (isSystemJobs && canRead) {
+      setSafeProperty(
+        paths,
+        '/system/jobs/{id}/attempts',
+        buildSystemJobsAttemptsPathItem(),
       );
     }
 
@@ -2041,23 +2082,262 @@ function buildSystemAutomationsInvokePathItem(): Record<string, unknown> {
   };
 }
 
-function buildSystemJobsRetryPathItem(rowSchemaName: string): Record<string, unknown> {
+function buildTriggerHealthStatsSchema(): Record<string, unknown> {
   return {
-    post: {
+    type: 'object',
+    required: [
+      'trigger_id',
+      'last_fired_at',
+      'success_count',
+      'failed_count',
+      'success_rate',
+      'avg_duration_ms',
+    ],
+    properties: {
+      trigger_id: { type: 'string', format: 'uuid' },
+      last_fired_at: { type: ['string', 'null'], format: 'date-time' },
+      success_count: { type: 'integer', minimum: 0 },
+      failed_count: { type: 'integer', minimum: 0 },
+      success_rate: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+      avg_duration_ms: { type: ['integer', 'null'], minimum: 0 },
+    },
+    additionalProperties: false,
+  };
+}
+
+function buildSystemTriggersStatsListPathItem(): Record<string, unknown> {
+  return {
+    get: {
       tags: ['Triggers & Automations'],
-      summary: 'Replay a failed trigger delivery job immediately',
+      summary: 'Get aggregated health stats for all accessible triggers',
+      parameters: [
+        {
+          name: 'window',
+          in: 'query',
+          required: false,
+          description: 'Aggregation window: 24h (default), 7d, or 30d',
+          schema: { type: 'string', enum: ['24h', '7d', '30d'], default: '24h' },
+        },
+      ],
+      responses: {
+        '200': {
+          description: 'Aggregated trigger delivery health stats',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['data'],
+                properties: {
+                  data: {
+                    type: 'array',
+                    items: buildTriggerHealthStatsSchema(),
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        '400': errorResponseRef('Invalid window query parameter'),
+        '404': errorResponseRef('Triggers stats access denied'),
+      },
+    },
+  };
+}
+
+function buildSystemTriggersStatsByIdPathItem(): Record<string, unknown> {
+  return {
+    get: {
+      tags: ['Triggers & Automations'],
+      summary: 'Get aggregated health stats for a single trigger',
       parameters: [
         {
           name: 'id',
           in: 'path',
           required: true,
-          description: 'UUID of the failed system_jobs record to retry',
+          description: 'UUID of the system_triggers record',
+          schema: { type: 'string', format: 'uuid' },
+        },
+        {
+          name: 'window',
+          in: 'query',
+          required: false,
+          description: 'Aggregation window: 24h (default), 7d, or 30d',
+          schema: { type: 'string', enum: ['24h', '7d', '30d'], default: '24h' },
+        },
+      ],
+      responses: {
+        '200': {
+          description: 'Aggregated trigger delivery health stats',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['data'],
+                properties: {
+                  data: buildTriggerHealthStatsSchema(),
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        '400': errorResponseRef('Invalid window query parameter'),
+        '404': errorResponseRef('Trigger not found or access denied'),
+      },
+    },
+  };
+}
+
+function buildSystemTriggersPingPathItem(): Record<string, unknown> {
+  return {
+    post: {
+      tags: ['Triggers & Automations'],
+      summary: 'Send a signed test ping (or Dev-only sample payload) to a trigger target_url',
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description: 'UUID of the system_triggers record to test',
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      requestBody: {
+        required: false,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                mode: {
+                  type: 'string',
+                  enum: ['ping', 'sample'],
+                  default: 'ping',
+                  description:
+                    'ping (default) sends a safe ping event; sample sends a fake sample payload (Dev only; rejected with 400 in production).',
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description: 'Ping delivery result',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['data'],
+                properties: {
+                  data: {
+                    type: 'object',
+                    required: ['ok', 'status_code', 'duration_ms', 'response_body'],
+                    properties: {
+                      ok: { type: 'boolean' },
+                      status_code: { type: ['integer', 'null'] },
+                      duration_ms: { type: 'integer', minimum: 0 },
+                      response_body: {},
+                      error: { type: 'string' },
+                    },
+                    additionalProperties: false,
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        '400': errorResponseRef('Invalid mode or sample mode disabled in production'),
+        '404': errorResponseRef('Trigger not found or update access denied'),
+      },
+    },
+  };
+}
+
+function buildSystemJobsAttemptsPathItem(): Record<string, unknown> {
+  return {
+    get: {
+      tags: ['Triggers & Automations'],
+      summary: 'List per-attempt delivery history for a trigger job',
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description: 'UUID of the system_jobs record',
           schema: { type: 'string', format: 'uuid' },
         },
       ],
       responses: {
         '200': {
-          description: 'Reset job queued for immediate retry',
+          description: 'Ordered list of delivery attempts for the job',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['data'],
+                properties: {
+                  data: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: [
+                        'id',
+                        'job_id',
+                        'attempt_number',
+                        'status_code',
+                        'duration_ms',
+                        'error',
+                        'response_body',
+                        'started_at',
+                        'finished_at',
+                      ],
+                      properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        job_id: { type: 'string', format: 'uuid' },
+                        attempt_number: { type: 'integer', minimum: 1 },
+                        status_code: { type: ['integer', 'null'] },
+                        duration_ms: { type: 'integer', minimum: 0 },
+                        error: { type: ['string', 'null'] },
+                        response_body: {},
+                        started_at: { type: 'string', format: 'date-time' },
+                        finished_at: { type: 'string', format: 'date-time' },
+                      },
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        '404': errorResponseRef('Job not found or read access denied'),
+      },
+    },
+  };
+}
+
+function buildSystemJobsRetryPathItem(rowSchemaName: string): Record<string, unknown> {
+  return {
+    post: {
+      tags: ['Triggers & Automations'],
+      summary: 'Replay a failed or completed trigger delivery job immediately',
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description: 'UUID of the failed or completed system_jobs record to replay',
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      responses: {
+        '200': {
+          description: 'Reset job queued for immediate replay',
           content: {
             'application/json': {
               schema: {
@@ -2072,7 +2352,7 @@ function buildSystemJobsRetryPathItem(rowSchemaName: string): Record<string, unk
           },
         },
         '404': errorResponseRef('Job not found or retry access denied'),
-        '409': errorResponseRef('Job is not in failed status'),
+        '409': errorResponseRef('Job is currently pending or running'),
       },
     },
   };

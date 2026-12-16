@@ -23,6 +23,8 @@ export const SYSTEM_TABLE_NAMES = [
   'system_tables',
   'system_triggers',
   'system_jobs',
+  'system_job_attempts',
+  'system_trigger_stats_hourly',
   'system_emails',
 ] as const;
 
@@ -32,6 +34,8 @@ const NON_SYNCED_SYSTEM_TABLE_NAMES: ReadonlySet<string> = new Set([
   'system_settings',
   'system_tables',
   'system_jobs',
+  'system_job_attempts',
+  'system_trigger_stats_hourly',
   'system_emails',
 ]);
 
@@ -735,6 +739,37 @@ export async function bootstrapSystemTables(
 
     // Idempotent column rename for databases bootstrapped before API naming cleanup.
     await renameColumnIfLegacyExists('system_jobs', 'attempt', 'attempts');
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS ${sql.id(schema, 'system_trigger_stats_hourly')} (
+        trigger_id uuid NOT NULL REFERENCES ${sql.id(schema, 'system_triggers')}(id) ON DELETE CASCADE,
+        bucket_hour timestamptz NOT NULL,
+        success_count integer NOT NULL DEFAULT 0,
+        failed_count integer NOT NULL DEFAULT 0,
+        total_duration_ms bigint NOT NULL DEFAULT 0,
+        last_fired_at timestamptz,
+        PRIMARY KEY (trigger_id, bucket_hour)
+      )
+    `.execute(trx);
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS ${sql.id(schema, 'system_job_attempts')} (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        job_id uuid NOT NULL REFERENCES ${sql.id(schema, 'system_jobs')}(id) ON DELETE CASCADE,
+        attempt_number integer NOT NULL,
+        status_code integer,
+        duration_ms integer NOT NULL,
+        error text,
+        response_body jsonb,
+        started_at timestamptz NOT NULL,
+        finished_at timestamptz NOT NULL
+      )
+    `.execute(trx);
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS ${sql.id('idx_system_job_attempts_job_id')}
+      ON ${sql.id(schema, 'system_job_attempts')} (job_id, attempt_number ASC)
+    `.execute(trx);
 
     await sql`
       CREATE TABLE IF NOT EXISTS ${sql.id(schema, 'system_emails')} (

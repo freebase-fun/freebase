@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   combineFiltersWithOr,
   FilterParseError,
@@ -12,7 +12,7 @@ import type { KyselyExecutor } from '../db/database-types.js';
 import { AppError } from '../errors/app-error.js';
 import type { ServerPlugin, WriteLifecycleEvent } from '../plugins/server-plugin.js';
 import { compileFilterToSql } from '../query-engine/index.js';
-import type { ColumnSchema, TableSchema } from '../schema/schema-types.js';
+import type { ColumnSchema, SchemaRegistry, TableSchema } from '../schema/schema-types.js';
 import {
   assertSafeOutboundDnsTarget,
   isDisallowedPrivateOrLocalHostname,
@@ -42,14 +42,20 @@ import type {
   InvokeAutomationResult,
   OutboundEventType,
   OutboundTriggerEnvelope,
+  PingTriggerMode,
+  PingTriggerOptions,
+  PingTriggerResult,
+  SystemJobAttemptRow,
   SystemJobRow,
   SystemTriggerRow,
+  TriggerHealthStats,
   TriggerJobStatus,
   TriggerKind,
   TriggerRunAsMode,
   TriggerService,
   TriggerServiceConfig,
   TriggerServiceDependencies,
+  TriggerStatsWindow,
 } from './trigger-types.js';
 import { buildSignedWebhookHeaders, verifyWebhookSecret } from './webhook-signer.js';
 
@@ -71,9 +77,22 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_SYNC_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_SECONDS = 300;
 const DEFAULT_MAX_NESTING_DEPTH = 5;
+const DEFAULT_STATS_FLUSH_INTERVAL_MS = 15_000;
 export const MAX_UPSTREAM_RESPONSE_BYTES = 262_144;
 const MAX_TRUNCATED_PREVIEW_BYTES = 4_096;
 const MAX_LAST_ERROR_LENGTH = 2_048;
+
+const TRIGGER_MANAGED_SYSTEM_TABLES: ReadonlySet<string> = new Set([
+  'system_jobs',
+  'system_job_attempts',
+  'system_trigger_stats_hourly',
+]);
+
+const VALID_STATS_WINDOWS: Readonly<Record<TriggerStatsWindow, number>> = {
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+  '30d': 30 * 24 * 60 * 60 * 1000,
+};
 
 const VALID_TRIGGER_KINDS: ReadonlySet<string> = new Set<TriggerKind>([
   'data',
@@ -185,9 +204,39 @@ interface WorkerRuntimeState {
   isStarted: boolean;
   isStopping: boolean;
   pollTimer: ReturnType<typeof setTimeout> | null;
+  statsFlushTimer: ReturnType<typeof setInterval> | null;
   isBackgroundTickRunning: boolean;
   hasPendingWake: boolean;
   pendingDataWakeSignals: number;
+}
+
+interface PendingStatsBucket {
+  triggerId: string;
+  bucketHourIso: string;
+  successCount: number;
+  failedCount: number;
+  totalDurationMs: number;
+  lastFiredAtIso: string;
+}
+
+interface RawJobAttemptDbRow {
+  id: string;
+  job_id: string;
+  attempt_number: number | string;
+  status_code: number | string | null;
+  duration_ms: number | string;
+  error: string | null;
+  response_body: unknown;
+  started_at: Date | string;
+  finished_at: Date | string;
+}
+
+interface RawTriggerStatsDbRow {
+  trigger_id: string;
+  last_fired_at: Date | string | null;
+  success_count: number | string | null;
+  failed_count: number | string | null;
+  total_duration_ms: number | string | null;
 }
 
 interface RawTriggerDbRow extends Omit<
@@ -232,12 +281,17 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
   const staleLockMs = Math.max(1000, deps.config.triggersStaleLockMs || 60_000);
   const maxChainDepth = Math.max(0, deps.config.triggersMaxChainDepth);
   const allowPrivateTargets = deps.config.triggersAllowPrivateTargets === true;
+  const statsFlushIntervalMs = Math.max(
+    100,
+    deps.config.triggersStatsFlushIntervalMs ?? DEFAULT_STATS_FLUSH_INTERVAL_MS,
+  );
   const maxNestingDepth = deps.config.maxNestingDepth ?? DEFAULT_MAX_NESTING_DEPTH;
 
   const workerState: WorkerRuntimeState = {
     isStarted: false,
     isStopping: false,
     pollTimer: null,
+    statsFlushTimer: null,
     isBackgroundTickRunning: false,
     hasPendingWake: false,
     pendingDataWakeSignals: 0,
@@ -245,10 +299,132 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
   const inFlightDeliveries = new Set<Promise<void>>();
   const activeTickPromises = new Set<Promise<void>>();
+  const pendingStatsBuckets = new Map<string, PendingStatsBucket>();
+  let activeStatsFlush: Promise<void> | null = null;
 
   const reportBackgroundError = (err: unknown): void => {
     if (deps.onError) {
       deps.onError(err);
+    }
+  };
+
+  const recordDeliveryStat = (
+    triggerId: string,
+    succeeded: boolean,
+    durationMs: number,
+    firedAt: Date,
+  ): void => {
+    const bucketHourIso = floorDateToUtcHour(firedAt).toISOString();
+    const firedAtIso = firedAt.toISOString();
+    const safeDurationMs = Math.max(0, Math.round(durationMs));
+    const key = `${triggerId}|${bucketHourIso}`;
+    const existing = pendingStatsBuckets.get(key);
+    if (existing) {
+      if (succeeded) {
+        existing.successCount += 1;
+      } else {
+        existing.failedCount += 1;
+      }
+      existing.totalDurationMs += safeDurationMs;
+      if (firedAtIso > existing.lastFiredAtIso) {
+        existing.lastFiredAtIso = firedAtIso;
+      }
+      return;
+    }
+
+    pendingStatsBuckets.set(key, {
+      triggerId,
+      bucketHourIso,
+      successCount: succeeded ? 1 : 0,
+      failedCount: succeeded ? 0 : 1,
+      totalDurationMs: safeDurationMs,
+      lastFiredAtIso: firedAtIso,
+    });
+  };
+
+  const mergeBucketsBack = (buckets: PendingStatsBucket[]): void => {
+    for (const bucket of buckets) {
+      const key = `${bucket.triggerId}|${bucket.bucketHourIso}`;
+      const existing = pendingStatsBuckets.get(key);
+      if (existing) {
+        existing.successCount += bucket.successCount;
+        existing.failedCount += bucket.failedCount;
+        existing.totalDurationMs += bucket.totalDurationMs;
+        if (bucket.lastFiredAtIso > existing.lastFiredAtIso) {
+          existing.lastFiredAtIso = bucket.lastFiredAtIso;
+        }
+      } else {
+        pendingStatsBuckets.set(key, { ...bucket });
+      }
+    }
+  };
+
+  const flushStatsNow = async (): Promise<void> => {
+    if (!deps.config.enableSystemTables) {
+      return;
+    }
+
+    while (activeStatsFlush !== null) {
+      await activeStatsFlush.catch(() => undefined);
+    }
+
+    if (pendingStatsBuckets.size === 0) {
+      return;
+    }
+
+    const batch = Array.from(pendingStatsBuckets.values());
+    pendingStatsBuckets.clear();
+
+    const flushPromise = (async () => {
+      let processedCount = 0;
+      try {
+        await deps.dbClient.withTimeout(async (trx) => {
+          for (const entry of batch) {
+            await sql`
+              INSERT INTO ${sql.id(schema, 'system_trigger_stats_hourly')} (
+                trigger_id,
+                bucket_hour,
+                success_count,
+                failed_count,
+                total_duration_ms,
+                last_fired_at
+              )
+              SELECT
+                t.id,
+                ${entry.bucketHourIso}::timestamptz,
+                ${entry.successCount},
+                ${entry.failedCount},
+                ${entry.totalDurationMs}::bigint,
+                ${entry.lastFiredAtIso}::timestamptz
+              FROM ${sql.id(schema, 'system_triggers')} AS t
+              WHERE t.id = ${entry.triggerId}::uuid
+              ON CONFLICT (trigger_id, bucket_hour) DO UPDATE SET
+                success_count = ${sql.id('system_trigger_stats_hourly', 'success_count')} + EXCLUDED.success_count,
+                failed_count = ${sql.id('system_trigger_stats_hourly', 'failed_count')} + EXCLUDED.failed_count,
+                total_duration_ms = ${sql.id('system_trigger_stats_hourly', 'total_duration_ms')} + EXCLUDED.total_duration_ms,
+                last_fired_at = GREATEST(
+                  COALESCE(${sql.id('system_trigger_stats_hourly', 'last_fired_at')}, EXCLUDED.last_fired_at),
+                  EXCLUDED.last_fired_at
+                )
+            `.execute(trx);
+            processedCount += 1;
+          }
+        });
+      } catch (err) {
+        if (processedCount < batch.length) {
+          mergeBucketsBack(batch.slice(processedCount));
+        }
+        throw err;
+      }
+    })();
+
+    activeStatsFlush = flushPromise;
+    try {
+      await flushPromise;
+    } finally {
+      if (activeStatsFlush === flushPromise) {
+        activeStatsFlush = null;
+      }
     }
   };
 
@@ -498,13 +674,13 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         targetTable !== undefined &&
         !targetTable.isView &&
         !targetTable.isInternal &&
-        targetTable.name !== 'system_jobs';
+        !TRIGGER_MANAGED_SYSTEM_TABLES.has(targetTable.name);
 
       if (!isValidWritableTarget) {
         if (!isDisablingUnchangedDataTarget) {
           throw new AppError(
             'VALIDATION_ERROR',
-            `Trigger "table_name" "${rawTableName}" must reference an exposed writable table (views, internal tables, and system_jobs are not allowed)`,
+            `Trigger "table_name" "${rawTableName}" must reference an exposed writable table (views, internal tables, and trigger-managed system tables are not allowed)`,
             { field: 'table_name', table: rawTableName },
           );
         }
@@ -723,7 +899,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     const touchedTableSet = new Set<string>();
 
     for (const event of events) {
-      if (event.table === 'system_jobs') {
+      if (TRIGGER_MANAGED_SYSTEM_TABLES.has(event.table)) {
         continue;
       }
       const depth = event.actor.triggerDepth ?? 0;
@@ -1239,12 +1415,28 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     });
 
     if (!syncInit.targetActive) {
+      await deps.dbClient.withTimeout(async (trx) => {
+        await insertJobAttemptInTransaction(trx, schema, {
+          jobId: syncInit.jobId,
+          statusCode: null,
+          durationMs: 0,
+          error: 'Target user is missing or inactive',
+          responseBody: null,
+          startedAtIso: syncInit.createdAtIso,
+          finishedAtIso: syncInit.createdAtIso,
+        });
+      });
+      recordDeliveryStat(triggerLookup.id, false, 0, now);
       throw new AppError(
         'UPSTREAM_ERROR',
         'Target user for automation is missing or inactive',
         { job_id: syncInit.jobId },
       );
     }
+
+    const syncAttemptStartedAt = getNow();
+    const syncAttemptStartedAtIso = syncAttemptStartedAt.toISOString();
+    const syncAttemptStartPerf = performance.now();
 
     const nowSeconds = Math.floor(now.getTime() / 1000);
     const authBlock = buildCallbackAuthBlock({
@@ -1297,14 +1489,19 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           ? err.message
           : 'Failed to resolve trigger environment configuration',
       );
+      const finishedAt = getNow();
+      const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
       await finalizeSyncJobOutcome(deps, schema, {
         jobId: syncInit.jobId,
         status: 'failed',
         statusCode: null,
         lastError: configMsg,
         responseBody: null,
-        completedIso: getNow().toISOString(),
+        startedAtIso: syncAttemptStartedAtIso,
+        completedIso: finishedAt.toISOString(),
+        durationMs,
       });
+      recordDeliveryStat(triggerLookup.id, false, durationMs, finishedAt);
       throw new AppError('UPSTREAM_ERROR', configMsg, { job_id: syncInit.jobId });
     }
 
@@ -1333,7 +1530,9 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         MAX_UPSTREAM_RESPONSE_BYTES,
       );
     } catch (err) {
-      const completedIso = getNow().toISOString();
+      const finishedAt = getNow();
+      const completedIso = finishedAt.toISOString();
+      const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
       if (isAbortOrTimeoutError(err)) {
         const timeoutMsg = 'Upstream automation endpoint timed out';
         await finalizeSyncJobOutcome(deps, schema, {
@@ -1342,8 +1541,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           statusCode: null,
           lastError: timeoutMsg,
           responseBody: null,
+          startedAtIso: syncAttemptStartedAtIso,
           completedIso,
+          durationMs,
         });
+        recordDeliveryStat(triggerLookup.id, false, durationMs, finishedAt);
         throw new AppError('QUERY_TIMEOUT', timeoutMsg, {
           job_id: syncInit.jobId,
         });
@@ -1360,8 +1562,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         statusCode: null,
         lastError: networkMsg,
         responseBody: null,
+        startedAtIso: syncAttemptStartedAtIso,
         completedIso,
+        durationMs,
       });
+      recordDeliveryStat(triggerLookup.id, false, durationMs, finishedAt);
       throw new AppError(
         'UPSTREAM_ERROR',
         `Upstream automation endpoint failed: ${networkMsg}`,
@@ -1369,7 +1574,9 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       );
     }
 
-    const completedIso = getNow().toISOString();
+    const finishedAt = getNow();
+    const completedIso = finishedAt.toISOString();
+    const durationMs = Math.max(0, Math.round(performance.now() - syncAttemptStartPerf));
 
     if (boundedResponse.exceededLimit) {
       const sizeMsg = `Upstream automation response exceeded maximum size of ${MAX_UPSTREAM_RESPONSE_BYTES} bytes`;
@@ -1383,8 +1590,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           max_bytes: MAX_UPSTREAM_RESPONSE_BYTES,
           preview: boundedResponse.text,
         },
+        startedAtIso: syncAttemptStartedAtIso,
         completedIso,
+        durationMs,
       });
+      recordDeliveryStat(triggerLookup.id, false, durationMs, finishedAt);
       throw new AppError('UPSTREAM_ERROR', sizeMsg, {
         job_id: syncInit.jobId,
         max_bytes: MAX_UPSTREAM_RESPONSE_BYTES,
@@ -1401,8 +1611,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         statusCode: response.status,
         lastError: statusMsg,
         responseBody: parsedResult,
+        startedAtIso: syncAttemptStartedAtIso,
         completedIso,
+        durationMs,
       });
+      recordDeliveryStat(triggerLookup.id, false, durationMs, finishedAt);
       throw new AppError('UPSTREAM_ERROR', statusMsg, {
         job_id: syncInit.jobId,
         status_code: response.status,
@@ -1415,8 +1628,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       statusCode: response.status,
       lastError: null,
       responseBody: parsedResult,
+      startedAtIso: syncAttemptStartedAtIso,
       completedIso,
+      durationMs,
     });
+    recordDeliveryStat(triggerLookup.id, true, durationMs, finishedAt);
 
     return {
       httpStatus: 200,
@@ -1528,8 +1744,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           : combineFiltersWithOr(matchedRules.map((r) => r.checkFilter));
       }
 
-      if (existingRow.status !== 'failed') {
-        throw new AppError('CONFLICT', 'Only failed jobs can be retried', {
+      if (existingRow.status !== 'failed' && existingRow.status !== 'completed') {
+        throw new AppError('CONFLICT', 'Only failed or completed jobs can be retried', {
           id: trimmedId,
           status: existingRow.status,
         });
@@ -1623,6 +1839,484 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     wake();
     return updatedJob;
+  };
+
+  const getJobAttempts = async (
+    actor: RequestActor,
+    jobId: string,
+  ): Promise<SystemJobAttemptRow[]> => {
+    if (!deps.config.enableSystemTables) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const trimmedId = typeof jobId === 'string' ? jobId.trim() : '';
+    if (!UUID_PATTERN.test(trimmedId)) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const schemaRegistry = deps.getSchemaRegistry();
+    const jobsTable = schemaRegistry.tables.get('system_jobs');
+    if (!jobsTable || jobsTable.isInternal) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const now = getNow();
+
+    return deps.dbClient.withTimeout(async (trx) => {
+      const decision = await deps.accessGate.authorizeTableAction(
+        actor,
+        'system_jobs',
+        'read',
+        trx,
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      const predicates: Expression<SqlBool>[] = [
+        sql<SqlBool>`${sql.id('__root', 'id')} = ${trimmedId}::uuid`,
+      ];
+
+      if (decision.rowFilter !== null) {
+        const rowFilterSql = await compileFilterToSql(decision.rowFilter, jobsTable, {
+          schemaRegistry,
+          accessGate: deps.accessGate,
+          actor,
+          executor: trx,
+          alias: '__root',
+          depth: 0,
+          maxDepth: maxNestingDepth,
+          enforceFieldVisibility: false,
+          now,
+        });
+        predicates.push(rowFilterSql);
+      }
+
+      const jobCheck = await sql<{ id: string }>`
+        SELECT ${sql.id('__root', 'id')}
+        FROM ${sql.id(schema, 'system_jobs')} AS ${sql.id('__root')}
+        WHERE ${sql.join(predicates, sql` AND `)}
+        LIMIT 1
+      `.execute(trx);
+
+      if (jobCheck.rows.length === 0) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      const attemptsRes = await sql<RawJobAttemptDbRow>`
+        SELECT
+          id,
+          job_id,
+          attempt_number,
+          status_code,
+          duration_ms,
+          error,
+          response_body,
+          started_at,
+          finished_at
+        FROM ${sql.id(schema, 'system_job_attempts')}
+        WHERE job_id = ${trimmedId}::uuid
+        ORDER BY attempt_number ASC, started_at ASC
+      `.execute(trx);
+
+      return attemptsRes.rows.map((row) => normalizeJobAttemptRow(row, now));
+    });
+  };
+
+  const getTriggerStatsAll = async (
+    actor: RequestActor,
+    rawWindow?: string,
+  ): Promise<TriggerHealthStats[]> => {
+    if (!deps.config.enableSystemTables) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const schemaRegistry = deps.getSchemaRegistry();
+    const triggersTable = schemaRegistry.tables.get('system_triggers');
+    if (!triggersTable || triggersTable.isInternal) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const preDecision = await deps.accessGate.authorizeTableAction(
+      actor,
+      'system_triggers',
+      'read',
+    );
+    if (!preDecision.allowed) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const window = parseStatsWindow(rawWindow);
+    await flushStatsNow();
+
+    const now = getNow();
+    const cutoffIso = floorDateToUtcHour(
+      new Date(now.getTime() - VALID_STATS_WINDOWS[window]),
+    ).toISOString();
+
+    return deps.dbClient.withTimeout(async (trx) => {
+      const decision = await deps.accessGate.authorizeTableAction(
+        actor,
+        'system_triggers',
+        'read',
+        trx,
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      const predicates: Expression<SqlBool>[] = [];
+      if (decision.rowFilter !== null) {
+        const rowFilterSql = await compileFilterToSql(decision.rowFilter, triggersTable, {
+          schemaRegistry,
+          accessGate: deps.accessGate,
+          actor,
+          executor: trx,
+          alias: '__root',
+          depth: 0,
+          maxDepth: maxNestingDepth,
+          enforceFieldVisibility: false,
+          now,
+        });
+        predicates.push(rowFilterSql);
+      }
+
+      const whereClause =
+        predicates.length > 0 ? sql`WHERE ${sql.join(predicates, sql` AND `)}` : sql``;
+
+      const res = await sql<RawTriggerStatsDbRow>`
+        SELECT
+          ${sql.id('__root', 'id')} AS trigger_id,
+          MAX(s.last_fired_at) AS last_fired_at,
+          COALESCE(SUM(s.success_count), 0) AS success_count,
+          COALESCE(SUM(s.failed_count), 0) AS failed_count,
+          COALESCE(SUM(s.total_duration_ms), 0) AS total_duration_ms
+        FROM ${sql.id(schema, 'system_triggers')} AS ${sql.id('__root')}
+        LEFT JOIN ${sql.id(schema, 'system_trigger_stats_hourly')} AS s
+          ON s.trigger_id = ${sql.id('__root', 'id')}
+          AND s.bucket_hour >= ${cutoffIso}::timestamptz
+        ${whereClause}
+        GROUP BY ${sql.id('__root', 'id')}, ${sql.id('__root', 'created_at')}
+        ORDER BY ${sql.id('__root', 'created_at')} ASC, ${sql.id('__root', 'id')} ASC
+      `.execute(trx);
+
+      return res.rows.map((row) => normalizeTriggerStatsRow(row, now));
+    });
+  };
+
+  const getTriggerStatsById = async (
+    actor: RequestActor,
+    triggerId: string,
+    rawWindow?: string,
+  ): Promise<TriggerHealthStats> => {
+    if (!deps.config.enableSystemTables) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const trimmedId = typeof triggerId === 'string' ? triggerId.trim() : '';
+    if (!UUID_PATTERN.test(trimmedId)) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const schemaRegistry = deps.getSchemaRegistry();
+    const triggersTable = schemaRegistry.tables.get('system_triggers');
+    if (!triggersTable || triggersTable.isInternal) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const preDecision = await deps.accessGate.authorizeTableAction(
+      actor,
+      'system_triggers',
+      'read',
+    );
+    if (!preDecision.allowed) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const window = parseStatsWindow(rawWindow);
+    await flushStatsNow();
+
+    const now = getNow();
+    const cutoffIso = floorDateToUtcHour(
+      new Date(now.getTime() - VALID_STATS_WINDOWS[window]),
+    ).toISOString();
+
+    return deps.dbClient.withTimeout(async (trx) => {
+      const decision = await deps.accessGate.authorizeTableAction(
+        actor,
+        'system_triggers',
+        'read',
+        trx,
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      const predicates: Expression<SqlBool>[] = [
+        sql<SqlBool>`${sql.id('__root', 'id')} = ${trimmedId}::uuid`,
+      ];
+
+      if (decision.rowFilter !== null) {
+        const rowFilterSql = await compileFilterToSql(decision.rowFilter, triggersTable, {
+          schemaRegistry,
+          accessGate: deps.accessGate,
+          actor,
+          executor: trx,
+          alias: '__root',
+          depth: 0,
+          maxDepth: maxNestingDepth,
+          enforceFieldVisibility: false,
+          now,
+        });
+        predicates.push(rowFilterSql);
+      }
+
+      const res = await sql<RawTriggerStatsDbRow>`
+        SELECT
+          ${sql.id('__root', 'id')} AS trigger_id,
+          MAX(s.last_fired_at) AS last_fired_at,
+          COALESCE(SUM(s.success_count), 0) AS success_count,
+          COALESCE(SUM(s.failed_count), 0) AS failed_count,
+          COALESCE(SUM(s.total_duration_ms), 0) AS total_duration_ms
+        FROM ${sql.id(schema, 'system_triggers')} AS ${sql.id('__root')}
+        LEFT JOIN ${sql.id(schema, 'system_trigger_stats_hourly')} AS s
+          ON s.trigger_id = ${sql.id('__root', 'id')}
+          AND s.bucket_hour >= ${cutoffIso}::timestamptz
+        WHERE ${sql.join(predicates, sql` AND `)}
+        GROUP BY ${sql.id('__root', 'id')}
+      `.execute(trx);
+
+      const row = res.rows[0];
+      if (!row) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      return normalizeTriggerStatsRow(row, now);
+    });
+  };
+
+  const pingTrigger = async (
+    actor: RequestActor,
+    triggerId: string,
+    options?: PingTriggerOptions,
+  ): Promise<PingTriggerResult> => {
+    if (!deps.config.enableSystemTables) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const trimmedId = typeof triggerId === 'string' ? triggerId.trim() : '';
+    if (!UUID_PATTERN.test(trimmedId)) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const schemaRegistry = deps.getSchemaRegistry();
+    const triggersTable = schemaRegistry.tables.get('system_triggers');
+    if (!triggersTable || triggersTable.isInternal) {
+      throw new AppError('NOT_FOUND');
+    }
+
+    const now = getNow();
+
+    const trigger = await deps.dbClient.withTimeout(async (trx) => {
+      const decision = await deps.accessGate.authorizeTableAction(
+        actor,
+        'system_triggers',
+        'update',
+        trx,
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+
+      const predicates: Expression<SqlBool>[] = [
+        sql<SqlBool>`${sql.id('__root', 'id')} = ${trimmedId}::uuid`,
+      ];
+
+      if (decision.rowFilter !== null) {
+        const rowFilterSql = await compileFilterToSql(decision.rowFilter, triggersTable, {
+          schemaRegistry,
+          accessGate: deps.accessGate,
+          actor,
+          executor: trx,
+          alias: '__root',
+          depth: 0,
+          maxDepth: maxNestingDepth,
+          enforceFieldVisibility: false,
+          now,
+        });
+        predicates.push(rowFilterSql);
+      }
+
+      const res = await sql<RawTriggerDbRow>`
+        SELECT ${sql.id('__root')}.*
+        FROM ${sql.id(schema, 'system_triggers')} AS ${sql.id('__root')}
+        WHERE ${sql.join(predicates, sql` AND `)}
+        LIMIT 1
+      `.execute(trx);
+
+      const raw = res.rows[0];
+      if (!raw) {
+        throw new AppError('NOT_FOUND');
+      }
+      return normalizeTriggerRow(raw);
+    });
+
+    const mode: PingTriggerMode = options?.mode ?? 'ping';
+    if (mode !== 'ping' && mode !== 'sample') {
+      throw new AppError('BAD_REQUEST', 'Field "mode" must be "ping" or "sample"', {
+        field: 'mode',
+      });
+    }
+
+    if (mode === 'sample' && process.env.NODE_ENV === 'production') {
+      throw new AppError(
+        'BAD_REQUEST',
+        'Sample payload mode is disabled in production; use mode="ping"',
+        { field: 'mode' },
+      );
+    }
+
+    const pingId = randomUUID();
+    const nowIso = now.toISOString();
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+
+    let eventType: string;
+    let bodyObj: Record<string, unknown>;
+
+    if (mode === 'ping') {
+      eventType = 'ping';
+      bodyObj = {
+        id: pingId,
+        event: 'ping',
+        occurred_at: nowIso,
+        trigger: {
+          id: trigger.id,
+          name: trigger.name,
+          slug: trigger.slug,
+          kind: trigger.kind,
+        },
+        data: {
+          message: 'Freebase webhook ping',
+        },
+      };
+    } else {
+      const sample = buildSampleTriggerPayload({
+        pingId,
+        trigger,
+        actor,
+        nowIso,
+        schemaRegistry,
+      });
+      eventType = sample.eventType;
+      bodyObj = sample.body;
+    }
+
+    const rawBody = JSON.stringify(bodyObj);
+    const startPerf = performance.now();
+
+    let resolvedTargetUrl: string;
+    let resolvedSigningSecret: string;
+    try {
+      resolvedTargetUrl = resolveEnvRef(trigger.target_url).resolved;
+      validateTargetUrl(resolvedTargetUrl, {
+        allowEnvRef: false,
+        allowPrivateTargets,
+      });
+      if (!allowPrivateTargets) {
+        await assertSafeOutboundDnsTarget(new URL(resolvedTargetUrl).hostname, {
+          lookupImpl: deps.dnsLookupImpl,
+          field: 'target_url',
+        });
+      }
+      resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
+    } catch (err) {
+      const durationMs = Math.max(0, Math.round(performance.now() - startPerf));
+      const errorMsg = truncateErrorMessage(
+        err instanceof Error && err.message.length > 0
+          ? err.message
+          : 'Failed to resolve trigger target or signing configuration',
+      );
+      return {
+        ok: false,
+        status_code: null,
+        duration_ms: durationMs,
+        response_body: null,
+        error: errorMsg,
+      };
+    }
+
+    const headers = buildSignedWebhookHeaders({
+      jobId: pingId,
+      eventType,
+      rawBody,
+      signingSecret: resolvedSigningSecret,
+      timestampSeconds: nowSeconds,
+    });
+
+    const effectiveTimeoutMs = Math.min(trigger.timeout_ms, MAX_SYNC_TIMEOUT_MS);
+
+    try {
+      const response = await fetchFn(resolvedTargetUrl, {
+        method: 'POST',
+        headers,
+        body: rawBody,
+        redirect: 'error',
+        signal: AbortSignal.timeout(effectiveTimeoutMs),
+      });
+      const boundedResponse = await readBoundedResponseText(
+        response,
+        MAX_UPSTREAM_RESPONSE_BYTES,
+      );
+      const durationMs = Math.max(0, Math.round(performance.now() - startPerf));
+
+      if (boundedResponse.exceededLimit) {
+        return {
+          ok: false,
+          status_code: response.status,
+          duration_ms: durationMs,
+          response_body: {
+            truncated: true,
+            max_bytes: MAX_UPSTREAM_RESPONSE_BYTES,
+            preview: boundedResponse.text,
+          },
+          error: `Upstream response exceeded maximum size of ${MAX_UPSTREAM_RESPONSE_BYTES} bytes`,
+        };
+      }
+
+      const parsedBody = parseWebhookResponseBody(boundedResponse.text);
+      if (!response.ok) {
+        return {
+          ok: false,
+          status_code: response.status,
+          duration_ms: durationMs,
+          response_body: parsedBody,
+          error: `Upstream endpoint returned HTTP ${response.status}`,
+        };
+      }
+
+      return {
+        ok: true,
+        status_code: response.status,
+        duration_ms: durationMs,
+        response_body: parsedBody,
+      };
+    } catch (err) {
+      const durationMs = Math.max(0, Math.round(performance.now() - startPerf));
+      const errorMsg = isAbortOrTimeoutError(err)
+        ? 'Upstream webhook ping timed out'
+        : truncateErrorMessage(
+            err instanceof Error && err.message.length > 0
+              ? err.message
+              : 'Upstream webhook ping failed',
+          );
+      return {
+        ok: false,
+        status_code: null,
+        duration_ms: durationMs,
+        response_body: null,
+        error: errorMsg,
+      };
+    }
   };
 
   const runCronTick = async (now: Date): Promise<number> => {
@@ -1740,6 +2434,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     referenceNow?: Date,
   ): Promise<void> => {
     const deliveryStart = referenceNow ?? getNow();
+    const attemptStartedAtIso = deliveryStart.toISOString();
+    const attemptStartPerf = performance.now();
 
     const context = await deps.dbClient.withTimeout(async (trx) => {
       const trigRes = await sql<RawTriggerDbRow>`
@@ -1788,7 +2484,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           trigger.endpoint_auth === 'authenticated'));
 
     if (requiresUserButMissing) {
-      const completedIso = (referenceNow ?? getNow()).toISOString();
+      const completedDate = referenceNow ?? getNow();
+      const completedIso = completedDate.toISOString();
+      const durationMs = Math.max(0, Math.round(performance.now() - attemptStartPerf));
+      const missingUserError = 'Target user is missing or inactive';
       await deps.dbClient.withTimeout(async (trx) => {
         await sql`
           UPDATE ${sql.id(schema, 'system_jobs')}
@@ -1797,11 +2496,21 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
             attempts = ${nextAttempt},
             locked_at = NULL,
             last_status_code = NULL,
-            last_error = 'Target user is missing or inactive',
+            last_error = ${missingUserError},
             completed_at = ${completedIso}::timestamptz
           WHERE id = ${job.id}::uuid
         `.execute(trx);
+        await insertJobAttemptInTransaction(trx, schema, {
+          jobId: job.id,
+          statusCode: null,
+          durationMs,
+          error: missingUserError,
+          responseBody: null,
+          startedAtIso: attemptStartedAtIso,
+          finishedAtIso: completedIso,
+        });
       });
+      recordDeliveryStat(trigger.id, false, durationMs, completedDate);
       return;
     }
 
@@ -1898,6 +2607,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     const finishBaseDate = referenceNow ?? getNow();
     const finishIso = finishBaseDate.toISOString();
+    const durationMs = Math.max(0, Math.round(performance.now() - attemptStartPerf));
 
     if (failureReason === null) {
       await deps.dbClient.withTimeout(async (trx) => {
@@ -1913,7 +2623,17 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
             completed_at = ${finishIso}::timestamptz
           WHERE id = ${job.id}::uuid
         `.execute(trx);
+        await insertJobAttemptInTransaction(trx, schema, {
+          jobId: job.id,
+          statusCode,
+          durationMs,
+          error: null,
+          responseBody: parsedResponseBody,
+          startedAtIso: attemptStartedAtIso,
+          finishedAtIso: finishIso,
+        });
       });
+      recordDeliveryStat(trigger.id, true, durationMs, finishBaseDate);
       return;
     }
 
@@ -1938,6 +2658,15 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
             completed_at = NULL
           WHERE id = ${job.id}::uuid
         `.execute(trx);
+        await insertJobAttemptInTransaction(trx, schema, {
+          jobId: job.id,
+          statusCode,
+          durationMs,
+          error: failureReason,
+          responseBody: parsedResponseBody,
+          startedAtIso: attemptStartedAtIso,
+          finishedAtIso: finishIso,
+        });
       });
       return;
     }
@@ -1955,7 +2684,17 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
           completed_at = ${finishIso}::timestamptz
         WHERE id = ${job.id}::uuid
       `.execute(trx);
+      await insertJobAttemptInTransaction(trx, schema, {
+        jobId: job.id,
+        statusCode,
+        durationMs,
+        error: failureReason,
+        responseBody: parsedResponseBody,
+        startedAtIso: attemptStartedAtIso,
+        finishedAtIso: finishIso,
+      });
     });
+    recordDeliveryStat(trigger.id, false, durationMs, finishBaseDate);
   };
 
   const launchTrackedDelivery = (
@@ -2089,6 +2828,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
 
     workerState.isStarted = true;
+    const flushTimer = setInterval(() => {
+      void flushStatsNow().catch(reportBackgroundError);
+    }, statsFlushIntervalMs);
+    flushTimer.unref();
+    workerState.statsFlushTimer = flushTimer;
     scheduleImmediateBackgroundCycle();
   };
 
@@ -2101,6 +2845,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       clearTimeout(workerState.pollTimer);
       workerState.pollTimer = null;
     }
+    if (workerState.statsFlushTimer !== null) {
+      clearInterval(workerState.statsFlushTimer);
+      workerState.statsFlushTimer = null;
+    }
 
     while (activeTickPromises.size > 0 || inFlightDeliveries.size > 0) {
       const pending = [
@@ -2109,6 +2857,8 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       ];
       await Promise.allSettled(pending);
     }
+
+    await flushStatsNow().catch(reportBackgroundError);
 
     workerState.isStopping = false;
   };
@@ -2188,6 +2938,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     handleAfterAuthCommit,
     invokeAutomation,
     retryJob,
+    getJobAttempts,
+    getTriggerStatsAll,
+    getTriggerStatsById,
+    pingTrigger,
+    flushStatsNow,
   };
 }
 
@@ -2747,7 +3502,9 @@ interface FinalizeSyncJobOutcomeInput {
   statusCode: number | null;
   lastError: string | null;
   responseBody: unknown;
+  startedAtIso: string;
   completedIso: string;
+  durationMs: number;
 }
 
 async function finalizeSyncJobOutcome(
@@ -2768,6 +3525,15 @@ async function finalizeSyncJobOutcome(
         completed_at = ${outcome.completedIso}::timestamptz
       WHERE id = ${outcome.jobId}::uuid
     `.execute(trx);
+    await insertJobAttemptInTransaction(trx, schema, {
+      jobId: outcome.jobId,
+      statusCode: outcome.statusCode,
+      durationMs: outcome.durationMs,
+      error: outcome.lastError,
+      responseBody: outcome.responseBody,
+      startedAtIso: outcome.startedAtIso,
+      finishedAtIso: outcome.completedIso,
+    });
   });
 }
 
@@ -3139,4 +3905,246 @@ function normalizeTimestampString(raw: unknown, fallback: Date): string {
     return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : raw;
   }
   return fallback.toISOString();
+}
+
+function floorDateToUtcHour(date: Date): Date {
+  return new Date(
+    Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate(),
+      date.getUTCHours(),
+      0,
+      0,
+      0,
+    ),
+  );
+}
+
+function parseStatsWindow(raw?: string): TriggerStatsWindow {
+  if (raw === undefined || raw === '') {
+    return '24h';
+  }
+  if (raw === '24h' || raw === '7d' || raw === '30d') {
+    return raw;
+  }
+  throw new AppError(
+    'BAD_REQUEST',
+    'Query parameter "window" must be one of "24h", "7d", or "30d"',
+    { field: 'window' },
+  );
+}
+
+interface InsertJobAttemptInput {
+  jobId: string;
+  statusCode: number | null;
+  durationMs: number;
+  error: string | null;
+  responseBody: unknown;
+  startedAtIso: string;
+  finishedAtIso: string;
+}
+
+async function insertJobAttemptInTransaction(
+  trx: KyselyExecutor,
+  schema: string,
+  input: InsertJobAttemptInput,
+): Promise<void> {
+  const safeDurationMs = Math.max(0, Math.round(input.durationMs));
+  await sql`
+    INSERT INTO ${sql.id(schema, 'system_job_attempts')} (
+      job_id,
+      attempt_number,
+      status_code,
+      duration_ms,
+      error,
+      response_body,
+      started_at,
+      finished_at
+    )
+    SELECT
+      ${input.jobId}::uuid,
+      COALESCE(MAX(attempt_number), 0) + 1,
+      ${input.statusCode},
+      ${safeDurationMs},
+      ${input.error},
+      ${serializeNullableJsonb(input.responseBody)},
+      ${input.startedAtIso}::timestamptz,
+      ${input.finishedAtIso}::timestamptz
+    FROM ${sql.id(schema, 'system_job_attempts')}
+    WHERE job_id = ${input.jobId}::uuid
+  `.execute(trx);
+}
+
+function normalizeJobAttemptRow(
+  row: RawJobAttemptDbRow,
+  fallbackNow: Date,
+): SystemJobAttemptRow {
+  let parsedResponseBody: unknown = row.response_body ?? null;
+  if (typeof row.response_body === 'string') {
+    try {
+      parsedResponseBody = JSON.parse(row.response_body) as unknown;
+    } catch {
+      parsedResponseBody = row.response_body;
+    }
+  }
+
+  return {
+    id: row.id,
+    job_id: row.job_id,
+    attempt_number: Number(row.attempt_number),
+    status_code: row.status_code === null ? null : Number(row.status_code),
+    duration_ms: Number(row.duration_ms),
+    error: row.error ?? null,
+    response_body: parsedResponseBody,
+    started_at: normalizeTimestampString(row.started_at, fallbackNow),
+    finished_at: normalizeTimestampString(row.finished_at, fallbackNow),
+  };
+}
+
+function normalizeTriggerStatsRow(
+  row: RawTriggerStatsDbRow,
+  fallbackNow: Date,
+): TriggerHealthStats {
+  const successCount = Number(row.success_count ?? 0);
+  const failedCount = Number(row.failed_count ?? 0);
+  const totalCount = successCount + failedCount;
+  const totalDurationMs = Number(row.total_duration_ms ?? 0);
+
+  return {
+    trigger_id: row.trigger_id,
+    last_fired_at: row.last_fired_at
+      ? normalizeTimestampString(row.last_fired_at, fallbackNow)
+      : null,
+    success_count: successCount,
+    failed_count: failedCount,
+    success_rate:
+      totalCount > 0 ? Math.round((successCount / totalCount) * 10000) / 10000 : null,
+    avg_duration_ms:
+      totalCount > 0 ? Math.round(totalDurationMs / totalCount) : null,
+  };
+}
+
+function buildSampleValueForColumn(col: ColumnSchema, nowIso: string): unknown {
+  if (col.enumValues && col.enumValues.length > 0) {
+    return col.enumValues[0];
+  }
+  const t = col.dataType.toLowerCase();
+  if (t === 'uuid') {
+    return '00000000-0000-4000-8000-000000000001';
+  }
+  if (t === 'boolean' || t === 'bool') {
+    return true;
+  }
+  if (
+    t === 'integer' ||
+    t === 'int4' ||
+    t === 'smallint' ||
+    t === 'int2' ||
+    t === 'serial'
+  ) {
+    return 1;
+  }
+  if (t === 'bigint' || t === 'int8' || t === 'bigserial') {
+    return '1';
+  }
+  if (
+    t === 'numeric' ||
+    t === 'decimal' ||
+    t === 'real' ||
+    t === 'float4' ||
+    t === 'double precision' ||
+    t === 'float8'
+  ) {
+    return 10.5;
+  }
+  if (t.includes('timestamp')) {
+    return nowIso;
+  }
+  if (t === 'date') {
+    return nowIso.slice(0, 10);
+  }
+  if (t === 'json' || t === 'jsonb') {
+    return {};
+  }
+  if (t.endsWith('[]') || t === 'array') {
+    return [];
+  }
+  return `sample_${col.name}`;
+}
+
+function buildSampleTriggerPayload(params: {
+  pingId: string;
+  trigger: SystemTriggerRow;
+  actor: RequestActor;
+  nowIso: string;
+  schemaRegistry: SchemaRegistry;
+}): { eventType: string; body: Record<string, unknown> } {
+  const { pingId, trigger, actor, nowIso, schemaRegistry } = params;
+
+  let eventType = 'endpoint.invoke';
+  let data: Record<string, unknown> = { sample: true };
+
+  if (trigger.kind === 'data') {
+    const action = trigger.actions?.[0] ?? 'create';
+    eventType = `data.${action}`;
+    const tableSchema = trigger.table_name
+      ? schemaRegistry.tables.get(trigger.table_name)
+      : undefined;
+    const sampleRecord: Record<string, unknown> = {};
+    if (tableSchema) {
+      for (const [colName, col] of tableSchema.columns.entries()) {
+        sampleRecord[colName] = buildSampleValueForColumn(col, nowIso);
+      }
+    } else {
+      sampleRecord.id = '00000000-0000-4000-8000-000000000001';
+    }
+    data = {
+      table: trigger.table_name ?? 'sample_table',
+      action,
+      record: sampleRecord,
+      ...(action === 'update' ? { previous_record: { ...sampleRecord } } : {}),
+    };
+  } else if (trigger.kind === 'auth') {
+    const action = trigger.actions?.[0] ?? 'login';
+    eventType = `auth.${action}`;
+    data = {
+      action,
+      user_id: actor.userId ?? '00000000-0000-4000-8000-000000000001',
+      user_kind: actor.userKind ?? 'human',
+    };
+  } else if (trigger.kind === 'schedule') {
+    eventType = 'schedule.tick';
+    data = {
+      cron: trigger.cron ?? '* * * * *',
+      scheduled_for: nowIso,
+    };
+  } else {
+    eventType = 'endpoint.invoke';
+    data = {
+      body: { sample: true },
+      query: {},
+    };
+  }
+
+  return {
+    eventType,
+    body: {
+      id: pingId,
+      event: eventType,
+      occurred_at: nowIso,
+      trigger: {
+        id: trigger.id,
+        name: trigger.name,
+        slug: trigger.slug,
+        kind: trigger.kind,
+      },
+      actor: {
+        id: actor.userId ?? null,
+        kind: actor.userKind ?? null,
+      },
+      auth: null,
+      data,
+    },
+  };
 }

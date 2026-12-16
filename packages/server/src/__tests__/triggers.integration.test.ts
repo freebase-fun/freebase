@@ -19,7 +19,10 @@ import {
   type Mailer,
   type ManagedSchemaSnapshot,
   type OutboundTriggerEnvelope,
+  type PingTriggerResult,
+  type SystemJobAttemptRow,
   type SystemJobRow,
+  type TriggerHealthStats,
   type WebSocketServerMessage,
 } from '../index.js';
 
@@ -2744,7 +2747,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         .expect(200);
     });
 
-    it('marks job failed after exhausting max_attempts, replays via POST /system/jobs/:id/retry and MCP retry_job, and returns 409 CONFLICT on completed jobs', async () => {
+    it('marks job failed after exhausting max_attempts, replays failed and completed jobs via POST /system/jobs/:id/retry and MCP retry_job, and returns 409 CONFLICT on running/pending jobs', async () => {
       let shouldSucceed = false;
       getReceiver().setHandler('/hooks/exhaust-then-replay', () => {
         if (!shouldSucceed) {
@@ -2834,9 +2837,40 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(replayedJob1.attempts).toBe(1);
       expect(replayedJob1.response_body).toEqual({ replayed: true });
 
-      // Calling /retry on a 'completed' job returns 409 CONFLICT
-      const conflictRes = await request(server.app)
+      // Calling /retry on a 'completed' job replays it cleanly (200 OK)
+      const replayCompletedRes = await request(server.app)
         .post(`/system/jobs/${job1Id}/retry`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      expect(readBody<ApiItemResponse<SystemJobRow>>(replayCompletedRes).data.status).toBe(
+        'pending',
+      );
+      await waitForJobStatus(job1Id, 'completed');
+
+      // Calling /retry on a 'running' job still returns 409 CONFLICT
+      const seededRunningRes = await sql<{ id: string }>`
+        INSERT INTO system_jobs (
+          trigger_id,
+          status,
+          event_type,
+          payload,
+          locked_at,
+          next_run_at
+        )
+        VALUES (
+          ${triggerId}::uuid,
+          'running',
+          'endpoint.invoke',
+          '{}'::jsonb,
+          now(),
+          now() + interval '10 minutes'
+        )
+        RETURNING id
+      `.execute(server.dbClient.db);
+      const runningJobId = String(seededRunningRes.rows[0]?.id);
+
+      const conflictRes = await request(server.app)
+        .post(`/system/jobs/${runningJobId}/retry`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(409);
       expect(readBody<ApiErrorResponse>(conflictRes).error.code).toBe('CONFLICT');
@@ -2879,8 +2913,8 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(mcpRetryParsed.isError).toBe(false);
       await waitForJobStatus(job2Id, 'completed');
 
-      // Calling MCP retry_job on already-'completed' Job 2 returns CONFLICT isError: true
-      const mcpConflictRes = await request(server.app)
+      // Calling MCP retry_job on already-'completed' Job 2 replays it cleanly
+      const mcpReplayCompletedRes = await request(server.app)
         .post('/system/mcp')
         .set('Authorization', `Bearer ${aiBotApiToken}`)
         .send({
@@ -2890,6 +2924,26 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           params: {
             name: 'retry_job',
             arguments: { id: job2Id },
+          },
+        })
+        .expect(200);
+      const mcpReplayCompletedParsed = parseToolText<{ data: SystemJobRow }>(
+        readBody<JsonRpcEnvelope<McpToolCallEnvelopeResult>>(mcpReplayCompletedRes),
+      );
+      expect(mcpReplayCompletedParsed.isError).toBe(false);
+      await waitForJobStatus(job2Id, 'completed');
+
+      // Calling MCP retry_job on a 'running' job returns CONFLICT isError: true
+      const mcpConflictRes = await request(server.app)
+        .post('/system/mcp')
+        .set('Authorization', `Bearer ${aiBotApiToken}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 'rj-3',
+          method: 'tools/call',
+          params: {
+            name: 'retry_job',
+            arguments: { id: runningJobId },
           },
         })
         .expect(200);
@@ -3881,6 +3935,403 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             id: { _in: [syncHugeId, asyncHugeId, nulSyncId, bigIntTrigId] },
           }),
         })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+    });
+  });
+
+  describe('8. Webhooks V1 Phase 1: Ping, Hourly Health Stats, Attempt History & Replay Completed', () => {
+    it('supports POST /system/triggers/:id/ping in ping mode, Dev sample mode, rejects sample mode in production, and enforces SSRF blocking', async () => {
+      getReceiver().setHandler('/hooks/phase1-ping', () => ({
+        status: 200,
+        body: { pong: true },
+      }));
+
+      const trigRes = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'Phase1 Ping Trigger',
+          kind: 'data',
+          table_name: 'orders',
+          actions: ['create'],
+          run_as: 'none',
+          target_url: receiverUrl('/hooks/phase1-ping'),
+          signing_secret: SIGNING_SECRET,
+        })
+        .expect(201);
+      const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
+
+      // Non-admin is concealed as 404 (even with invalid mode)
+      await request(server.app)
+        .post(`/system/triggers/${triggerId}/ping`)
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .send({ mode: 'invalid-mode' })
+        .expect(404);
+
+      // 1. Default ping mode (omitted body)
+      const pingRes = await request(server.app)
+        .post(`/system/triggers/${triggerId}/ping`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({})
+        .expect(200);
+      const pingData = readBody<ApiItemResponse<PingTriggerResult>>(pingRes).data;
+      expect(pingData.ok).toBe(true);
+      expect(pingData.status_code).toBe(200);
+      expect(pingData.duration_ms).toBeGreaterThanOrEqual(0);
+      expect(pingData.response_body).toEqual({ pong: true });
+
+      const pingDelivery = await getReceiver().waitForDelivery(
+        (d) => d.path === '/hooks/phase1-ping' && String(d.envelope.event) === 'ping',
+      );
+      expect(
+        verifySignedWebhookSignature({
+          rawBody: pingDelivery.rawBody,
+          signatureHeader: String(pingDelivery.headers['x-freebase-signature'] ?? ''),
+          signingSecret: SIGNING_SECRET,
+        }),
+      ).toBe(true);
+      expect(pingDelivery.headers['x-freebase-event']).toBe('ping');
+
+      // Ping does not create system_jobs rows
+      const jobsAfterPing = await request(server.app)
+        .get('/system/jobs')
+        .query({ filter: JSON.stringify({ trigger_id: { _equals: triggerId } }) })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      expect(readBody<ApiListResponse<SystemJobRow>>(jobsAfterPing).data).toHaveLength(0);
+
+      // 2. Sample mode in Dev sends fake record payload matching table schema
+      const sampleRes = await request(server.app)
+        .post(`/system/triggers/${triggerId}/ping`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ mode: 'sample' })
+        .expect(200);
+      const sampleData = readBody<ApiItemResponse<PingTriggerResult>>(sampleRes).data;
+      expect(sampleData.ok).toBe(true);
+      expect(sampleData.status_code).toBe(200);
+
+      const sampleDelivery = await getReceiver().waitForDelivery(
+        (d) =>
+          d.path === '/hooks/phase1-ping' && d.envelope.event === 'data.create',
+      );
+      expect(sampleDelivery.envelope.data.table).toBe('orders');
+      expect(sampleDelivery.envelope.data.record).toBeDefined();
+
+      // 3. Sample mode is rejected with 400 BAD_REQUEST in production
+      const prevNodeEnv = process.env.NODE_ENV;
+      try {
+        process.env.NODE_ENV = 'production';
+        const prodRejectRes = await request(server.app)
+          .post(`/system/triggers/${triggerId}/ping`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({ mode: 'sample' })
+          .expect(400);
+        expect(readBody<ApiErrorResponse>(prodRejectRes).error.code).toBe('BAD_REQUEST');
+      } finally {
+        if (prevNodeEnv === undefined) {
+          delete process.env.NODE_ENV;
+        } else {
+          process.env.NODE_ENV = prevNodeEnv;
+        }
+      }
+
+      // 4. SSRF blocking on ping when triggersAllowPrivateTargets is false
+      if (!pg) {
+        throw new Error('Test postgres instance is not initialized');
+      }
+      await sql`CREATE SCHEMA IF NOT EXISTS ping_ssrf_test`.execute(server.dbClient.db);
+      const ssrfStorageDir = await mkdtemp(
+        path.join(os.tmpdir(), 'freebase-triggers-ping-ssrf-'),
+      );
+      const prevSsrfEnv = process.env.TEST_PHASE1_SSRF_URL;
+      process.env.TEST_PHASE1_SSRF_URL = 'http://127.0.0.1:9999/ssrf-blocked';
+      const ssrfServer = await createFreebaseServer({
+        config: {
+          databaseUrl: pg.connectionString,
+          databaseSchema: 'ping_ssrf_test',
+          jwtSecret: 'ping-ssrf-test-jwt-secret-key-32chars!!',
+          cursorSecret: 'ping-ssrf-test-cursor-secret-32chars!!',
+          enableSystemTables: true,
+          bootstrapOpenAccess: false,
+          adminEmail: ADMIN_EMAIL,
+          adminPassword: ADMIN_PASSWORD,
+          storageDriver: 'local',
+          storageLocalDir: ssrfStorageDir,
+          triggersWorkerEnabled: false,
+          triggersAllowPrivateTargets: false,
+          logRequests: false,
+        },
+      });
+      try {
+        await ssrfServer.start(0);
+        const loginRes = await request(ssrfServer.app)
+          .post('/system/login')
+          .send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD })
+          .expect(200);
+        const ssrfAdminToken = readBody<ApiItemResponse<LoginPayload>>(loginRes).data
+          .access_token;
+
+        const ssrfTrigRes = await request(ssrfServer.app)
+          .post('/system/triggers')
+          .set('Authorization', `Bearer ${ssrfAdminToken}`)
+          .send({
+            name: 'SSRF Env Target Trigger',
+            slug: 'ssrf-env-target',
+            kind: 'endpoint',
+            endpoint_auth: 'public',
+            endpoint_mode: 'async',
+            run_as: 'none',
+            target_url: '$ENV.TEST_PHASE1_SSRF_URL',
+            signing_secret: SIGNING_SECRET,
+          })
+          .expect(201);
+        const ssrfTrigId = readBody<ApiItemResponse<{ id: string }>>(ssrfTrigRes).data.id;
+
+        const ssrfPingRes = await request(ssrfServer.app)
+          .post(`/system/triggers/${ssrfTrigId}/ping`)
+          .set('Authorization', `Bearer ${ssrfAdminToken}`)
+          .send({ mode: 'ping' })
+          .expect(200);
+        const ssrfPingData = readBody<ApiItemResponse<PingTriggerResult>>(ssrfPingRes).data;
+        expect(ssrfPingData.ok).toBe(false);
+        expect(ssrfPingData.status_code).toBeNull();
+        expect(ssrfPingData.error).toBeTruthy();
+      } finally {
+        await ssrfServer.stop();
+        await rm(ssrfStorageDir, { recursive: true, force: true });
+        await sql`DROP SCHEMA IF EXISTS ping_ssrf_test CASCADE`.execute(
+          server.dbClient.db,
+        );
+        if (prevSsrfEnv === undefined) {
+          delete process.env.TEST_PHASE1_SSRF_URL;
+        } else {
+          process.env.TEST_PHASE1_SSRF_URL = prevSsrfEnv;
+        }
+      }
+
+      await request(server.app)
+        .delete(`/system/triggers/${triggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+    });
+
+    it('flushes and reads hourly health stats via GET /system/triggers/stats and GET /system/triggers/:id/stats', async () => {
+      let callCount = 0;
+      getReceiver().setHandler('/hooks/phase1-stats', () => {
+        callCount += 1;
+        if (callCount === 3) {
+          return { status: 500, body: { error: 'boom' } };
+        }
+        return { status: 200, body: { ok: callCount } };
+      });
+
+      const trigRes = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'Phase1 Health Stats Trigger',
+          slug: 'phase1-stats-ep',
+          kind: 'endpoint',
+          endpoint_auth: 'public',
+          endpoint_mode: 'async',
+          max_attempts: 1,
+          run_as: 'none',
+          target_url: receiverUrl('/hooks/phase1-stats'),
+          signing_secret: SIGNING_SECRET,
+        })
+        .expect(201);
+      const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
+
+      // Fire 2 successes and 1 failure
+      const jobIds: string[] = [];
+      for (let i = 1; i <= 3; i += 1) {
+        const inv = await request(server.app)
+          .post('/system/automations/phase1-stats-ep')
+          .send({ n: i })
+          .expect(202);
+        jobIds.push(readBody<ApiItemResponse<{ job_id: string }>>(inv).data.job_id);
+      }
+
+      await waitForJobStatus(jobIds[0]!, 'completed');
+      await waitForJobStatus(jobIds[1]!, 'completed');
+      await waitForJobStatus(jobIds[2]!, 'failed');
+
+      // Single-trigger stats (auto-flushes in-memory tallies)
+      const singleRes = await request(server.app)
+        .get(`/system/triggers/${triggerId}/stats`)
+        .query({ window: '24h' })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      const singleStats = readBody<ApiItemResponse<TriggerHealthStats>>(singleRes).data;
+      expect(singleStats.trigger_id).toBe(triggerId);
+      expect(singleStats.success_count).toBe(2);
+      expect(singleStats.failed_count).toBe(1);
+      expect(singleStats.success_rate).toBeCloseTo(2 / 3, 3);
+      expect(singleStats.avg_duration_ms).not.toBeNull();
+      expect(singleStats.last_fired_at).not.toBeNull();
+
+      // All-triggers stats list
+      const allRes = await request(server.app)
+        .get('/system/triggers/stats')
+        .query({ window: '7d' })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      const allStats = readBody<ApiListResponse<TriggerHealthStats>>(allRes).data;
+      const found = allStats.find((s) => s.trigger_id === triggerId);
+      expect(found).toBeDefined();
+      expect(found?.success_count).toBe(2);
+      expect(found?.failed_count).toBe(1);
+
+      // Invalid window returns 400 for admin, 404 for non-admin
+      const badWinAdmin = await request(server.app)
+        .get('/system/triggers/stats')
+        .query({ window: '90d' })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(400);
+      expect(readBody<ApiErrorResponse>(badWinAdmin).error.code).toBe('BAD_REQUEST');
+
+      await request(server.app)
+        .get('/system/triggers/stats')
+        .query({ window: '90d' })
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .expect(404);
+
+      // Direct writes to system_trigger_stats_hourly are rejected with 400 BAD_REQUEST
+      await request(server.app)
+        .post('/system/trigger_stats_hourly')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ trigger_id: triggerId, bucket_hour: new Date().toISOString() })
+        .expect(400);
+
+      await request(server.app)
+        .delete(`/system/triggers/${triggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+    });
+
+    it('records per-attempt delivery history across retries and completed-job replays via GET /system/jobs/:id/attempts and documents Phase 1 routes in OpenAPI', async () => {
+      let attemptSeq = 0;
+      getReceiver().setHandler('/hooks/phase1-attempts', () => {
+        attemptSeq += 1;
+        if (attemptSeq === 1) {
+          return { status: 503, body: { err: 'try1' } };
+        }
+        if (attemptSeq === 2) {
+          return { status: 500, body: { err: 'try2' } };
+        }
+        return { status: 200, body: { ok: `try${attemptSeq}` } };
+      });
+
+      const trigRes = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'Phase1 Attempts Trigger',
+          slug: 'phase1-attempts-ep',
+          kind: 'endpoint',
+          endpoint_auth: 'public',
+          endpoint_mode: 'async',
+          max_attempts: 2,
+          run_as: 'none',
+          target_url: receiverUrl('/hooks/phase1-attempts'),
+          signing_secret: SIGNING_SECRET,
+        })
+        .expect(201);
+      const triggerId = readBody<ApiItemResponse<{ id: string }>>(trigRes).data.id;
+
+      const invRes = await request(server.app)
+        .post('/system/automations/phase1-attempts-ep')
+        .send({ hello: 'attempts' })
+        .expect(202);
+      const jobId = readBody<ApiItemResponse<{ job_id: string }>>(invRes).data.job_id;
+
+      // Wait for attempt 1 (503 -> pending), then advance next_run_at for attempt 2 (500 -> failed)
+      const dl = Date.now() + 5000;
+      while (Date.now() < dl) {
+        const check = await request(server.app)
+          .get(`/system/jobs/${jobId}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .expect(200);
+        const j = readBody<ApiItemResponse<SystemJobRow>>(check).data;
+        if (j.attempts >= 1 && j.status === 'pending') {
+          break;
+        }
+        await waitMs(20);
+      }
+      await sql`
+        UPDATE system_jobs
+        SET next_run_at = now() - interval '1 second'
+        WHERE id = ${jobId}::uuid
+      `.execute(server.dbClient.db);
+      await runServerTickNow();
+      await waitForJobStatus(jobId, 'failed');
+
+      // Replay failed job -> attempt 3 succeeds (200 -> completed)
+      await request(server.app)
+        .post(`/system/jobs/${jobId}/retry`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      await waitForJobStatus(jobId, 'completed');
+
+      // Replay completed job -> attempt 4 succeeds (200 -> completed)
+      await request(server.app)
+        .post(`/system/jobs/${jobId}/retry`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      await waitForJobStatus(jobId, 'completed');
+
+      // Fetch attempt history via GET /system/jobs/:id/attempts
+      const attemptsRes = await request(server.app)
+        .get(`/system/jobs/${jobId}/attempts`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      const attempts = readBody<ApiListResponse<SystemJobAttemptRow>>(attemptsRes).data;
+      expect(attempts).toHaveLength(4);
+      expect(attempts.map((a) => a.attempt_number)).toEqual([1, 2, 3, 4]);
+      expect(attempts.map((a) => a.status_code)).toEqual([503, 500, 200, 200]);
+      expect(attempts[0]?.response_body).toEqual({ err: 'try1' });
+      expect(attempts[0]?.error).toBeTruthy();
+      expect(attempts[1]?.response_body).toEqual({ err: 'try2' });
+      expect(attempts[1]?.error).toBeTruthy();
+      expect(attempts[2]?.response_body).toEqual({ ok: 'try3' });
+      expect(attempts[2]?.error).toBeNull();
+      expect(attempts[3]?.response_body).toEqual({ ok: 'try4' });
+      expect(attempts[3]?.error).toBeNull();
+
+      // Non-admin is concealed as 404
+      await request(server.app)
+        .get(`/system/jobs/${jobId}/attempts`)
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .expect(404);
+
+      // Direct writes to system_job_attempts are rejected with 400 BAD_REQUEST
+      await request(server.app)
+        .post('/system/job_attempts')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          job_id: jobId,
+          attempt_number: 99,
+          duration_ms: 1,
+          started_at: new Date().toISOString(),
+          finished_at: new Date().toISOString(),
+        })
+        .expect(400);
+
+      // Verify OpenAPI documents all new Phase 1 routes for admin
+      const openApiRes = await request(server.app)
+        .get('/system/openapi.json')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      const openApiPaths = (openApiRes.body as { paths?: Record<string, unknown> }).paths ?? {};
+      expect(openApiPaths).toHaveProperty('/system/triggers/stats');
+      expect(openApiPaths).toHaveProperty('/system/triggers/{id}/stats');
+      expect(openApiPaths).toHaveProperty('/system/triggers/{id}/ping');
+      expect(openApiPaths).toHaveProperty('/system/jobs/{id}/attempts');
+      expect(openApiPaths).toHaveProperty('/system/jobs/{id}/retry');
+
+      await request(server.app)
+        .delete(`/system/triggers/${triggerId}`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(200);
     });

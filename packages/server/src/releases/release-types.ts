@@ -1335,7 +1335,12 @@ function validateTriggers(
         );
       }
       const lowerTable = tableName.toLowerCase();
-      if (INTERNAL_SYSTEM_TABLES.has(lowerTable) || lowerTable === 'system_jobs') {
+      if (
+        INTERNAL_SYSTEM_TABLES.has(lowerTable) ||
+        lowerTable === 'system_jobs' ||
+        lowerTable === 'system_job_attempts' ||
+        lowerTable === 'system_trigger_stats_hourly'
+      ) {
         throw invalidSnapshot(
           `Data trigger "${item.slug}" cannot target internal table "${tableName}"`,
           { slug: item.slug, table: tableName },

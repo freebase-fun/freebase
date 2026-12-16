@@ -687,6 +687,100 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     res.status(200).json({ data: retried });
   });
 
+  router.get('/jobs/:id/attempts', async (req, res) => {
+    if (!deps.config.enableSystemTables || !deps.triggerService) {
+      throw new AppError('NOT_FOUND');
+    }
+    const attempts = await deps.triggerService.getJobAttempts(req.actor, req.params.id);
+    res.status(200).json({ data: attempts });
+  });
+
+  router.get('/triggers/stats', async (req, res) => {
+    if (!deps.config.enableSystemTables || !deps.triggerService) {
+      throw new AppError('NOT_FOUND');
+    }
+    if (req.query.window !== undefined && typeof req.query.window !== 'string') {
+      const decision = await deps.accessGate.authorizeTableAction(
+        req.actor,
+        'system_triggers',
+        'read',
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+      throw new AppError(
+        'BAD_REQUEST',
+        'Query parameter "window" must be a single string',
+      );
+    }
+    const stats = await deps.triggerService.getTriggerStatsAll(
+      req.actor,
+      typeof req.query.window === 'string' ? req.query.window : undefined,
+    );
+    res.status(200).json({ data: stats });
+  });
+
+  router.get('/triggers/:id/stats', async (req, res) => {
+    if (!deps.config.enableSystemTables || !deps.triggerService) {
+      throw new AppError('NOT_FOUND');
+    }
+    if (req.query.window !== undefined && typeof req.query.window !== 'string') {
+      const decision = await deps.accessGate.authorizeTableAction(
+        req.actor,
+        'system_triggers',
+        'read',
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+      throw new AppError(
+        'BAD_REQUEST',
+        'Query parameter "window" must be a single string',
+      );
+    }
+    const stats = await deps.triggerService.getTriggerStatsById(
+      req.actor,
+      req.params.id,
+      typeof req.query.window === 'string' ? req.query.window : undefined,
+    );
+    res.status(200).json({ data: stats });
+  });
+
+  router.post('/triggers/:id/ping', async (req, res) => {
+    if (!deps.config.enableSystemTables || !deps.triggerService) {
+      throw new AppError('NOT_FOUND');
+    }
+    if (req.body !== undefined && req.body !== null && !isPlainObject(req.body)) {
+      const decision = await deps.accessGate.authorizeTableAction(
+        req.actor,
+        'system_triggers',
+        'update',
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+      throw new AppError('BAD_REQUEST', 'Request body must be a JSON object');
+    }
+    const body = parseOptionalObjectBody(req.body);
+    if (body.mode !== undefined && typeof body.mode !== 'string') {
+      const decision = await deps.accessGate.authorizeTableAction(
+        req.actor,
+        'system_triggers',
+        'update',
+      );
+      if (!decision.allowed) {
+        throw new AppError('NOT_FOUND');
+      }
+      throw new AppError('BAD_REQUEST', 'Field "mode" must be "ping" or "sample"', {
+        field: 'mode',
+      });
+    }
+    const result = await deps.triggerService.pingTrigger(req.actor, req.params.id, {
+      mode: body.mode as 'ping' | 'sample' | undefined,
+    });
+    res.status(200).json({ data: result });
+  });
+
   router.patch('/triggers', async (req, res) => {
     if (!deps.config.enableSystemTables) {
       throw new AppError('NOT_FOUND');

@@ -487,6 +487,9 @@ export function loadServerConfig(
     triggersAllowPrivateTargets:
       overrides.triggersAllowPrivateTargets ??
       parseBoolean(env.TRIGGERS_ALLOW_PRIVATE_TARGETS, false),
+    triggersStatsFlushIntervalMs:
+      overrides.triggersStatsFlushIntervalMs ??
+      parsePositiveInt(env.TRIGGERS_STATS_FLUSH_INTERVAL_MS, 15000),
   };
 }
 
@@ -1001,6 +1004,7 @@ export interface ServerConfig {
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
   triggersAllowPrivateTargets: boolean;
+  triggersStatsFlushIntervalMs: number;
 }
 
 export type ServerConfigCategory =
@@ -1758,6 +1762,15 @@ const SERVER_CONFIG_SPEC_MAP: {
     productionRequirement: 'Optional (keep false in production to prevent SSRF)',
     description:
       'Allows outbound webhook triggers to target localhost, private RFC1918 networks, and link-local addresses. Keep false in production.',
+  },
+  triggersStatsFlushIntervalMs: {
+    envVar: 'TRIGGERS_STATS_FLUSH_INTERVAL_MS',
+    configKey: 'triggersStatsFlushIntervalMs',
+    category: 'Triggers & Automations',
+    defaultValue: '15000',
+    productionRequirement: 'Optional',
+    description:
+      'Interval in milliseconds to flush in-memory webhook delivery health stats to system_trigger_stats_hourly.',
   },
 };
 
