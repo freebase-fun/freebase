@@ -1,0 +1,237 @@
+# Spec: Webhooks V1 — Testing, Health Stats & Direct Webhooks
+
+> Context: Core triggers, SSRF protection, and retries work today, but admins can't test a webhook safely, see its health, inspect attempt history, or talk directly to Slack/Discord/partner APIs without middleware.
+
+## Scope
+
+1. **Test + Health Stats** — Safe Ping action, hourly health rollups, attempt-by-attempt retry history, replay completed jobs, global Failed Deliveries view, and visual filter builder.
+2. **Harden Workflows** — Direct webhooks (`custom_headers` + `payload_template`), UI starter templates, retry jitter, and auto-pause circuit breaker.
+
+---
+
+## 1. Database Schema Changes
+
+All tables and columns are auto-bootstrapped on server startup with `IF NOT EXISTS` (no manual migrations).
+
+### New Table: `system_trigger_stats_hourly`
+
+Stores rolled-up delivery stats per trigger per hour. Survives `system_jobs` pruning and stays fast at high volume.
+
+```sql
+CREATE TABLE IF NOT EXISTS system_trigger_stats_hourly (
+  trigger_id        uuid NOT NULL REFERENCES system_triggers(id) ON DELETE CASCADE,
+  bucket_hour       timestamptz NOT NULL,
+  success_count     integer NOT NULL DEFAULT 0,
+  failed_count      integer NOT NULL DEFAULT 0,
+  total_duration_ms bigint NOT NULL DEFAULT 0,
+  last_fired_at     timestamptz,
+  PRIMARY KEY (trigger_id, bucket_hour)
+);
+```
+
+- **Write strategy:** Each server tallies finished deliveries in memory and flushes once every `TRIGGERS_STATS_FLUSH_INTERVAL_MS` (default `15000` ms) with a single `INSERT ... ON CONFLICT (trigger_id, bucket_hour) DO UPDATE` upsert. Multi-server safe.
+- Registered in `system_tables` metadata as non-synced, read-only, and excluded from Dev → Prod snapshots.
+
+### New Table: `system_job_attempts`
+
+One row per delivery attempt so retries and replays never overwrite past errors or response bodies.
+
+```sql
+CREATE TABLE IF NOT EXISTS system_job_attempts (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id         uuid NOT NULL REFERENCES system_jobs(id) ON DELETE CASCADE,
+  attempt_number integer NOT NULL,
+  status_code    integer,
+  duration_ms    integer NOT NULL,
+  error          text,
+  response_body  jsonb,
+  started_at     timestamptz NOT NULL,
+  finished_at    timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_job_attempts_job_id
+  ON system_job_attempts (job_id, attempt_number ASC);
+```
+
+- Read-only via API (`POST`/`PATCH` return `400 BAD_REQUEST`); cascades on `system_jobs` delete; excluded from Dev → Prod snapshots.
+
+### New Columns on `system_triggers`
+
+```sql
+ALTER TABLE system_triggers
+  -- Direct webhooks
+  ADD COLUMN IF NOT EXISTS custom_headers       jsonb,
+  ADD COLUMN IF NOT EXISTS payload_template     jsonb,
+  -- Circuit breaker (runtime state; kept separate from `enabled`)
+  ADD COLUMN IF NOT EXISTS consecutive_failures integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS paused_at            timestamptz,
+  ADD COLUMN IF NOT EXISTS disabled_reason      text;
+```
+
+- Keeping `paused_at` separate from `enabled` ensures Dev → Prod releases never accidentally un-pause a dead endpoint in Prod.
+
+---
+
+## 2. API Contract
+
+All new routes follow existing `AccessGate` rules (admin-only by default) and are added to OpenAPI.
+
+### Send Ping — `POST /system/triggers/:id/ping`
+
+Sends a signed `ping` event (or Dev-only fake sample payload) directly to `target_url` without triggering real workflows. Runs through the same SSRF guard as normal deliveries.
+
+**Request**
+```json
+{
+  "mode": "ping" // "ping" (default) | "sample" (Dev only; 400 in production)
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "data": {
+    "ok": true,
+    "status_code": 200,
+    "duration_ms": 142,
+    "response_body": { "received": true }
+  }
+}
+```
+
+- `ping` sends `{ "event": "ping", "trigger": { ... }, "occurred_at": "..." }` (or the rendered `payload_template` with sample values when `mode: "sample"` in Dev).
+
+### Health Stats — `GET /system/triggers/stats` & `GET /system/triggers/:id/stats`
+
+Aggregates `system_trigger_stats_hourly` over `?window=24h|7d|30d` (default `24h`).
+
+**Response `200 OK`**
+```json
+{
+  "data": [
+    {
+      "trigger_id": "a1b2c3d4-...",
+      "last_fired_at": "2026-12-16T07:30:00.000Z",
+      "success_count": 482,
+      "failed_count": 3,
+      "success_rate": 0.9938,
+      "avg_duration_ms": 118
+    }
+  ]
+}
+```
+
+### Retry History & Replay — `GET /system/jobs/:id/attempts` & `POST /system/jobs/:id/retry`
+
+**`GET /system/jobs/:id/attempts` → `200 OK`**
+```json
+{
+  "data": [
+    {
+      "id": "9f8e7d6c-...",
+      "job_id": "6f9d2b14-...",
+      "attempt_number": 1,
+      "status_code": 503,
+      "duration_ms": 2041,
+      "error": "Upstream returned 503",
+      "response_body": { "error": "overloaded" },
+      "started_at": "2026-12-16T07:00:00.000Z",
+      "finished_at": "2026-12-16T07:00:02.041Z"
+    }
+  ]
+}
+```
+
+**`POST /system/jobs/:id/retry` (updated)**
+- Now accepts both `failed` **and** `completed` jobs (still returns `409 CONFLICT` for `pending` or `running`).
+- Keeps all prior rows in `system_job_attempts` and continues incrementing `attempt_number`.
+- Update MCP `retry_job` description accordingly.
+
+### Direct Webhooks — `POST /system/triggers` & `PATCH /system/triggers/:id`
+
+Two optional fields on `system_triggers`:
+
+- **`custom_headers` (`Record<string, string> | null`):**
+  - Extra HTTP headers sent on every delivery.
+  - Supports `$ENV.VAR_NAME` values (inline or whole-value, e.g. `"Bearer $ENV.PARTNER_API_KEY"`).
+  - Blocks reserved headers (`Content-Type`, `X-Freebase-*`, `Host`, `Content-Length`) with `400 VALIDATION_ERROR`.
+- **`payload_template` (`Record<string, unknown> | null`):**
+  - Custom JSON object sent instead of the default `OutboundTriggerEnvelope`. When `null`, behavior is unchanged.
+  - Placeholders mirror the envelope: `{{data.record.<column>}}`, `{{data.previous_record.<column>}}`, `{{data.table}}`, `{{data.action}}`, `{{event}}`, `{{occurred_at}}`, `{{trigger.name}}`, `{{actor.id}}`, etc. (plus dot-paths into JSONB columns like `{{data.record.metadata.tier}}`).
+  - **Type preservation:** Standalone placeholder (`"amount": "{{data.record.total_cents}}"`) preserves native JSON types (number, boolean, array, object, `null`). Embedded in text (`"Order #{{data.record.id}}"`) stringifies cleanly (missing/null → `""`).
+  - **Policy safety:** `data.record` and `data.previous_record` are filtered and masked under `run_as` *before* rendering. Blocked columns resolve as missing.
+  - **Signing:** `X-Freebase-Signature` and `X-Freebase-Signature-256` sign the final rendered body.
+  - Pure path lookup only — no eval, loops, or arbitrary expressions.
+
+**Example (Slack)**
+```json
+{
+  "name": "Notify Slack on new order",
+  "kind": "data",
+  "table_name": "orders",
+  "actions": ["create"],
+  "target_url": "$ENV.SLACK_WEBHOOK_URL",
+  "signing_secret": "$ENV.WEBHOOK_SECRET",
+  "payload_template": {
+    "text": "New order #{{data.record.id}} — ${{data.record.total}}"
+  }
+}
+```
+
+### Retry Jitter & Circuit Breaker
+
+- **Retry jitter:** Apply ±20% random jitter to exponential backoff (`min(300, 2^(attempt - 1) * 2)` seconds) so failing endpoints don't get hit in synchronized spikes.
+- **Circuit breaker:**
+  - Every final job failure increments `consecutive_failures`; any successful delivery resets it to `0`.
+  - When `consecutive_failures >= TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` (default `10`), set `paused_at = now()` and `disabled_reason = "Auto-paused after 10 consecutive failures"`.
+  - Paused triggers skip new enqueues/deliveries until resumed.
+  - **Resume:** `PATCH /system/triggers/:id` with `{ "paused_at": null }` resets `consecutive_failures = 0` and clears `disabled_reason`.
+
+---
+
+## 3. Environment Variables (Optional)
+
+| Env Var | Default | Purpose |
+| --- | --- | --- |
+| `TRIGGERS_STATS_FLUSH_INTERVAL_MS` | `15000` | Interval to flush in-memory stats tallies to Postgres. |
+| `TRIGGERS_CIRCUIT_BREAKER_THRESHOLD` | `10` | Consecutive failed jobs before auto-pausing a trigger (`0` disables). |
+
+---
+
+## 4. Dev → Prod Releases
+
+- **Included in `SnapshotTrigger`:** `custom_headers`, `payload_template` (validated for `$ENV.*` references and warned on literal secrets in `custom_headers`).
+- **Excluded from snapshots:** `system_trigger_stats_hourly`, `system_job_attempts`, `consecutive_failures`, `paused_at`, `disabled_reason`.
+- Applying a release update to an existing trigger preserves its live `paused_at` / `consecutive_failures` state in Prod.
+
+---
+
+## 5. Admin UI (`WebhooksWorkspaceWidget` & `WebhooksPage`)
+
+- **Send Ping:** Button + confirmation modal with Dev-only sample payload toggle and inline status/latency/response preview.
+- **Health Stats:** Summary badges per webhook (last fired, success rate, avg latency, failed count).
+- **Attempt History & Replay:** Attempt-by-attempt timeline inside the job detail drawer; enable Replay button on `completed` jobs.
+- **Global Failed Deliveries (pure frontend):** Top-level "Failed Deliveries" view across all webhooks using cursor pagination (`GET /system/jobs?filter={"status":{"_equals":"failed"}}`) with bulk retry/delete.
+- **Visual Filter Builder (pure frontend):** Replace the raw JSON textarea for `trigger.filter` with `@ds/components/inputs/FilterBuilder` bound to the selected table's columns.
+- **Direct Webhooks + Starter Templates:** Key-value editor for `custom_headers`, JSON template editor for `payload_template`, and a pure-frontend preset picker (Slack, Discord, Hatchet) in `CreateTriggerModal`.
+- **Circuit Breaker:** Auto-paused status badge + reason + one-click Resume button.
+
+---
+
+## 6. Out of Scope (Webhooks 2.0)
+
+Explicitly parked in `TODO.md` → Post-V1 Roadmap:
+- Zero-downtime signing secret rotation (dual `v1=` grace window)
+- Pluggable bulk delivery adapter (batching events to Hatchet, S3, warehouses)
+- Self-serve / end-user webhooks capped at the creator's permissions
+- Pulling linked child rows into webhook payloads
+
+---
+
+## Done When
+
+- New tables and columns auto-bootstrap cleanly on fresh and existing Postgres databases.
+- Ping, stats rollup, attempt history, replay completed, direct webhooks, retry jitter, and circuit breaker have real-Postgres integration tests passing.
+- Dev → Prod snapshot export/plan/apply handles `custom_headers` and `payload_template` while ignoring runtime stats/pause state.
+- Admin UI ships all 7 workflow upgrades cleanly.
+- `docs/triggers.md`, `docs/reference.md`, `docs/dev-to-prod.md`, and `docs/ai-mcp.md` are updated.

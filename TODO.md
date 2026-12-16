@@ -63,9 +63,9 @@ AI Instructions:
 - [ ] Roles and Policies
 - [ ] Webhooks
   - **Fix security + broken UI**
-    - [ ] Block webhooks from hitting private or internal network addresses (SSRF)
-    - [ ] Fix Admin UI save bugs (env-var bot users, raw JSON editor, jobs table picker, upper-bound checks)
-    - [ ] Fix Hatchet doc snippet (`input.event`)
+    - [x] Block webhooks from hitting private or internal network addresses (SSRF)
+    - [x] Fix Admin UI save bugs (env-var bot users, raw JSON editor, jobs table picker, upper-bound checks)
+    - [x] Fix Hatchet doc snippet (`input.event`)
   - **Test + basic health stats**
     - [ ] Add a safe "Send Ping" test action with confirmation modal
       - sends a harmless `ping` event to verify URL + signature without running real workflows
@@ -78,14 +78,30 @@ AI Instructions:
                           Works cleanly with multiple servers too.
                           Fast at 100 runs or 50 million runs.
     - [ ] Keep full attempt-by-attempt retry history and allow replaying completed jobs
+      - store each attempt in its own history table (status, latency, error, response)
+      - let admins replay completed jobs without wiping past attempts
+      - show the attempt timeline inside the job drawer
     - [ ] Add a global "Failed Deliveries" view across all webhooks + pagination
+      - pure frontend (uses existing jobs filter + cursor pagination)
+      - add bulk retry and delete actions
     - [ ] Swap the raw filter box for the visual filter builder
-  - **Parked for later**
-    - [ ] Direct webhooks — custom headers and fill-in-the-blank JSON payloads (no middleware for Slack, Discord, partner APIs)
+      - pure frontend (wire existing FilterBuilder to the selected table's columns)
+  - **Harden Workflows**
+    - [ ] Direct webhooks — custom headers & fill-in-the-blank JSON payloads
+      - add optional custom headers (support `$ENV.*`, block reserved headers)
+      - add optional JSON payload template with row column placeholders
+        - preserve native JSON types when standalone; stringify inside text
+        - enforce `run_as` read policy before filling placeholders (no column leaks)
+        - sign the final rendered body
+      - include both fields in Dev-to-Prod release snapshots
     - [ ] Lightweight UI starter templates (Slack, Discord, Hatchet)
-    - [ ] Zero-downtime signing secret rotation and retry jitter
+      - pure frontend preset picker in the create-trigger modal
+    - [ ] Retry jitter
+      - add small random spread to retry backoff to avoid thundering herds
     - [ ] Auto-pause dead endpoints (circuit breaker)
-    - [ ] Pluggable bulk delivery adapter — batch events and push to any destination (Hatchet, S3, warehouse, etc.)
+      - track consecutive failures and pause after threshold (separate from `enabled`)
+      - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
+      - show paused badge + reason in UI with a one-click Resume button
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
@@ -104,6 +120,24 @@ AI Instructions:
   - policy lookup dedup and optional caching vs keeping live revocation instant
 - [ ] **Self-serve AI agents**
   - let any user create an AI agent capped at their own access
+- [ ] **Webhooks 2.0**
+  - **Zero-downtime signing secret rotation**
+    - keep the old secret alive during a grace window
+    - send both old and new signatures so receivers never drop events
+    - exclude temporary rotation state from Dev-to-Prod releases
+  - **Pluggable bulk delivery adapter**
+    - batch multiple matching events into one array delivery
+    - push to any destination (Hatchet, S3, warehouse, etc.) via a clean adapter interface
+    - configure batch size, time window, and `$ENV.*` credentials per trigger
+    - sync adapter config in Dev-to-Prod releases
+  - **Self-serve / end-user webhooks**
+    - let non-admin users register their own webhook URLs (B2B SaaS pattern)
+    - cap outbound data strictly at the creator's own permissions
+    - keep customer-created webhooks isolated from Dev-to-Prod releases
+  - **Linked child rows in webhook payloads**
+    - optionally pull related rows into the payload (like an order + its line items)
+    - expose them as a normal array in fill-in-the-blank templates
+    - enforce `run_as` read policies on every linked row before sending
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
 - [ ] **Activity log**
