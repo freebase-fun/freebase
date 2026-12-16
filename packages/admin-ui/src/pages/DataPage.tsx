@@ -569,6 +569,10 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
               mode={drawerState.mode}
               initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
               onClose={() => setDrawerState(null)}
+              onNavigateTable={(targetTable, targetFilter) => {
+                setDrawerState(null);
+                onSelectTable(targetTable, targetFilter);
+              }}
             />
           )
         ) : undefined
