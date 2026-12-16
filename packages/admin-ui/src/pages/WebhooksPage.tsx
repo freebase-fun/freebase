@@ -196,7 +196,12 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
 
   const jobAttemptsQuery = useQuery({
     queryKey: queryKeys.jobAttempts(selectedJob?.id ?? ''),
-    queryFn: () => listJobAttempts(selectedJob!.id),
+    queryFn: () => {
+      if (!selectedJob) {
+        throw new Error('No job selected');
+      }
+      return listJobAttempts(selectedJob.id);
+    },
     enabled: Boolean(selectedJob),
     retry: false,
   });

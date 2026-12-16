@@ -3982,12 +3982,12 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
       expect(pingData.response_body).toEqual({ pong: true });
 
       const pingDelivery = await getReceiver().waitForDelivery(
-        (d) => d.path === '/hooks/phase1-ping' && String(d.envelope.event) === 'ping',
+        (d) => d.path === '/hooks/phase1-ping' && d.headers['x-freebase-event'] === 'ping',
       );
       expect(
         verifySignedWebhookSignature({
           rawBody: pingDelivery.rawBody,
-          signatureHeader: String(pingDelivery.headers['x-freebase-signature'] ?? ''),
+          signatureHeader: pingDelivery.headers['x-freebase-signature'] ?? '',
           signingSecret: SIGNING_SECRET,
         }),
       ).toBe(true);
@@ -4153,9 +4153,13 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         jobIds.push(readBody<ApiItemResponse<{ job_id: string }>>(inv).data.job_id);
       }
 
-      await waitForJobStatus(jobIds[0]!, 'completed');
-      await waitForJobStatus(jobIds[1]!, 'completed');
-      await waitForJobStatus(jobIds[2]!, 'failed');
+      const [jobId1, jobId2, jobId3] = jobIds;
+      if (!jobId1 || !jobId2 || !jobId3) {
+        throw new Error('Expected 3 job IDs');
+      }
+      await waitForJobStatus(jobId1, 'completed');
+      await waitForJobStatus(jobId2, 'completed');
+      await waitForJobStatus(jobId3, 'failed');
 
       // Single-trigger stats (auto-flushes in-memory tallies)
       const singleRes = await request(server.app)
@@ -4466,7 +4470,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         });
 
         // Verify HMAC signature signs the final rendered body
-        const sigHeader = String(captured.headers['x-freebase-signature'] ?? '');
+        const sigHeader = captured.headers['x-freebase-signature'] ?? '';
         expect(
           verifySignedWebhookSignature({
             rawBody: captured.rawBody,
@@ -4503,7 +4507,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           .expect(200);
       } finally {
         if (prevEnv === undefined) {
-          delete process.env[envKey];
+          Reflect.deleteProperty(process.env, envKey);
         } else {
           process.env[envKey] = prevEnv;
         }

@@ -86,7 +86,6 @@ export async function assertSafeOutboundDnsTarget(
 
   const lookupFn: DnsLookupFn =
     options?.lookupImpl ??
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
     ((h, opts) => lookup(h, opts));
 
   let records: ReadonlyArray<{ address: string }>;

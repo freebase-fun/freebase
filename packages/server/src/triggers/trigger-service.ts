@@ -2249,12 +2249,13 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       return normalizeTriggerRow(raw);
     });
 
-    const mode: PingTriggerMode = options?.mode ?? 'ping';
-    if (mode !== 'ping' && mode !== 'sample') {
+    const rawMode: string = options?.mode ?? 'ping';
+    if (rawMode !== 'ping' && rawMode !== 'sample') {
       throw new AppError('BAD_REQUEST', 'Field "mode" must be "ping" or "sample"', {
         field: 'mode',
       });
     }
+    const mode: PingTriggerMode = rawMode;
 
     if (mode === 'sample' && process.env.NODE_ENV === 'production') {
       throw new AppError(

@@ -219,7 +219,15 @@ function renderTemplateNode(
         if (typeof resolved === 'object') {
           return JSON.stringify(resolved);
         }
-        return String(resolved);
+        if (
+          typeof resolved === 'string' ||
+          typeof resolved === 'number' ||
+          typeof resolved === 'boolean' ||
+          typeof resolved === 'bigint'
+        ) {
+          return String(resolved);
+        }
+        return '';
       },
     );
   }

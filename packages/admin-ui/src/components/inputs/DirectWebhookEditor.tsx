@@ -248,8 +248,8 @@ export function DirectWebhookEditor({
       );
       return;
     }
-    const start = el.selectionStart ?? payloadTemplateJson.length;
-    const end = el.selectionEnd ?? start;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
     const next =
       payloadTemplateJson.slice(0, start) +
       token +

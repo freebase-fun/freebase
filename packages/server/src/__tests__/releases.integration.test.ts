@@ -1544,9 +1544,13 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
             .expect(200),
         ).data;
 
+        if (!exportedTrig) {
+          throw new Error('Expected direct-release-hook trigger in exported snapshot');
+        }
+
         const addDirectTrigSnap: ReleaseSnapshotV1 = {
           ...prodSnapBefore,
-          triggers: [...prodSnapBefore.triggers, exportedTrig!],
+          triggers: [...prodSnapBefore.triggers, exportedTrig],
         };
 
         const plan1 = readBody<ApiItemResponse<ReleasePlan>>(
@@ -1585,7 +1589,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
           triggers: [
             ...prodSnapBefore.triggers,
             {
-              ...exportedTrig!,
+              ...exportedTrig,
               custom_headers: {
                 Authorization: `Bearer $ENV.${envHeaderKey}`,
                 'X-Env-Tag': 'release-v2',
@@ -1643,17 +1647,17 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         );
       } finally {
         if (prevUrlVal === undefined) {
-          delete process.env[envUrlKey];
+          Reflect.deleteProperty(process.env, envUrlKey);
         } else {
           process.env[envUrlKey] = prevUrlVal;
         }
         if (prevSecretVal === undefined) {
-          delete process.env[envSecretKey];
+          Reflect.deleteProperty(process.env, envSecretKey);
         } else {
           process.env[envSecretKey] = prevSecretVal;
         }
         if (prevHeaderVal === undefined) {
-          delete process.env[envHeaderKey];
+          Reflect.deleteProperty(process.env, envHeaderKey);
         } else {
           process.env[envHeaderKey] = prevHeaderVal;
         }

@@ -3,8 +3,24 @@ import { Icon } from '@ds/components/primitives/Icon';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Text } from '@ds/components/primitives/Text';
 import type { JobAttemptRecord } from '../../api/types';
-import { formatTriggerDateTime } from '../widgets/WebhooksWorkspaceWidget';
 import styles from './JobAttemptHistory.module.css';
+
+function formatAttemptDateTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return '—';
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export interface JobAttemptHistoryProps {
   attempts: readonly JobAttemptRecord[];
@@ -34,10 +50,13 @@ function formatResponseBody(value: unknown): string | null {
   if (typeof value === 'string') {
     return value.trim().length > 0 ? value : null;
   }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
   try {
     return JSON.stringify(value, null, 2);
   } catch {
-    return String(value);
+    return '[unserializable response body]';
   }
 }
 
@@ -98,7 +117,7 @@ export function JobAttemptHistory({
                 <span className={styles.latency}>{attempt.duration_ms} ms</span>
               </div>
               <span className={styles.timestamp}>
-                {formatTriggerDateTime(attempt.started_at)}
+                {formatAttemptDateTime(attempt.started_at)}
               </span>
             </div>
 

@@ -551,44 +551,47 @@ describe('SSRF protection on trigger target_url', () => {
 
   it('blocks private, loopback, link-local, metadata, and malformed target URLs by default', () => {
     for (const url of disallowedUrls) {
-      expect(() => validateTargetUrl(url, { allowEnvRef: false })).toThrow();
+      expect(() => {
+        validateTargetUrl(url, { allowEnvRef: false });
+      }).toThrow();
     }
   });
 
   it('allows public URLs and $ENV refs (when permitted), and allows private URLs only when explicitly enabled', () => {
-    expect(() =>
-      validateTargetUrl('https://hooks.example.com/freebase', { allowEnvRef: false }),
-    ).not.toThrow();
-    expect(() =>
-      validateTargetUrl('$ENV.WEBHOOK_TARGET_URL', { allowEnvRef: true }),
-    ).not.toThrow();
-    expect(() =>
+    expect(() => {
+      validateTargetUrl('https://hooks.example.com/freebase', { allowEnvRef: false });
+    }).not.toThrow();
+    expect(() => {
+      validateTargetUrl('$ENV.WEBHOOK_TARGET_URL', { allowEnvRef: true });
+    }).not.toThrow();
+    expect(() => {
       validateTargetUrl('http://127.0.0.1:4000/hook', {
         allowEnvRef: false,
         allowPrivateTargets: true,
-      }),
-    ).not.toThrow();
+      });
+    }).not.toThrow();
   });
 
   it('blocks DNS-rebinding hostnames that resolve to private or internal IPs', async () => {
     await expect(
       assertSafeOutboundDnsTarget('rebind.example.com', {
-        lookupImpl: async () => [{ address: '169.254.169.254' }],
+        lookupImpl: () => Promise.resolve([{ address: '169.254.169.254' }]),
       }),
     ).rejects.toThrow(/disallowed private or internal IP/i);
 
     await expect(
       assertSafeOutboundDnsTarget('mixed.example.com', {
-        lookupImpl: async () => [
-          { address: '93.184.216.34' },
-          { address: '10.0.0.12' },
-        ],
+        lookupImpl: () =>
+          Promise.resolve([
+            { address: '93.184.216.34' },
+            { address: '10.0.0.12' },
+          ]),
       }),
     ).rejects.toThrow(/disallowed private or internal IP/i);
 
     await expect(
       assertSafeOutboundDnsTarget('public.example.com', {
-        lookupImpl: async () => [{ address: '93.184.216.34' }],
+        lookupImpl: () => Promise.resolve([{ address: '93.184.216.34' }]),
       }),
     ).resolves.toBeUndefined();
   });

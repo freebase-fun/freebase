@@ -233,10 +233,13 @@ function formatPingResponseBody(value: unknown): string | null {
   if (typeof value === 'string') {
     return value.trim().length > 0 ? value : null;
   }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
   try {
     return JSON.stringify(value, null, 2);
   } catch {
-    return String(value);
+    return '[unserializable response body]';
   }
 }
 
@@ -388,7 +391,12 @@ export function WebhooksWorkspaceWidget({
 
   const statsQuery = useQuery({
     queryKey: queryKeys.triggerStat(trigger?.id ?? '', statsWindow),
-    queryFn: () => getTriggerStat(trigger!.id, statsWindow),
+    queryFn: () => {
+      if (!trigger) {
+        throw new Error('No trigger selected');
+      }
+      return getTriggerStat(trigger.id, statsWindow);
+    },
     enabled: Boolean(trigger),
     retry: false,
   });
