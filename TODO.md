@@ -62,6 +62,30 @@ AI Instructions:
 - [ ] Users
 - [ ] Roles and Policies
 - [ ] Webhooks
+  - **Fix security + broken UI**
+    - [ ] Block webhooks from hitting private or internal network addresses (SSRF)
+    - [ ] Fix Admin UI save bugs (env-var bot users, raw JSON editor, jobs table picker, upper-bound checks)
+    - [ ] Fix Hatchet doc snippet (`input.event`)
+  - **Test + basic health stats**
+    - [ ] Add a safe "Send Ping" test action with confirmation modal
+      - sends a harmless `ping` event to verify URL + signature without running real workflows
+      - optional fake sample payloads in Dev only
+    - [ ] Show health stats per webhook (last fired, success rate, avg response time, failed count)
+      - [ ]Buffer in memory, flush every 10–30 seconds (Best fit for Freebase)
+      - [ ] Each server counts finishes in memory (basically a tiny tally sheet).
+      - [ ] Every 15 seconds, it adds its tally to the hourly summary table in one quick write.
+            Why it works: 300 writes/sec drops to 1 write every 15 seconds. 
+                          Works cleanly with multiple servers too.
+                          Fast at 100 runs or 50 million runs.
+    - [ ] Keep full attempt-by-attempt retry history and allow replaying completed jobs
+    - [ ] Add a global "Failed Deliveries" view across all webhooks + pagination
+    - [ ] Swap the raw filter box for the visual filter builder
+  - **Parked for later**
+    - [ ] Direct webhooks — custom headers and fill-in-the-blank JSON payloads (no middleware for Slack, Discord, partner APIs)
+    - [ ] Lightweight UI starter templates (Slack, Discord, Hatchet)
+    - [ ] Zero-downtime signing secret rotation and retry jitter
+    - [ ] Auto-pause dead endpoints (circuit breaker)
+    - [ ] Pluggable bulk delivery adapter — batch events and push to any destination (Hatchet, S3, warehouse, etc.)
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
@@ -82,10 +106,6 @@ AI Instructions:
   - let any user create an AI agent capped at their own access
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
-- [ ] **Direct webhooks**
-  - fire triggers straight to Slack, Discord, or partner APIs with no middleware
-  - secret-safe custom headers (`Authorization`, `X-Api-Key`)
-  - simple fill-in-the-blank JSON payloads (placeholders only, no code)
 - [ ] **Activity log**
   - one audit trail for reads, writes, deletes, and workflow runs
   - store in Postgres or stream to an external tool
