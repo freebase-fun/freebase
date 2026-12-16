@@ -16,6 +16,7 @@ import {
   type ViewModeOption,
 } from '@ds/components/inputs/ViewModeToggle';
 import { AlertBanner } from '@ds/components/primitives/AlertBanner';
+import { Breadcrumb } from '@ds/components/primitives/Breadcrumb';
 import { Button } from '@ds/components/primitives/Button';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Dialog } from '@ds/components/primitives/Dialog';
@@ -28,11 +29,16 @@ import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleSidebar, type SidebarRow } from '@ds/components/widgets/ModuleSidebar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { deleteFile, fetchFileContentBlob, getFileContentStreamUrl } from '../api/files';
 import { queryKeys } from '../api/query-keys';
 import { deleteTable, fetchSchema, renameTable } from '../api/schema';
-import type { SystemFileRecord, SystemUserRecord } from '../api/types';
+import type {
+  ManagedTableMetadata,
+  SystemFileRecord,
+  SystemUserRecord,
+} from '../api/types';
+import { formatScalarValue } from '../components/displays/DataCellValue';
 import { FileQuickPreview } from '../components/displays/FileQuickPreview';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
@@ -56,6 +62,49 @@ export interface DataPageProps {
   filter?: string;
   onSelectTable: (table: string | undefined, filter?: string) => void;
   onOpenSchema?: (table?: string) => void;
+}
+
+interface RootInspectorFrame {
+  id: string;
+  kind: 'root';
+  table: ManagedTableMetadata;
+  mode: 'create' | 'edit';
+  row?: Record<string, unknown>;
+}
+
+interface PushedCreateFrame {
+  id: string;
+  kind: 'pushed';
+  parentFrameId: string;
+  table: ManagedTableMetadata;
+  mode: 'create';
+  fieldLabel: string;
+  targetColumn: string;
+  onCreatedValue: (createdVal: string) => void;
+}
+
+type InspectorStackFrame = RootInspectorFrame | PushedCreateFrame;
+
+interface FrameRelationPickerState {
+  request: RelationPickerRequest;
+  filter: string | undefined;
+}
+
+function getFrameLabel(frame: InspectorStackFrame): string {
+  if (frame.mode === 'create') {
+    if (frame.table.name === 'system_files') return 'New file';
+    if (frame.table.name === 'system_users') return 'New user';
+    return `New ${frame.table.name}`;
+  }
+  if (frame.table.name === 'system_files' && frame.row) {
+    const file = frame.row as unknown as SystemFileRecord;
+    return file.title?.trim() || file.original_filename;
+  }
+  if (frame.table.name === 'system_users' && frame.row) {
+    const user = frame.row as unknown as SystemUserRecord;
+    return user.email ?? user.id.slice(0, 8);
+  }
+  return frame.table.name;
 }
 
 export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPageProps) {
@@ -106,9 +155,16 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
   const [searchQuery, setSearchQuery] = useState('');
   const [pageError, setPageError] = useState<string | null>(null);
 
-  const [drawerState, setDrawerState] = useState<
-    { mode: 'create' } | { mode: 'edit'; row: Record<string, unknown> } | null
-  >(null);
+  const frameSeqRef = useRef(0);
+  const nextFrameId = () => {
+    frameSeqRef.current += 1;
+    return `inspector-frame-${frameSeqRef.current}`;
+  };
+
+  const [inspectorStack, setInspectorStack] = useState<InspectorStackFrame[]>([]);
+  const [relationPickers, setRelationPickers] = useState<
+    Partial<Record<string, FrameRelationPickerState>>
+  >({});
 
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -119,24 +175,6 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<SystemFileRecord | null>(null);
-  const [relationPicker, setRelationPicker] = useState<RelationPickerRequest | null>(
-    null,
-  );
-  const [relationPickerFilter, setRelationPickerFilter] = useState<string | undefined>(
-    undefined,
-  );
-
-  useEffect(() => {
-    if (!drawerState) {
-      setRelationPicker(null);
-      setRelationPickerFilter(undefined);
-    }
-  }, [drawerState]);
-
-  useEffect(() => {
-    setRelationPicker(null);
-    setRelationPickerFilter(undefined);
-  }, [activeTable?.name]);
   const [overlayDownloading, setOverlayDownloading] = useState(false);
   const [overlayCopiedUrl, setOverlayCopiedUrl] = useState(false);
   const [overlayDeleteOpen, setOverlayDeleteOpen] = useState(false);
@@ -146,7 +184,8 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
   };
 
   useEffect(() => {
-    setDrawerState(null);
+    setInspectorStack([]);
+    setRelationPickers({});
     setPreviewFile(null);
     setOverlayDeleteOpen(false);
   }, [activeTable?.name]);
@@ -160,8 +199,10 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
       ]);
       setOverlayDeleteOpen(false);
       setPreviewFile(null);
-      setDrawerState((prev) =>
-        prev?.mode === 'edit' && prev.row.id === target.id ? null : prev,
+      setInspectorStack((prev) =>
+        prev.length === 1 && prev[0]?.mode === 'edit' && prev[0].row?.id === target.id
+          ? []
+          : prev,
       );
       useNotificationsStore.getState().pushNotification({
         id: 'file-delete',
@@ -428,87 +469,244 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
     />
   );
 
-  const inspectorOpen = drawerState !== null && activeTable !== undefined;
+  const topFrame = inspectorStack.at(-1);
+  const activeRelationPicker = topFrame ? relationPickers[topFrame.id] : undefined;
+  const inspectorOpen = inspectorStack.length > 0 && activeTable !== undefined;
+  const inspectorTitle = topFrame ? getFrameLabel(topFrame) : undefined;
 
-  const isFilesEdit =
-    drawerState?.mode === 'edit' && activeTable?.name === 'system_files';
-  const isUsersEdit =
-    drawerState?.mode === 'edit' && activeTable?.name === 'system_users';
+  const clearInspectorStack = () => {
+    setInspectorStack([]);
+    setRelationPickers({});
+  };
 
-  const editingFile = isFilesEdit
-    ? (drawerState.row as unknown as SystemFileRecord)
-    : null;
-  const editingUser = isUsersEdit
-    ? (drawerState.row as unknown as SystemUserRecord)
-    : null;
-
-  const inspectorTitle =
-    drawerState?.mode === 'create'
-      ? activeTable?.name === 'system_files'
-        ? 'New file'
-        : activeTable?.name === 'system_users'
-          ? 'New user'
-          : undefined
-      : editingFile
-        ? editingFile.title?.trim() || editingFile.original_filename
-        : editingUser
-          ? (editingUser.email ?? editingUser.id.slice(0, 8))
-          : undefined;
-
-  const focusOverlayNode = relationPicker ? (
-    <FocusPointOverlay
-      open
-      fullWidth
-      backLabel={`Back to ${activeTable?.name ?? 'table'}`}
-      ariaLabel={`Select ${relationPicker.referencedTable.name}`}
-      onClose={() => {
-        setRelationPicker(null);
-        setRelationPickerFilter(undefined);
-      }}
-      headerActions={
-        <div className={styles.overlayActions}>
-          <span className={styles.pickerHint}>
-            Click a row to link {relationPicker.fieldLabel}
-          </span>
-          {relationPicker.nullable && relationPicker.currentValue ? (
-            <Button
-              type="button"
-              small
-              secondary
-              onClick={() => {
-                relationPicker.onSelect(null);
-                setRelationPicker(null);
-                setRelationPickerFilter(undefined);
-              }}
-            >
-              Clear
-            </Button>
-          ) : null}
-        </div>
+  const closeFrameRelationPicker = (frameId: string) => {
+    setRelationPickers((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, frameId)) {
+        return prev;
       }
-    >
-      <div className={styles.pickerOverlayBody}>
-        <DataExplorerWidget
-          table={relationPicker.referencedTable}
-          allTables={allTables}
-          filter={relationPickerFilter}
-          onChangeFilter={setRelationPickerFilter}
-          onNavigateTable={() => undefined}
-          onOpenCreateRow={() => undefined}
-          onOpenEditRow={() => undefined}
-          pickMode={{
-            selectedValue: relationPicker.currentValue,
-            targetColumn: relationPicker.referencedColumn,
-            onPick: (pickedValue) => {
-              relationPicker.onSelect(pickedValue);
-              setRelationPicker(null);
-              setRelationPickerFilter(undefined);
-            },
+      return Object.fromEntries(
+        Object.entries(prev).filter(([key]) => key !== frameId),
+      );
+    });
+  };
+
+  const handleOpenRelationPicker = (
+    frameId: string,
+    request: RelationPickerRequest,
+  ) => {
+    setRelationPickers((prev) => ({
+      ...prev,
+      [frameId]: { request, filter: undefined },
+    }));
+  };
+
+  const handleChangeRelationPickerFilter = (
+    frameId: string,
+    nextFilter: string | undefined,
+  ) => {
+    setRelationPickers((prev) => {
+      const existing = prev[frameId];
+      if (!existing) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [frameId]: { ...existing, filter: nextFilter },
+      };
+    });
+  };
+
+  const handlePopFrame = (frameId: string) => {
+    setInspectorStack((prev) => {
+      const idx = prev.findIndex((f) => f.id === frameId);
+      if (idx === -1) return prev;
+      if (idx === 0) return [];
+      return prev.slice(0, idx);
+    });
+    closeFrameRelationPicker(frameId);
+  };
+
+  const handlePushCreateFromPicker = () => {
+    if (!topFrame || !activeRelationPicker) {
+      return;
+    }
+    const req = activeRelationPicker.request;
+    const pushed: PushedCreateFrame = {
+      id: nextFrameId(),
+      kind: 'pushed',
+      parentFrameId: topFrame.id,
+      table: req.referencedTable,
+      mode: 'create',
+      fieldLabel: req.fieldLabel,
+      targetColumn: req.referencedColumn,
+      onCreatedValue: (createdVal) => {
+        req.onSelect(createdVal);
+      },
+    };
+    setInspectorStack((prev) => [...prev, pushed]);
+  };
+
+  const handlePushedFrameSaved = (
+    frame: PushedCreateFrame,
+    savedRow?: Record<string, unknown>,
+  ) => {
+    const createdVal = savedRow ? formatScalarValue(savedRow[frame.targetColumn]) : '';
+    if (createdVal) {
+      frame.onCreatedValue(createdVal);
+    }
+    setInspectorStack((prev) => prev.filter((f) => f.id !== frame.id));
+    setRelationPickers((prev) => {
+      if (
+        !Object.prototype.hasOwnProperty.call(prev, frame.id) &&
+        !Object.prototype.hasOwnProperty.call(prev, frame.parentFrameId)
+      ) {
+        return prev;
+      }
+      return Object.fromEntries(
+        Object.entries(prev).filter(
+          ([key]) => key !== frame.id && key !== frame.parentFrameId,
+        ),
+      );
+    });
+  };
+
+  const handleNavigateTableFromInspector = (
+    targetTable: string,
+    targetFilter?: string,
+  ) => {
+    clearInspectorStack();
+    onSelectTable(targetTable, targetFilter);
+  };
+
+  const renderInspectorFrame = (frame: InspectorStackFrame) => {
+    const handleFrameClose = () => {
+      if (frame.kind === 'pushed') {
+        handlePopFrame(frame.id);
+      } else {
+        clearInspectorStack();
+      }
+    };
+
+    const handleFrameSaved = (savedRow?: Record<string, unknown>) => {
+      if (frame.kind === 'pushed') {
+        handlePushedFrameSaved(frame, savedRow);
+        return;
+      }
+      if (savedRow) {
+        setInspectorStack((prev) =>
+          prev.map((item) =>
+            item.id === frame.id && item.kind === 'root'
+              ? { ...item, mode: 'edit', row: savedRow }
+              : item,
+          ),
+        );
+      }
+    };
+
+    const initialRow =
+      frame.kind === 'root' && frame.mode === 'edit' ? frame.row : undefined;
+
+    if (frame.table.name === 'system_files') {
+      return (
+        <FileDataItemInspector
+          table={frame.table}
+          mode={frame.mode}
+          initialRow={initialRow}
+          onClose={handleFrameClose}
+          onSaved={handleFrameSaved}
+          onDeleted={(deletedId) => {
+            clearInspectorStack();
+            if (previewFile?.id === deletedId) setPreviewFile(null);
           }}
+          onOpenPreview={(file) => setPreviewFile(file)}
+          onNavigateTable={handleNavigateTableFromInspector}
+          onOpenRelationPicker={(req) => handleOpenRelationPicker(frame.id, req)}
         />
-      </div>
-    </FocusPointOverlay>
-  ) : previewFile ? (
+      );
+    }
+
+    if (frame.table.name === 'system_users') {
+      return (
+        <UserDataItemInspector
+          table={frame.table}
+          mode={frame.mode}
+          initialRow={initialRow}
+          onClose={handleFrameClose}
+          onSaved={handleFrameSaved}
+          onDeleted={clearInspectorStack}
+          onNavigateTable={handleNavigateTableFromInspector}
+          onOpenRelationPicker={(req) => handleOpenRelationPicker(frame.id, req)}
+        />
+      );
+    }
+
+    return (
+      <DataRowFormDrawer
+        table={frame.table}
+        mode={frame.mode}
+        initialRow={initialRow}
+        closeOnSave={frame.kind === 'root'}
+        onClose={handleFrameClose}
+        onSaved={frame.kind === 'pushed' ? handleFrameSaved : undefined}
+        onNavigateTable={handleNavigateTableFromInspector}
+        onOpenRelationPicker={(req) => handleOpenRelationPicker(frame.id, req)}
+      />
+    );
+  };
+
+  const focusOverlayNode =
+    topFrame && activeRelationPicker ? (
+      <FocusPointOverlay
+        open
+        fullWidth
+        backLabel={`Back to ${topFrame.table.name}`}
+        ariaLabel={`Select ${activeRelationPicker.request.referencedTable.name}`}
+        onClose={() => closeFrameRelationPicker(topFrame.id)}
+        headerActions={
+          <div className={styles.overlayActions}>
+            <span className={styles.pickerHint}>
+              Click a row to link {activeRelationPicker.request.fieldLabel}
+            </span>
+            {activeRelationPicker.request.nullable &&
+            activeRelationPicker.request.currentValue ? (
+              <Button
+                type="button"
+                small
+                secondary
+                onClick={() => {
+                  activeRelationPicker.request.onSelect(null);
+                  closeFrameRelationPicker(topFrame.id);
+                }}
+              >
+                Clear
+              </Button>
+            ) : null}
+          </div>
+        }
+      >
+        <div className={styles.pickerOverlayBody}>
+          <DataExplorerWidget
+            table={activeRelationPicker.request.referencedTable}
+            allTables={allTables}
+            filter={activeRelationPicker.filter}
+            onChangeFilter={(nextFilter) =>
+              handleChangeRelationPickerFilter(topFrame.id, nextFilter)
+            }
+            onNavigateTable={() => undefined}
+            onOpenCreateRow={handlePushCreateFromPicker}
+            onOpenEditRow={() => undefined}
+            pickMode={{
+              selectedValue: activeRelationPicker.request.currentValue,
+              targetColumn: activeRelationPicker.request.referencedColumn,
+              onPick: (pickedValue) => {
+                activeRelationPicker.request.onSelect(pickedValue);
+                closeFrameRelationPicker(topFrame.id);
+              },
+            }}
+          />
+        </div>
+      </FocusPointOverlay>
+    ) : previewFile ? (
     <FocusPointOverlay
       open
       fullWidth
@@ -571,16 +769,21 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
       inspectorOpen={inspectorOpen}
       onInspectorOpenChange={(open) => {
         if (!open) {
-          setDrawerState(null);
+          clearInspectorStack();
         }
       }}
       inspectorTabs={
-        drawerState && activeTable
+        topFrame
           ? [
               {
                 id: 'row-form',
-                label: drawerState.mode === 'create' ? 'New row' : 'Details',
-                icon: drawerState.mode === 'create' ? 'plus' : 'layers',
+                label:
+                  topFrame.kind === 'pushed'
+                    ? getFrameLabel(topFrame)
+                    : topFrame.mode === 'create'
+                      ? 'New row'
+                      : 'Details',
+                icon: topFrame.mode === 'create' ? 'plus' : 'layers',
               },
             ]
           : undefined
@@ -608,49 +811,84 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         ) : undefined
       }
       inspector={
-        drawerState && activeTable ? (
-          activeTable.name === 'system_files' ? (
-            <FileDataItemInspector
-              table={activeTable}
-              mode={drawerState.mode}
-              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
-              onClose={() => setDrawerState(null)}
-              onSaved={(savedRow) => {
-                if (savedRow) setDrawerState({ mode: 'edit', row: savedRow });
-              }}
-              onDeleted={(deletedId) => {
-                setDrawerState(null);
-                if (previewFile?.id === deletedId) setPreviewFile(null);
-              }}
-              onOpenPreview={(file) => setPreviewFile(file)}
-            />
-          ) : activeTable.name === 'system_users' ? (
-            <UserDataItemInspector
-              table={activeTable}
-              mode={drawerState.mode}
-              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
-              onClose={() => setDrawerState(null)}
-              onSaved={(savedRow) => {
-                if (savedRow) setDrawerState({ mode: 'edit', row: savedRow });
-              }}
-              onDeleted={() => setDrawerState(null)}
-            />
-          ) : (
-            <DataRowFormDrawer
-              table={activeTable}
-              mode={drawerState.mode}
-              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
-              onClose={() => setDrawerState(null)}
-              onNavigateTable={(targetTable, targetFilter) => {
-                setDrawerState(null);
-                onSelectTable(targetTable, targetFilter);
-              }}
-              onOpenRelationPicker={(req) => {
-                setRelationPickerFilter(undefined);
-                setRelationPicker(req);
-              }}
-            />
-          )
+        inspectorStack.length > 0 && topFrame ? (
+          <div className={styles.inspectorStackRoot}>
+            <div
+              className={[
+                styles.stackBaseFrame,
+                inspectorStack.length > 1 && styles.stackBaseFrameBehind,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-hidden={inspectorStack.length > 1}
+            >
+              {renderInspectorFrame(inspectorStack[0])}
+            </div>
+
+            {inspectorStack.length > 1 ? (
+              <div className={styles.stackOverlay}>
+                <div
+                  className={styles.stackScrimZone}
+                  onClick={() => handlePopFrame(topFrame.id)}
+                  aria-label={`Close ${getFrameLabel(topFrame)}`}
+                />
+                <div className={styles.stackStage}>
+                  {inspectorStack.slice(1).map((frame, pushedIdx, pushedList) => {
+                    const depthFromTop = pushedList.length - 1 - pushedIdx;
+                    const isTop = depthFromTop === 0;
+                    const prevFrame = inspectorStack[pushedIdx];
+                    return (
+                      <div
+                        key={frame.id}
+                        className={[
+                          styles.stackPanel,
+                          !isTop && styles.stackPanelBehind,
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        style={
+                          !isTop
+                            ? ({
+                                '--stack-depth': depthFromTop,
+                              } as React.CSSProperties)
+                            : undefined
+                        }
+                        aria-hidden={!isTop}
+                      >
+                        <div className={styles.stackPanelHeader}>
+                          <Tooltip
+                            content={`Back to ${getFrameLabel(prevFrame)}`}
+                            side="bottom"
+                          >
+                            <IconButton
+                              icon="arrow-left"
+                              size="sm"
+                              variant="ghost"
+                              label={`Back to ${getFrameLabel(prevFrame)}`}
+                              onClick={() => handlePopFrame(frame.id)}
+                            />
+                          </Tooltip>
+                          <div className={styles.stackBreadcrumbTrail}>
+                            <Breadcrumb
+                              ariaLabel="Form stack"
+                              items={inspectorStack
+                                .slice(0, pushedIdx + 2)
+                                .map((f) => ({
+                                  label: getFrameLabel(f),
+                                }))}
+                            />
+                          </div>
+                        </div>
+                        <div className={styles.stackPanelBody}>
+                          {renderInspectorFrame(frame)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
         ) : undefined
       }
     >
@@ -665,11 +903,34 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
           onNavigateTable={(targetTable, targetFilter) =>
             onSelectTable(targetTable, targetFilter)
           }
-          onOpenCreateRow={() => setDrawerState({ mode: 'create' })}
-          onOpenEditRow={(row) => setDrawerState({ mode: 'edit', row })}
+          onOpenCreateRow={() => {
+            setRelationPickers({});
+            setInspectorStack([
+              {
+                id: nextFrameId(),
+                kind: 'root',
+                table: activeTable,
+                mode: 'create',
+              },
+            ]);
+          }}
+          onOpenEditRow={(row) => {
+            setRelationPickers({});
+            setInspectorStack([
+              {
+                id: nextFrameId(),
+                kind: 'root',
+                table: activeTable,
+                mode: 'edit',
+                row,
+              },
+            ]);
+          }}
           onOpenPreviewFile={(file) => setPreviewFile(file)}
           onCloseRowInspector={() =>
-            setDrawerState((prev) => (prev?.mode === 'edit' ? null : prev))
+            setInspectorStack((prev) =>
+              prev.length === 1 && prev[0]?.mode === 'edit' ? [] : prev,
+            )
           }
           onRequestRenameTable={openRenameDialog}
           onRequestDeleteTable={handleRequestDeleteTable}

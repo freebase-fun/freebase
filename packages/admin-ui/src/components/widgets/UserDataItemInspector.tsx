@@ -32,6 +32,7 @@ import { useAuthStore } from '../../state/auth-store';
 import { DataRowFormDrawer, type DataRowFieldOverrideContext } from './DataRowFormDrawer';
 import { ImagePickerField } from './ImagePickerField';
 import type { ItemDetailsExtraCard } from './ItemDetailsWidget';
+import type { RelationPickerRequest } from './RelationPickerField';
 import styles from './UserDataItemInspector.module.css';
 
 export interface UserDataItemInspectorProps {
@@ -41,6 +42,8 @@ export interface UserDataItemInspectorProps {
   onClose: () => void;
   onSaved?: (savedRow?: Record<string, unknown>) => void;
   onDeleted?: (deletedId: string) => void;
+  onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
+  onOpenRelationPicker?: (request: RelationPickerRequest) => void;
 }
 
 const KIND_OPTIONS = [
@@ -94,6 +97,8 @@ export function UserDataItemInspector({
   onClose,
   onSaved,
   onDeleted,
+  onNavigateTable,
+  onOpenRelationPicker,
 }: UserDataItemInspectorProps) {
   const queryClient = useQueryClient();
   const signedInUserId = useAuthStore((s) => s.user?.id);
@@ -840,6 +845,8 @@ export function UserDataItemInspector({
       deleteDescription={`Permanently delete ${userDisplayLabel}? Active sessions and API tokens for this account will be removed immediately.`}
       deleteConfirmLabel="Delete user"
       closeOnSave={false}
+      onNavigateTable={onNavigateTable}
+      onOpenRelationPicker={onOpenRelationPicker}
     />
   );
 }

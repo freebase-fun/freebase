@@ -779,8 +779,7 @@ export function DataExplorerWidget({
     !table.isView &&
     (!table.isSystem || EXTENSIBLE_SYSTEM_TABLES.has(table.name));
 
-  const canCreateRow =
-    !isPickMode && !table.isView && !NO_DIRECT_INSERT_TABLES.has(table.name);
+  const canCreateRow = !table.isView && !NO_DIRECT_INSERT_TABLES.has(table.name);
 
   const singlePkCol = table.primaryKey.length === 1 ? table.primaryKey[0] : undefined;
 
@@ -1148,7 +1147,9 @@ export function DataExplorerWidget({
       </>
     ) : undefined;
 
-  const selectedRows = rows.filter((row) => selectedIds.has(getRowKey(row)));
+  const selectedRows = isPickMode
+    ? []
+    : rows.filter((row) => selectedIds.has(getRowKey(row)));
   const singleSelectedRow = selectedRows.length === 1 ? selectedRows[0] : undefined;
 
   const handleBulkDownload = async () => {
@@ -1164,21 +1165,6 @@ export function DataExplorerWidget({
       ? 'New user or AI agent'
       : 'Add row';
 
-  const handlePickModeUpload = () => {
-    if (!isFilesTable || uploadMutation.isPending) {
-      return;
-    }
-    const picker = document.createElement('input');
-    picker.type = 'file';
-    picker.onchange = () => {
-      const picked = picker.files?.item(0);
-      if (picked) {
-        uploadMutation.mutate([picked]);
-      }
-    };
-    picker.click();
-  };
-
   const pickSelectedKeys = useMemo(() => {
     if (!pickMode?.selectedValue) {
       return new Set<string>();
@@ -1189,45 +1175,32 @@ export function DataExplorerWidget({
     return matched ? new Set<string>([getRowKey(matched)]) : new Set<string>();
   }, [pickMode?.selectedValue, pickMode?.targetColumn, rows]);
 
-  const headerActions = isPickMode ? (
-    <>
-      {isFilesTable ? (
-        <Tooltip side="bottom" content="Upload new file">
-          <IconButton
-            icon={uploadMutation.isPending ? 'loader' : 'upload'}
-            size="sm"
-            variant="default"
-            label="Upload new file"
-            disabled={uploadMutation.isPending}
-            onClick={handlePickModeUpload}
-          />
-        </Tooltip>
-      ) : null}
-
-      <Tooltip side="bottom" content="Refresh rows">
-        <IconButton
-          icon="rotate-cw"
-          size="sm"
-          variant="ghost"
-          label="Refresh rows"
-          onClick={() => void handleRefresh()}
-        />
-      </Tooltip>
-    </>
-  ) : (
+  const headerActions = (
     <>
       {isFilesTable ? (
         <>
           <Tooltip
             side="bottom"
-            content={singleSelectedRow ? 'Preview file' : 'Select a file to preview'}
+            content={
+              isPickMode
+                ? 'Unavailable while selecting a record'
+                : singleSelectedRow
+                  ? 'Preview file'
+                  : 'Select a file to preview'
+            }
           >
             <IconButton
               icon="eye"
               size="sm"
               variant="ghost"
-              label={singleSelectedRow ? 'Preview file' : 'Select a file to preview'}
-              disabled={!singleSelectedRow}
+              label={
+                isPickMode
+                  ? 'Unavailable while selecting a record'
+                  : singleSelectedRow
+                    ? 'Preview file'
+                    : 'Select a file to preview'
+              }
+              disabled={isPickMode || !singleSelectedRow}
               onClick={() => {
                 if (singleSelectedRow) {
                   onOpenPreviewFile?.(singleSelectedRow as unknown as SystemFileRecord);
@@ -1239,9 +1212,11 @@ export function DataExplorerWidget({
           <Tooltip
             side="bottom"
             content={
-              selectedRows.length > 0
-                ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
-                : 'Select files to download'
+              isPickMode
+                ? 'Unavailable while selecting a record'
+                : selectedRows.length > 0
+                  ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
+                  : 'Select files to download'
             }
           >
             <IconButton
@@ -1249,11 +1224,13 @@ export function DataExplorerWidget({
               size="sm"
               variant="ghost"
               label={
-                selectedRows.length > 0
-                  ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
-                  : 'Select files to download'
+                isPickMode
+                  ? 'Unavailable while selecting a record'
+                  : selectedRows.length > 0
+                    ? `Download ${selectedRows.length} selected ${selectedRows.length === 1 ? 'file' : 'files'}`
+                    : 'Select files to download'
               }
-              disabled={selectedRows.length === 0}
+              disabled={isPickMode || selectedRows.length === 0}
               onClick={() => {
                 void handleBulkDownload();
               }}
@@ -1265,13 +1242,15 @@ export function DataExplorerWidget({
       <Tooltip
         side="bottom"
         content={
-          !canDeleteRow
-            ? 'Rows cannot be deleted in this table'
-            : isUsersTable && selectedIds.size > 0 && deletableSelectedIds.length === 0
-              ? 'Cannot delete your own active admin session'
-              : deletableSelectedIds.length === 0
-                ? 'Select rows to delete'
-                : `Delete ${deletableSelectedIds.length} selected ${deletableSelectedIds.length === 1 ? 'row' : 'rows'}`
+          isPickMode
+            ? 'Unavailable while selecting a record'
+            : !canDeleteRow
+              ? 'Rows cannot be deleted in this table'
+              : isUsersTable && selectedIds.size > 0 && deletableSelectedIds.length === 0
+                ? 'Cannot delete your own active admin session'
+                : deletableSelectedIds.length === 0
+                  ? 'Select rows to delete'
+                  : `Delete ${deletableSelectedIds.length} selected ${deletableSelectedIds.length === 1 ? 'row' : 'rows'}`
         }
       >
         <IconButton
@@ -1289,9 +1268,11 @@ export function DataExplorerWidget({
         content={
           canManageColumns
             ? 'Edit table'
-            : table.isView
-              ? 'Views are read-only'
-              : 'This system table cannot be edited'
+            : isPickMode
+              ? 'Unavailable while selecting a record'
+              : table.isView
+                ? 'Views are read-only'
+                : 'This system table cannot be edited'
         }
       >
         <IconButton
@@ -1309,9 +1290,11 @@ export function DataExplorerWidget({
         content={
           canManageColumns
             ? 'Link tables'
-            : table.isView
-              ? 'Views cannot be linked'
-              : 'This system table cannot be linked'
+            : isPickMode
+              ? 'Unavailable while selecting a record'
+              : table.isView
+                ? 'Views cannot be linked'
+                : 'This system table cannot be linked'
         }
       >
         <IconButton

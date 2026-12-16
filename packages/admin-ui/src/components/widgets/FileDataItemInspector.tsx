@@ -16,6 +16,7 @@ import type { ManagedTableMetadata, SystemFileRecord } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
 import { FileThumbnail, formatHumanBytes } from '../displays/FileQuickPreview';
 import { DataRowFormDrawer, type DataRowFieldOverrideContext } from './DataRowFormDrawer';
+import type { RelationPickerRequest } from './RelationPickerField';
 import styles from './FileDataItemInspector.module.css';
 
 export interface FileDataItemInspectorProps {
@@ -26,6 +27,8 @@ export interface FileDataItemInspectorProps {
   onSaved?: (savedRow?: Record<string, unknown>) => void;
   onDeleted?: (deletedId: string) => void;
   onOpenPreview?: (file: SystemFileRecord) => void;
+  onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
+  onOpenRelationPicker?: (request: RelationPickerRequest) => void;
 }
 
 const CREATE_AUTO_COLUMNS = [
@@ -64,6 +67,8 @@ export function FileDataItemInspector({
   onSaved,
   onDeleted,
   onOpenPreview,
+  onNavigateTable,
+  onOpenRelationPicker,
 }: FileDataItemInspectorProps) {
   const file =
     mode === 'edit' && initialRow
@@ -299,6 +304,8 @@ export function FileDataItemInspector({
         deleteTitle="Delete file?"
         deleteDescription={`Permanently delete "${file.original_filename}" from ${file.storage === 'local' ? 'local ./storage' : 'S3'} and system_files? This cannot be undone.`}
         deleteConfirmLabel="Delete file"
+        onNavigateTable={onNavigateTable}
+        onOpenRelationPicker={onOpenRelationPicker}
       />
     );
   }
@@ -337,6 +344,8 @@ export function FileDataItemInspector({
       extraInvalidateKeys={[queryKeys.files()]}
       fieldOverrides={createFieldOverrides}
       onCustomSubmit={handleCreateSubmit}
+      onNavigateTable={onNavigateTable}
+      onOpenRelationPicker={onOpenRelationPicker}
       hero={
         pickedFile ? (
           <div className={styles.selectedPreview}>
