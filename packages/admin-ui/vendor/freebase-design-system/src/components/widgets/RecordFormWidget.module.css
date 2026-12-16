@@ -114,14 +114,22 @@
 
 .inertInput {
   background: var(--bg-subtle);
+  border-style: dashed;
   border-color: var(--border-subtle);
-  color: var(--fg-subdued);
-  cursor: default;
+  color: var(--fg-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.inertInput input,
+.inertInput textarea {
+  color: var(--fg-muted);
+  cursor: not-allowed;
 }
 
 .inertInput:focus,
 .inertInput:focus-within {
-  border-color: var(--border-default);
+  border-color: var(--border-subtle);
   box-shadow: none;
 }
 
@@ -133,8 +141,11 @@
   min-height: 32px;
   padding: 4px 10px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
+  border: 1px dashed var(--border-subtle);
   background: var(--bg-subtle);
+  color: var(--fg-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
   box-sizing: border-box;
 }
 
