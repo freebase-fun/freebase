@@ -1528,13 +1528,7 @@ export function DataExplorerWidget({
                     }
                   }
             }
-            onRowDoubleClick={
-              isPickMode
-                ? undefined
-                : isFilesTable && onOpenPreviewFile
-                  ? (row) => onOpenPreviewFile(row as unknown as SystemFileRecord)
-                  : onOpenEditRow
-            }
+            onRowDoubleClick={isPickMode ? undefined : onOpenEditRow}
             sortColumn={sortRule?.fieldId}
             sortDirection={sortRule?.direction}
             onSort={handleHeaderSortClick}
