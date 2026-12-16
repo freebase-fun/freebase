@@ -10,7 +10,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { queryKeys } from '../../api/query-keys';
 import { deleteTrigger, updateTrigger } from '../../api/triggers';
-import type { SystemTriggerRecord, TriggerKind } from '../../api/types';
+import type {
+  SystemTriggerRecord,
+  TriggerHealthStats,
+  TriggerKind,
+} from '../../api/types';
 import { getTriggerKindIcon } from './WebhooksWorkspaceWidget';
 import styles from './TriggersBrowserWidget.module.css';
 
@@ -18,6 +22,7 @@ export type TriggersViewMode = 'grid' | 'list';
 
 export interface TriggersBrowserWidgetProps {
   triggers: SystemTriggerRecord[];
+  statsByTriggerId?: ReadonlyMap<string, TriggerHealthStats>;
   totalTriggersCount: number;
   categoryLabel: string;
   activeTriggerId?: string;
@@ -56,6 +61,7 @@ function getTriggerSubtitle(trigger: SystemTriggerRecord): string {
 
 export function TriggersBrowserWidget({
   triggers,
+  statsByTriggerId,
   totalTriggersCount,
   categoryLabel,
   activeTriggerId,
@@ -119,6 +125,29 @@ export function TriggersBrowserWidget({
         meta: 'bool',
       },
       {
+        key: 'health',
+        label: 'Health (24h)',
+        render: (trigger) => {
+          const stat = statsByTriggerId?.get(trigger.id);
+          if (!stat || (stat.success_count === 0 && stat.failed_count === 0)) {
+            return <span className={styles.tdMuted}>—</span>;
+          }
+          if (stat.failed_count > 0) {
+            return (
+              <Chip
+                label={`${stat.failed_count} failed`}
+                tone="danger"
+                small
+                outlined
+              />
+            );
+          }
+          const pct =
+            stat.success_rate !== null ? Math.round(stat.success_rate * 100) : 100;
+          return <Chip label={`${pct}% ok`} tone="success" small outlined />;
+        },
+      },
+      {
         key: 'target_url',
         label: 'Target URL',
         meta: 'text',
@@ -138,7 +167,7 @@ export function TriggersBrowserWidget({
         cellClassName: styles.tdMuted,
       },
     ],
-    [queryClient],
+    [queryClient, statsByTriggerId],
   );
 
   const handleBulkDelete = async () => {
@@ -285,6 +314,34 @@ export function TriggersBrowserWidget({
                       active={!trigger.enabled}
                       outlined={trigger.enabled}
                     />
+                    {(() => {
+                      const stat = statsByTriggerId?.get(trigger.id);
+                      if (!stat || (stat.success_count === 0 && stat.failed_count === 0)) {
+                        return null;
+                      }
+                      if (stat.failed_count > 0) {
+                        return (
+                          <Chip
+                            label={`${stat.failed_count} failed`}
+                            tone="danger"
+                            small
+                            outlined
+                          />
+                        );
+                      }
+                      const pct =
+                        stat.success_rate !== null
+                          ? Math.round(stat.success_rate * 100)
+                          : 100;
+                      return (
+                        <Chip
+                          label={`${pct}% ok`}
+                          tone="success"
+                          small
+                          outlined
+                        />
+                      );
+                    })()}
                   </div>
 
                   <div className={styles.cardFooter}>

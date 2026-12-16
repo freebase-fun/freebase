@@ -1,0 +1,59 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.warningHint {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-warning);
+}
+
+.builderWrap {
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+}
+
+.readOnlyPre {
+  margin: 0;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.emptyReadOnly {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.errorText {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-danger);
+}

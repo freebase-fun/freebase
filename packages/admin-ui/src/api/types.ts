@@ -350,6 +350,37 @@ export type TriggerRunAs = 'actor' | 'user' | 'none';
 export type EndpointAuthMode = 'public' | 'authenticated' | 'policy' | 'secret';
 export type EndpointMode = 'async' | 'sync';
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed';
+export type TriggerStatsWindow = '24h' | '7d' | '30d';
+export type PingTriggerMode = 'ping' | 'sample';
+
+export interface TriggerHealthStats {
+  trigger_id: string;
+  last_fired_at: string | null;
+  success_count: number;
+  failed_count: number;
+  success_rate: number | null;
+  avg_duration_ms: number | null;
+}
+
+export interface JobAttemptRecord {
+  id: string;
+  job_id: string;
+  attempt_number: number;
+  status_code: number | null;
+  duration_ms: number;
+  error: string | null;
+  response_body: unknown;
+  started_at: string;
+  finished_at: string;
+}
+
+export interface PingTriggerResult {
+  ok: boolean;
+  status_code: number | null;
+  duration_ms: number;
+  response_body: unknown;
+  error?: string | null;
+}
 
 export interface SystemTriggerRecord extends Record<string, unknown> {
   id: string;

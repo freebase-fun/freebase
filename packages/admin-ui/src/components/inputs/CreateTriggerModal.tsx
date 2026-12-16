@@ -18,6 +18,7 @@ import type {
   TriggerRunAs,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
+import { TriggerFilterEditor } from './TriggerFilterEditor';
 import styles from './CreateTriggerModal.module.css';
 
 export interface CreateTriggerModalProps {
@@ -145,6 +146,7 @@ export function CreateTriggerModal({
   // Kind-specific state
   const [tableName, setTableName] = useState('');
   const [dataActions, setDataActions] = useState<DataTriggerAction[]>(['create']);
+  const [filterJsonText, setFilterJsonText] = useState('');
   const [authActions, setAuthActions] = useState<AuthTriggerAction[]>(['login']);
   const [cron, setCron] = useState(DEFAULT_CRON);
   const [slug, setSlug] = useState('');
@@ -172,6 +174,7 @@ export function CreateTriggerModal({
       setSigningSecret('');
       setTableName(defaultTableNameRef.current);
       setDataActions(['create']);
+      setFilterJsonText('');
       setAuthActions(['login']);
       setCron(DEFAULT_CRON);
       setSlug('');
@@ -242,8 +245,35 @@ export function CreateTriggerModal({
   const trimmedSlug = slug.trim();
   const trimmedWebhookSecret = webhookSecret.trim();
 
+  const selectedTable = useMemo(
+    () => writableTables.find((t) => t.name === tableName),
+    [writableTables, tableName],
+  );
+
+  const filterJsonError = useMemo<string | undefined>(() => {
+    if (kind !== 'data') {
+      return undefined;
+    }
+    const trimmed = filterJsonText.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return 'Filter JSON must be a JSON object.';
+      }
+      return undefined;
+    } catch {
+      return 'Invalid JSON syntax.';
+    }
+  }, [kind, filterJsonText]);
+
   const kindValid =
-    (kind === 'data' && tableName.length > 0 && dataActions.length > 0) ||
+    (kind === 'data' &&
+      tableName.length > 0 &&
+      dataActions.length > 0 &&
+      !filterJsonError) ||
     (kind === 'auth' && authActions.length > 0) ||
     (kind === 'schedule' && trimmedCron.length > 0) ||
     (kind === 'endpoint' &&
@@ -280,6 +310,10 @@ export function CreateTriggerModal({
     if (kind === 'data') {
       payload.table_name = tableName;
       payload.actions = dataActions;
+      const trimmedFilter = filterJsonText.trim();
+      if (trimmedFilter.length > 0) {
+        payload.filter = JSON.parse(trimmedFilter) as Record<string, unknown>;
+      }
     } else if (kind === 'auth') {
       payload.actions = authActions;
     } else if (kind === 'schedule') {
@@ -400,7 +434,10 @@ export function CreateTriggerModal({
                     value={tableName}
                     options={tableOptions}
                     ariaLabel="Target table"
-                    onChange={setTableName}
+                    onChange={(nextTable) => {
+                      setTableName(nextTable);
+                      setFilterJsonText('');
+                    }}
                   />
                 ) : (
                   <span className={styles.hint}>
@@ -427,6 +464,17 @@ export function CreateTriggerModal({
                     Select at least one database action.
                   </span>
                 ) : null}
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.label}>Filter (optional)</span>
+                <TriggerFilterEditor
+                  table={selectedTable}
+                  valueJson={filterJsonText}
+                  disabled={submitting}
+                  error={filterJsonError}
+                  onChangeJson={setFilterJsonText}
+                />
               </div>
             </>
           ) : null}

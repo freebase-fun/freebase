@@ -19,6 +19,7 @@ import {
 import { Button } from '@ds/components/primitives/Button';
 import { Checkbox } from '@ds/components/primitives/Checkbox';
 import { Chip } from '@ds/components/primitives/Chip';
+import { Dialog } from '@ds/components/primitives/Dialog';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Notice } from '@ds/components/primitives/Notice';
@@ -33,7 +34,9 @@ import { queryKeys } from '../../api/query-keys';
 import {
   deleteJob,
   deleteTrigger,
+  getTriggerStat,
   listJobs,
+  pingTrigger,
   retryJob,
   updateTrigger,
   type UpdateTriggerInput,
@@ -43,17 +46,25 @@ import type {
   EndpointMode,
   JobStatus,
   ManagedTableMetadata,
+  PingTriggerMode,
+  PingTriggerResult,
   SystemJobRecord,
   SystemTriggerRecord,
   SystemUserRecord,
   TriggerKind,
   TriggerRunAs,
+  TriggerStatsWindow,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
+import { TriggerFilterEditor } from '../inputs/TriggerFilterEditor';
 import { ItemDetailsWidget, type ItemFieldDef } from './ItemDetailsWidget';
 import styles from './WebhooksWorkspaceWidget.module.css';
 
 type WorkspaceView = 'config' | 'jobs';
+
+const JOBS_PAGE_LIMIT = 25;
+const IS_DEV = import.meta.env.DEV;
+const STATS_WINDOWS: readonly TriggerStatsWindow[] = ['24h', '7d', '30d'];
 
 const VIEW_MODE_OPTIONS: readonly ViewModeOption<WorkspaceView>[] = [
   { value: 'config', label: 'Config', icon: 'sliders' },
@@ -201,6 +212,20 @@ function formatFilterJson(filter: Record<string, unknown> | null): string {
   }
 }
 
+function formatPingResponseBody(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === 'string') {
+    return value.trim().length > 0 ? value : null;
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
 function useRetainedMessage(message: string | null | undefined): string {
   const [retained, setRetained] = useState(message ?? '');
 
@@ -273,6 +298,14 @@ export function WebhooksWorkspaceWidget({
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  // Health stats & ping state
+  const [statsWindow, setStatsWindow] = useState<TriggerStatsWindow>('24h');
+  const [pingModalOpen, setPingModalOpen] = useState(false);
+  const [pingMode, setPingMode] = useState<PingTriggerMode>('ping');
+  const [isPinging, setIsPinging] = useState(false);
+  const [pingError, setPingError] = useState<string | null>(null);
+  const [pingResult, setPingResult] = useState<PingTriggerResult | null>(null);
+
   // Deliveries state
   const [jobSearch, setJobSearch] = useState('');
   const [jobFilters, setJobFilters] = useState<FilterGroupValue | null>(null);
@@ -280,6 +313,8 @@ export function WebhooksWorkspaceWidget({
     fieldId: 'created_at',
     direction: 'desc',
   });
+  const [jobCursorStack, setJobCursorStack] = useState<Array<string | null>>([null]);
+  const [jobPageIndex, setJobPageIndex] = useState(0);
   const [selectedJobIds, setSelectedJobIds] = useState<Set<string>>(new Set());
   const [jobsActionBusy, setJobsActionBusy] = useState(false);
   const [jobActionError, setJobActionError] = useState<string | null>(null);
@@ -319,18 +354,44 @@ export function WebhooksWorkspaceWidget({
       hydrateFromTrigger(trigger);
       setJobSearch('');
       setJobFilters(null);
+      setJobCursorStack([null]);
+      setJobPageIndex(0);
       setSelectedJobIds(new Set());
       setJobActionError(null);
+      setPingModalOpen(false);
+      setPingMode('ping');
+      setPingError(null);
+      setPingResult(null);
     }
   }, [trigger]);
 
+  const statsQuery = useQuery({
+    queryKey: queryKeys.triggerStat(trigger?.id ?? '', statsWindow),
+    queryFn: () => getTriggerStat(trigger!.id, statsWindow),
+    enabled: Boolean(trigger),
+    retry: false,
+  });
+
+  const currentJobCursor = jobCursorStack[jobPageIndex] ?? null;
+
   const jobsQuery = useQuery({
-    queryKey: queryKeys.jobs(trigger?.id),
-    queryFn: () => listJobs(trigger?.id),
+    queryKey: queryKeys.jobsPage(trigger?.id ?? '', {
+      cursor: currentJobCursor ?? 'first',
+      limit: JOBS_PAGE_LIMIT,
+    }),
+    queryFn: () =>
+      listJobs({
+        triggerId: trigger?.id,
+        limit: JOBS_PAGE_LIMIT,
+        cursor: currentJobCursor,
+        count: true,
+      }),
     enabled: Boolean(trigger) && viewMode === 'jobs',
   });
 
-  const allJobs = useMemo(() => jobsQuery.data ?? [], [jobsQuery.data]);
+  const allJobs = useMemo(() => jobsQuery.data?.data ?? [], [jobsQuery.data]);
+  const nextJobCursor = jobsQuery.data?.nextCursor ?? null;
+  const totalJobsCount = jobsQuery.data?.total;
 
   const filteredJobs = useMemo(() => {
     const q = jobSearch.trim().toLowerCase();
@@ -372,6 +433,11 @@ export function WebhooksWorkspaceWidget({
     }
     return opts;
   }, [writableTables, tableName]);
+
+  const selectedTable = useMemo(
+    () => writableTables.find((t) => t.name === tableName),
+    [writableTables, tableName],
+  );
 
   const userOptions = useMemo<SelectOption[]>(() => {
     const opts = users.map((u) => ({
@@ -649,7 +715,8 @@ export function WebhooksWorkspaceWidget({
     [filteredJobs, selectedJobIds],
   );
   const retryableSelectedJobs = useMemo(
-    () => selectedJobs.filter((j) => j.status === 'failed'),
+    () =>
+      selectedJobs.filter((j) => j.status === 'failed' || j.status === 'completed'),
     [selectedJobs],
   );
   const deletableSelectedJobs = useMemo(
@@ -657,28 +724,84 @@ export function WebhooksWorkspaceWidget({
     [selectedJobs],
   );
 
+  const handleSendPing = async () => {
+    if (!trigger || isPinging) {
+      return;
+    }
+    setIsPinging(true);
+    setPingError(null);
+    try {
+      const mode: PingTriggerMode = IS_DEV ? pingMode : 'ping';
+      const result = await pingTrigger(trigger.id, mode);
+      setPingResult(result);
+      setPingModalOpen(false);
+      useNotificationsStore.getState().pushNotification({
+        id: 'trigger-ping',
+        variant: result.ok ? 'info' : 'warning',
+        message: result.ok
+          ? `Ping succeeded (${result.status_code ?? 'OK'} in ${result.duration_ms} ms).`
+          : `Ping failed${result.status_code !== null ? ` (HTTP ${result.status_code})` : ''}.`,
+      });
+    } catch (err) {
+      setPingError(err instanceof Error ? err.message : 'Failed to send ping.');
+    } finally {
+      setIsPinging(false);
+    }
+  };
+
+  const handlePrevJobsPage = () => {
+    if (jobPageIndex === 0) return;
+    setJobPageIndex((prev) => prev - 1);
+    setSelectedJobIds(new Set());
+  };
+
+  const handleNextJobsPage = () => {
+    if (!nextJobCursor) return;
+    setJobCursorStack((prev) => {
+      const next = prev.slice(0, jobPageIndex + 1);
+      next.push(nextJobCursor);
+      return next;
+    });
+    setJobPageIndex((prev) => prev + 1);
+    setSelectedJobIds(new Set());
+  };
+
   const handleRetrySelectedJobs = async () => {
     if (!trigger || jobsActionBusy || retryableSelectedJobs.length === 0) {
       return;
     }
+    const allCompleted = retryableSelectedJobs.every((j) => j.status === 'completed');
+    const allFailed = retryableSelectedJobs.every((j) => j.status === 'failed');
     setJobsActionBusy(true);
     setJobActionError(null);
     try {
       const updatedJobs = await Promise.all(
         retryableSelectedJobs.map((job) => retryJob(job.id)),
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) }),
+        queryClient.invalidateQueries({ queryKey: ['system-jobs-failed'] }),
+        queryClient.invalidateQueries({ queryKey: ['system-triggers-stats'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['system-trigger-stat', trigger.id],
+        }),
+      ]);
       for (const updated of updatedJobs) {
         onJobUpdated?.(updated);
       }
       setSelectedJobIds(new Set());
+      const actionNoun = allCompleted
+        ? 'replay'
+        : allFailed
+          ? 'retry'
+          : 'retry/replay';
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry',
         variant: 'info',
         message:
           updatedJobs.length === 1
-            ? `Queued retry for job ${updatedJobs[0].id.slice(0, 8)}.`
-            : `Queued retries for ${updatedJobs.length} failed jobs.`,
+            ? `Queued ${actionNoun} for job ${updatedJobs[0].id.slice(0, 8)}.`
+            : `Queued ${actionNoun} for ${updatedJobs.length} jobs.`,
       });
     } catch (err) {
       setJobActionError(err instanceof Error ? err.message : 'Failed to retry job.');
@@ -695,7 +818,14 @@ export function WebhooksWorkspaceWidget({
     setJobActionError(null);
     try {
       await Promise.all(deletableSelectedJobs.map((job) => deleteJob(job.id)));
-      await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) }),
+        queryClient.invalidateQueries({ queryKey: ['system-jobs-failed'] }),
+        queryClient.invalidateQueries({ queryKey: ['system-triggers-stats'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['system-trigger-stat', trigger.id],
+        }),
+      ]);
       for (const job of deletableSelectedJobs) {
         onJobDeleted?.(job.id);
       }
@@ -1008,17 +1138,23 @@ export function WebhooksWorkspaceWidget({
       },
       {
         name: 'filter',
-        label: 'Filter JSON',
-        type: 'json',
+        label: 'Filter',
+        type: 'custom',
         value: filterJsonText,
-        placeholder: '{"status": {"_equals": "paid"}}',
-        rows: 5,
-        error: filterJsonError,
         width: 'full',
-        onChange: (next) => {
-          setFilterJsonText(typeof next === 'string' ? next : '');
-          setSaveError(null);
-        },
+        render: (isReadOnly) => (
+          <TriggerFilterEditor
+            table={selectedTable}
+            valueJson={filterJsonText}
+            readOnly={Boolean(isReadOnly)}
+            disabled={isSaving}
+            error={filterJsonError}
+            onChangeJson={(next) => {
+              setFilterJsonText(next);
+              setSaveError(null);
+            }}
+          />
+        ),
       },
     );
   } else if (trigger.kind === 'auth') {
@@ -1262,27 +1398,34 @@ export function WebhooksWorkspaceWidget({
           />
         </div>
         <div className={styles.jobsToolbarActions}>
-          <Tooltip
-            content={
+          {(() => {
+            const allCompleted =
+              retryableSelectedJobs.length > 0 &&
+              retryableSelectedJobs.every((j) => j.status === 'completed');
+            const allFailed =
+              retryableSelectedJobs.length > 0 &&
+              retryableSelectedJobs.every((j) => j.status === 'failed');
+            const retryLabel =
               retryableSelectedJobs.length > 0
-                ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-                : 'Select failed jobs to retry'
-            }
-            side="bottom"
-          >
-            <IconButton
-              icon={jobsActionBusy ? 'loader' : 'rotate-cw'}
-              size="sm"
-              variant="ghost"
-              disabled={retryableSelectedJobs.length === 0 || jobsActionBusy}
-              label={
-                retryableSelectedJobs.length > 0
-                  ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-                  : 'Select failed jobs to retry'
-              }
-              onClick={() => void handleRetrySelectedJobs()}
-            />
-          </Tooltip>
+                ? allCompleted
+                  ? `Replay ${retryableSelectedJobs.length} completed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                  : allFailed
+                    ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                    : `Retry / replay ${retryableSelectedJobs.length} selected ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
+                : 'Select failed or completed jobs to retry or replay';
+            return (
+              <Tooltip content={retryLabel} side="bottom">
+                <IconButton
+                  icon={jobsActionBusy ? 'loader' : 'rotate-cw'}
+                  size="sm"
+                  variant="ghost"
+                  disabled={retryableSelectedJobs.length === 0 || jobsActionBusy}
+                  label={retryLabel}
+                  onClick={() => void handleRetrySelectedJobs()}
+                />
+              </Tooltip>
+            );
+          })()}
           <Tooltip
             content={
               deletableSelectedJobs.length > 0
@@ -1422,72 +1565,311 @@ export function WebhooksWorkspaceWidget({
             </div>
           </div>
         ) : (
-          <DataTable<SystemJobRecord>
-            selectable
-            selectedKeys={selectedJobIds}
-            onSelectChange={setSelectedJobIds}
-            columns={jobColumns}
-            rows={filteredJobs}
-            rowKey={(job) => job.id}
-            activeRowKey={selectedJobId}
-            onRowClick={onSelectJob}
-            emptyState={
-              <div className={styles.emptyBody}>
-                <Text preset="label-base">
-                  {allJobs.length === 0
-                    ? 'No deliveries yet'
-                    : 'No deliveries match the current filter'}
-                </Text>
-                <Text preset="body-sm" color="muted">
-                  {allJobs.length === 0
-                    ? 'When this trigger fires, delivery attempts and responses will appear here.'
-                    : 'Try clearing the search query or selecting a different status.'}
-                </Text>
+          <>
+            <DataTable<SystemJobRecord>
+              selectable
+              selectedKeys={selectedJobIds}
+              onSelectChange={setSelectedJobIds}
+              columns={jobColumns}
+              rows={filteredJobs}
+              rowKey={(job) => job.id}
+              activeRowKey={selectedJobId}
+              onRowClick={onSelectJob}
+              emptyState={
+                <div className={styles.emptyBody}>
+                  <Text preset="label-base">
+                    {allJobs.length === 0
+                      ? 'No deliveries yet'
+                      : 'No deliveries match the current filter'}
+                  </Text>
+                  <Text preset="body-sm" color="muted">
+                    {allJobs.length === 0
+                      ? 'When this trigger fires, delivery attempts and responses will appear here.'
+                      : 'Try clearing the search query or selecting a different status.'}
+                  </Text>
+                </div>
+              }
+            />
+            {allJobs.length > 0 || jobPageIndex > 0 ? (
+              <div className={styles.paginationBar}>
+                <span className={styles.paginationMeta}>
+                  Page {jobPageIndex + 1}
+                  {totalJobsCount !== undefined ? ` · ${totalJobsCount} total` : ''}
+                </span>
+                <div className={styles.paginationButtons}>
+                  <Button
+                    type="button"
+                    kind="info"
+                    outlined
+                    small
+                    disabled={jobPageIndex === 0 || jobsQuery.isFetching}
+                    onClick={handlePrevJobsPage}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    kind="info"
+                    outlined
+                    small
+                    disabled={!nextJobCursor || jobsQuery.isFetching}
+                    onClick={handleNextJobsPage}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
-            }
-          />
+            ) : null}
+          </>
         )}
       </>
     ) : undefined;
 
+  const stat = statsQuery.data;
+  const hasStatsDeliveries =
+    stat !== undefined && stat.success_count + stat.failed_count > 0;
+  const successRatePct =
+    stat && stat.success_rate !== null ? Math.round(stat.success_rate * 100) : null;
+  const successRateClassName =
+    successRatePct === null
+      ? styles.statValue
+      : successRatePct >= 95
+        ? styles.statValueSuccess
+        : successRatePct < 80
+          ? styles.statValueDanger
+          : styles.statValue;
+  const pingResponseFormatted = pingResult
+    ? formatPingResponseBody(pingResult.response_body)
+    : null;
+
+  const heroContent = (
+    <div className={styles.heroStack}>
+      <div className={styles.healthCard}>
+        <div className={styles.healthHeader}>
+          <span className={styles.healthTitle}>Health ({statsWindow})</span>
+          <div className={styles.windowToggle} role="group" aria-label="Health window">
+            {STATS_WINDOWS.map((win) => (
+              <Button
+                key={win}
+                type="button"
+                kind={statsWindow === win ? 'primary' : 'info'}
+                outlined={statsWindow !== win}
+                small
+                onClick={() => setStatsWindow(win)}
+              >
+                {win}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.healthGrid}>
+          <div className={styles.statItem}>
+            <span className={styles.statLabel}>Last fired</span>
+            <span
+              className={styles.statValue}
+              title={stat?.last_fired_at ?? undefined}
+            >
+              {statsQuery.isPending
+                ? '…'
+                : stat?.last_fired_at
+                  ? formatTriggerDateTime(stat.last_fired_at)
+                  : 'Never'}
+            </span>
+          </div>
+
+          <div className={styles.statItem}>
+            <span className={styles.statLabel}>Success rate</span>
+            <span className={successRateClassName}>
+              {statsQuery.isPending
+                ? '…'
+                : hasStatsDeliveries && successRatePct !== null
+                  ? `${successRatePct}%`
+                  : '—'}
+            </span>
+          </div>
+
+          <div className={styles.statItem}>
+            <span className={styles.statLabel}>Avg latency</span>
+            <span className={styles.statValue}>
+              {statsQuery.isPending
+                ? '…'
+                : stat && stat.avg_duration_ms !== null
+                  ? `${Math.round(stat.avg_duration_ms)} ms`
+                  : '—'}
+            </span>
+          </div>
+
+          <div className={styles.statItem}>
+            <span className={styles.statLabel}>Failed</span>
+            <span
+              className={
+                stat && stat.failed_count > 0
+                  ? styles.statValueDanger
+                  : styles.statValue
+              }
+            >
+              {statsQuery.isPending ? '…' : stat ? String(stat.failed_count) : '0'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {pingResult ? (
+        <div className={styles.pingResultCard}>
+          <div className={styles.pingResultHeader}>
+            <div className={styles.pingResultMeta}>
+              <Chip
+                label={pingResult.ok ? 'Ping OK' : 'Ping Failed'}
+                tone={pingResult.ok ? 'success' : 'danger'}
+                small
+                outlined
+              />
+              {pingResult.status_code !== null ? (
+                <Chip
+                  label={`HTTP ${pingResult.status_code}`}
+                  tone={
+                    pingResult.status_code >= 200 && pingResult.status_code < 300
+                      ? 'success'
+                      : 'danger'
+                  }
+                  small
+                  outlined
+                />
+              ) : null}
+              <span className={styles.pingLatency}>{pingResult.duration_ms} ms</span>
+            </div>
+            <IconButton
+              icon="x"
+              size="sm"
+              variant="ghost"
+              label="Dismiss ping result"
+              onClick={() => setPingResult(null)}
+            />
+          </div>
+
+          {pingResult.error ? (
+            <div className={styles.pingErrorText}>{pingResult.error}</div>
+          ) : null}
+
+          {pingResponseFormatted ? (
+            <pre className={styles.pingResponsePre}>
+              <code>{pingResponseFormatted}</code>
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
-    <ItemDetailsWidget
-      itemKey={trigger.id}
-      topBarExtra={
-        <ViewModeToggle
-          options={VIEW_MODE_OPTIONS}
-          value={viewMode}
-          ariaLabel="Trigger workspace view"
-          onChange={setViewMode}
-        />
-      }
-      extraActions={
-        <IconButton
-          icon={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
-          size="sm"
-          variant="ghost"
-          disabled={viewMode !== 'jobs' || jobsQuery.isFetching}
-          label="Refresh delivery jobs"
-          onClick={() => void jobsQuery.refetch()}
-        />
-      }
-      notices={workspaceNotices}
-      fields={viewMode === 'config' ? fields : undefined}
-      rawJson={viewMode === 'config' ? trigger : undefined}
-      customBody={jobsBody}
-      isDirty={isDirty}
-      isSaving={isSaving}
-      saveDisabled={Boolean(filterJsonError)}
-      onDiscard={handleDiscard}
-      onSave={async () => {
-        await handleSave();
-      }}
-      validateJson={validateTriggerJson}
-      onSaveJson={handleSaveTriggerJson}
-      onDelete={handleConfirmDelete}
-      deleteTitle="Delete trigger?"
-      deleteDescription={`Permanently delete "${trigger.name}"? Pending and historical delivery jobs for this trigger will also be removed.`}
-      deleteConfirmLabel="Delete trigger"
-    />
+    <>
+      <ItemDetailsWidget
+        itemKey={trigger.id}
+        hero={heroContent}
+        topBarExtra={
+          <ViewModeToggle
+            options={VIEW_MODE_OPTIONS}
+            value={viewMode}
+            ariaLabel="Trigger workspace view"
+            onChange={setViewMode}
+          />
+        }
+        extraActions={
+          <>
+            <Tooltip content="Send ping" side="bottom">
+              <IconButton
+                icon="send"
+                size="sm"
+                variant="ghost"
+                disabled={isPinging}
+                label="Send ping"
+                onClick={() => {
+                  setPingError(null);
+                  setPingModalOpen(true);
+                }}
+              />
+            </Tooltip>
+            <IconButton
+              icon={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
+              size="sm"
+              variant="ghost"
+              disabled={viewMode !== 'jobs' || jobsQuery.isFetching}
+              label="Refresh delivery jobs"
+              onClick={() => void jobsQuery.refetch()}
+            />
+          </>
+        }
+        notices={workspaceNotices}
+        fields={viewMode === 'config' ? fields : undefined}
+        rawJson={viewMode === 'config' ? trigger : undefined}
+        customBody={jobsBody}
+        isDirty={isDirty}
+        isSaving={isSaving}
+        saveDisabled={Boolean(filterJsonError)}
+        onDiscard={handleDiscard}
+        onSave={async () => {
+          await handleSave();
+        }}
+        validateJson={validateTriggerJson}
+        onSaveJson={handleSaveTriggerJson}
+        onDelete={handleConfirmDelete}
+        deleteTitle="Delete trigger?"
+        deleteDescription={`Permanently delete "${trigger.name}"? Pending and historical delivery jobs for this trigger will also be removed.`}
+        deleteConfirmLabel="Delete trigger"
+      />
+
+      <Dialog
+        open={pingModalOpen}
+        onOpenChange={isPinging ? undefined : setPingModalOpen}
+        title={`Send ping to "${trigger.name}"`}
+        maxWidth="480px"
+        portal
+      >
+        <div className={`fb-base ${styles.pingModalBody}`}>
+          <Text preset="body-sm" color="muted">
+            Sends a signed test event directly to this trigger&apos;s target URL
+            without queuing real workflow deliveries.
+          </Text>
+
+          <div className={styles.pingTargetPreview}>{trigger.target_url}</div>
+
+          {IS_DEV ? (
+            <Checkbox
+              label="Send fake sample payload (Dev only)"
+              checked={pingMode === 'sample'}
+              disabled={isPinging}
+              onChange={(checked) => setPingMode(checked ? 'sample' : 'ping')}
+            />
+          ) : null}
+
+          {pingError ? (
+            <Notice type="danger" title="Ping failed">
+              <p className={styles.noticeText}>{pingError}</p>
+            </Notice>
+          ) : null}
+
+          <div className={styles.pingModalActions}>
+            <Button
+              type="button"
+              kind="info"
+              outlined
+              disabled={isPinging}
+              onClick={() => setPingModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              kind="primary"
+              disabled={isPinging}
+              onClick={() => void handleSendPing()}
+            >
+              {isPinging ? 'Sending…' : 'Send ping'}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </>
   );
 }

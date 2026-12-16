@@ -67,24 +67,24 @@ AI Instructions:
     - [x] Fix Admin UI save bugs (env-var bot users, raw JSON editor, jobs table picker, upper-bound checks)
     - [x] Fix Hatchet doc snippet (`input.event`)
   - **Test + basic health stats**
-    - [ ] Add a safe "Send Ping" test action with confirmation modal
+    - [x] Add a safe "Send Ping" test action with confirmation modal
       - sends a harmless `ping` event to verify URL + signature without running real workflows
       - optional fake sample payloads in Dev only
-    - [ ] Show health stats per webhook (last fired, success rate, avg response time, failed count)
-      - [ ]Buffer in memory, flush every 10–30 seconds (Best fit for Freebase)
-      - [ ] Each server counts finishes in memory (basically a tiny tally sheet).
-      - [ ] Every 15 seconds, it adds its tally to the hourly summary table in one quick write.
+    - [x] Show health stats per webhook (last fired, success rate, avg response time, failed count)
+      - [x] Buffer in memory, flush every 10–30 seconds (Best fit for Freebase)
+      - [x] Each server counts finishes in memory (basically a tiny tally sheet).
+      - [x] Every 15 seconds, it adds its tally to the hourly summary table in one quick write.
             Why it works: 300 writes/sec drops to 1 write every 15 seconds. 
                           Works cleanly with multiple servers too.
                           Fast at 100 runs or 50 million runs.
-    - [ ] Keep full attempt-by-attempt retry history and allow replaying completed jobs
+    - [x] Keep full attempt-by-attempt retry history and allow replaying completed jobs
       - store each attempt in its own history table (status, latency, error, response)
       - let admins replay completed jobs without wiping past attempts
       - show the attempt timeline inside the job drawer
-    - [ ] Add a global "Failed Deliveries" view across all webhooks + pagination
+    - [x] Add a global "Failed Deliveries" view across all webhooks + pagination
       - pure frontend (uses existing jobs filter + cursor pagination)
       - add bulk retry and delete actions
-    - [ ] Swap the raw filter box for the visual filter builder
+    - [x] Swap the raw filter box for the visual filter builder
       - pure frontend (wire existing FilterBuilder to the selected table's columns)
   - **Harden Workflows**
     - [ ] Direct webhooks — custom headers & fill-in-the-blank JSON payloads
@@ -102,6 +102,10 @@ AI Instructions:
       - track consecutive failures and pause after threshold (separate from `enabled`)
       - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
       - show paused badge + reason in UI with a one-click Resume button
+  - **Webhooks form cleanup**
+    - [ ] Rebase on `compress-modules` and port Webhooks UI fixes onto the unified item component
+      - merge `compress-modules` first so Webhooks uses the same item component as Tables
+      - re-apply the 4 small UI fixes (env-var bot user, `system_jobs` filter, upper-bound checks, JSON save)
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
