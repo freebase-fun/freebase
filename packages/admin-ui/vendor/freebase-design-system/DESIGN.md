@@ -18,8 +18,10 @@ componentIndex: "COMPONENTS.md"
 
 Every screen and widget must follow these interaction rules:
 
-- **Keep control buttons onscreen and inert — never show/hide them.**
-  - When an action is unavailable in the current state, render the button disabled/inert rather than popping it in and out of the layout.
+- **Avoid hiding controls or fields — render them visible and inert by default.**
+  - When an action or field is unavailable or read-only in the current state, render it disabled/inert rather than popping it in and out of the layout; use placeholder values on inert fields when required.
+- **One composable component across Create, Read, and Update.**
+  - Reuse one component across all entities (just like sidebars and tables) instead of rebuilding per-feature forms.
 - **One button per action on screen.**
   - Never render two buttons that trigger the same action (for example, two "+ Create item" buttons in a header and an empty state or sidebar).
 - **Default to icon buttons.**
@@ -63,4 +65,4 @@ Before writing or editing UI code:
 1. **Check the index:** Read `COMPONENTS.md` to see which L1–L5 components already exist.
 2. **Match an existing pattern:** Inspect a similar widget or part before creating anything new.
 3. **Compose with L5 primitives:** Use `IconButton`, `Button`, `Input`, `Select`, `Textarea`, `Popover`, `DropdownMenu`, `Dialog`, `Card` — not raw `<button>`, `<input>`, `<select>`, or `<textarea>` tags.
-4. **Verify before finishing:** Run lint, stylelint, and typecheck, then check your diff against Section 1 (no popping buttons, no duplicate actions, icon-first, collapsed flows, no reinvented components).
+4. **Verify before finishing:** Run lint, stylelint, and typecheck, then check your diff against Section 1 (no popping buttons or fields, no duplicate actions, icon-first, collapsed flows, no reinvented components).
