@@ -59,6 +59,12 @@ import { ErdTableEditorModal } from './ErdTableEditorModal';
 import { isColumnWritableInForm, isHiddenColumn } from './DataRowFormDrawer';
 import styles from './DataExplorerWidget.module.css';
 
+export interface DataExplorerPickMode {
+  selectedValue: string | null;
+  targetColumn: string;
+  onPick: (value: string, row: Record<string, unknown>) => void;
+}
+
 export interface DataExplorerWidgetProps {
   table: ManagedTableMetadata;
   allTables: ManagedTableMetadata[];
@@ -71,6 +77,7 @@ export interface DataExplorerWidgetProps {
   onCloseRowInspector?: () => void;
   onRequestRenameTable?: (tableName: string) => void;
   onRequestDeleteTable?: (tableName: string) => void;
+  pickMode?: DataExplorerPickMode;
 }
 
 const PAGE_LIMIT = 50;
@@ -387,7 +394,9 @@ export function DataExplorerWidget({
   onCloseRowInspector,
   onRequestRenameTable,
   onRequestDeleteTable,
+  pickMode,
 }: DataExplorerWidgetProps) {
+  const isPickMode = Boolean(pickMode);
   const queryClient = useQueryClient();
   const signedInUserId = useAuthStore((s) => s.user?.id);
   const dragDepthRef = useRef(0);
@@ -442,7 +451,14 @@ export function DataExplorerWidget({
       ]);
       const latest = uploaded.at(-1);
       if (latest) {
-        onOpenEditRow(latest);
+        if (pickMode) {
+          const pickedVal = formatScalarValue(latest[pickMode.targetColumn]);
+          if (pickedVal) {
+            pickMode.onPick(pickedVal, latest);
+          }
+        } else {
+          onOpenEditRow(latest);
+        }
       }
       useNotificationsStore.getState().pushNotification({
         id: 'files-upload',
@@ -759,19 +775,26 @@ export function DataExplorerWidget({
   }, [rowsQuery.isPending, rowsQuery.isError, totalCount, offset]);
 
   const canManageColumns =
-    !table.isView && (!table.isSystem || EXTENSIBLE_SYSTEM_TABLES.has(table.name));
+    !isPickMode &&
+    !table.isView &&
+    (!table.isSystem || EXTENSIBLE_SYSTEM_TABLES.has(table.name));
 
-  const canCreateRow = !table.isView && !NO_DIRECT_INSERT_TABLES.has(table.name);
+  const canCreateRow =
+    !isPickMode && !table.isView && !NO_DIRECT_INSERT_TABLES.has(table.name);
 
   const singlePkCol = table.primaryKey.length === 1 ? table.primaryKey[0] : undefined;
 
   const canUpdateRow =
+    !isPickMode &&
     !table.isView &&
     !NO_ROW_UPDATE_TABLES.has(table.name) &&
     (singlePkCol !== undefined || table.name === 'system_settings');
 
   const canDeleteRow =
-    !table.isView && !NO_ROW_DELETE_TABLES.has(table.name) && singlePkCol !== undefined;
+    !isPickMode &&
+    !table.isView &&
+    !NO_ROW_DELETE_TABLES.has(table.name) &&
+    singlePkCol !== undefined;
 
   const isUserTable = !table.isSystem && !table.isView;
 
@@ -1040,7 +1063,9 @@ export function DataExplorerWidget({
             </div>
           );
         },
-        cellMenu: (row) => {
+        cellMenu: isPickMode
+          ? undefined
+          : (row) => {
           const cellVal = row[col.name];
           const rowPkId = singlePkCol ? formatScalarValue(row[singlePkCol]) : '';
           const rowKey = getRowKey(row);
@@ -1139,7 +1164,57 @@ export function DataExplorerWidget({
       ? 'New user or AI agent'
       : 'Add row';
 
-  const headerActions = (
+  const handlePickModeUpload = () => {
+    if (!isFilesTable || uploadMutation.isPending) {
+      return;
+    }
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.onchange = () => {
+      const picked = picker.files?.item(0);
+      if (picked) {
+        uploadMutation.mutate([picked]);
+      }
+    };
+    picker.click();
+  };
+
+  const pickSelectedKeys = useMemo(() => {
+    if (!pickMode?.selectedValue) {
+      return new Set<string>();
+    }
+    const matched = rows.find(
+      (row) => formatScalarValue(row[pickMode.targetColumn]) === pickMode.selectedValue,
+    );
+    return matched ? new Set<string>([getRowKey(matched)]) : new Set<string>();
+  }, [pickMode?.selectedValue, pickMode?.targetColumn, rows]);
+
+  const headerActions = isPickMode ? (
+    <>
+      {isFilesTable ? (
+        <Tooltip side="bottom" content="Upload new file">
+          <IconButton
+            icon={uploadMutation.isPending ? 'loader' : 'upload'}
+            size="sm"
+            variant="default"
+            label="Upload new file"
+            disabled={uploadMutation.isPending}
+            onClick={handlePickModeUpload}
+          />
+        </Tooltip>
+      ) : null}
+
+      <Tooltip side="bottom" content="Refresh rows">
+        <IconButton
+          icon="rotate-cw"
+          size="sm"
+          variant="ghost"
+          label="Refresh rows"
+          onClick={() => void handleRefresh()}
+        />
+      </Tooltip>
+    </>
+  ) : (
     <>
       {isFilesTable ? (
         <>
@@ -1441,23 +1516,41 @@ export function DataExplorerWidget({
           </div>
         ) : (
           <DataTable
-            selectable
-            selectedKeys={selectedIds}
-            onSelectChange={(nextSelected) => {
-              setSelectedIds(nextSelected);
-              if (nextSelected.size === 1) {
-                const matched = rows.find((row) => nextSelected.has(getRowKey(row)));
-                if (matched) {
-                  onOpenEditRow(matched);
-                }
-              } else {
-                onCloseRowInspector?.();
-              }
-            }}
+            selectable={!isPickMode}
+            selectedKeys={isPickMode ? pickSelectedKeys : selectedIds}
+            onRowClick={
+              pickMode
+                ? (row) => {
+                    const pickedVal = formatScalarValue(row[pickMode.targetColumn]);
+                    if (pickedVal) {
+                      pickMode.onPick(pickedVal, row);
+                    }
+                  }
+                : undefined
+            }
+            onSelectChange={
+              isPickMode
+                ? undefined
+                : (nextSelected) => {
+                    setSelectedIds(nextSelected);
+                    if (nextSelected.size === 1) {
+                      const matched = rows.find((row) =>
+                        nextSelected.has(getRowKey(row)),
+                      );
+                      if (matched) {
+                        onOpenEditRow(matched);
+                      }
+                    } else {
+                      onCloseRowInspector?.();
+                    }
+                  }
+            }
             onRowDoubleClick={
-              isFilesTable && onOpenPreviewFile
-                ? (row) => onOpenPreviewFile(row as unknown as SystemFileRecord)
-                : onOpenEditRow
+              isPickMode
+                ? undefined
+                : isFilesTable && onOpenPreviewFile
+                  ? (row) => onOpenPreviewFile(row as unknown as SystemFileRecord)
+                  : onOpenEditRow
             }
             sortColumn={sortRule?.fieldId}
             sortDirection={sortRule?.direction}

@@ -20,10 +20,20 @@ import { formatScalarValue } from '../displays/DataCellValue';
 import { FileThumbnail, formatHumanBytes } from '../displays/FileQuickPreview';
 import styles from './RelationPickerField.module.css';
 
+export interface RelationPickerRequest {
+  fieldLabel: string;
+  referencedTable: ManagedTableMetadata;
+  referencedColumn: string;
+  currentValue: string | null;
+  nullable: boolean;
+  onSelect: (nextValue: string | null) => void;
+}
+
 export interface RelationPickerFieldProps {
   /** Currently selected FK value (stringified), or null when unset. */
   value: string | null;
   onChange: (nextValue: string | null) => void;
+  fieldLabel?: string;
   referencedTable: ManagedTableMetadata;
   referencedColumn: string;
   nullable: boolean;
@@ -31,6 +41,8 @@ export interface RelationPickerFieldProps {
   disabled?: boolean;
   permanentlyLocked?: boolean;
   onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
+  /** Optional external picker host (e.g. FocusPointOverlay). Falls back to modal when omitted. */
+  onRequestOpenPicker?: (request: RelationPickerRequest) => void;
 }
 
 const PREFERRED_DISPLAY_COLUMNS = [
@@ -249,6 +261,7 @@ function buildSearchFilter(
 export function RelationPickerField({
   value,
   onChange,
+  fieldLabel,
   referencedTable,
   referencedColumn,
   nullable,
@@ -256,6 +269,7 @@ export function RelationPickerField({
   disabled = false,
   permanentlyLocked = false,
   onNavigateTable,
+  onRequestOpenPicker,
 }: RelationPickerFieldProps) {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -400,6 +414,17 @@ export function RelationPickerField({
 
   const handleOpenPicker = () => {
     if (!canInteract) return;
+    if (onRequestOpenPicker) {
+      onRequestOpenPicker({
+        fieldLabel: fieldLabel ?? referencedTable.name,
+        referencedTable,
+        referencedColumn,
+        currentValue: value,
+        nullable,
+        onSelect: onChange,
+      });
+      return;
+    }
     setUploadError(null);
     setPickerOpen(true);
   };

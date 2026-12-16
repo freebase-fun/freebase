@@ -9,7 +9,10 @@ import { updateSettings } from '../../api/settings';
 import type { ManagedColumnMetadata, ManagedTableMetadata } from '../../api/types';
 import { formatScalarValue } from '../displays/DataCellValue';
 import { ItemDetailsWidget, type ItemDetailsExtraCard } from './ItemDetailsWidget';
-import { RelationPickerField } from './RelationPickerField';
+import {
+  RelationPickerField,
+  type RelationPickerRequest,
+} from './RelationPickerField';
 
 export interface DataRowFieldOverrideContext {
   table: ManagedTableMetadata;
@@ -55,6 +58,7 @@ export interface DataRowFormDrawerProps {
   extraInvalidateKeys?: ReadonlyArray<readonly unknown[]>;
   closeOnSave?: boolean;
   onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
+  onOpenRelationPicker?: (request: RelationPickerRequest) => void;
 }
 
 const NULL_SELECT_SENTINEL = '__freebase_null__';
@@ -422,6 +426,7 @@ export function DataRowFormDrawer({
   extraInvalidateKeys,
   closeOnSave = true,
   onNavigateTable,
+  onOpenRelationPicker,
 }: DataRowFormDrawerProps) {
   const queryClient = useQueryClient();
   const schemaQuery = useQuery({
@@ -756,6 +761,7 @@ export function DataRowFormDrawer({
           render: (isFieldReadOnly) => (
             <RelationPickerField
               value={currentFkValue}
+              fieldLabel={col.name}
               referencedTable={referencedTableMeta}
               referencedColumn={referencedCol}
               nullable={col.nullable}
@@ -763,6 +769,7 @@ export function DataRowFormDrawer({
               disabled={busy}
               permanentlyLocked={isEditing && !writable}
               onNavigateTable={onNavigateTable}
+              onRequestOpenPicker={onOpenRelationPicker}
               onChange={(nextVal) => {
                 if (nextVal === null) {
                   updateDraft(col.name, { isNull: true, textVal: '' });

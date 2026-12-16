@@ -39,6 +39,7 @@ import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
 import { ErdTableEditorModal } from '../components/widgets/ErdTableEditorModal';
 import { FileDataItemInspector } from '../components/widgets/FileDataItemInspector';
+import type { RelationPickerRequest } from '../components/widgets/RelationPickerField';
 import { UserDataItemInspector } from '../components/widgets/UserDataItemInspector';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
@@ -118,6 +119,24 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<SystemFileRecord | null>(null);
+  const [relationPicker, setRelationPicker] = useState<RelationPickerRequest | null>(
+    null,
+  );
+  const [relationPickerFilter, setRelationPickerFilter] = useState<string | undefined>(
+    undefined,
+  );
+
+  useEffect(() => {
+    if (!drawerState) {
+      setRelationPicker(null);
+      setRelationPickerFilter(undefined);
+    }
+  }, [drawerState]);
+
+  useEffect(() => {
+    setRelationPicker(null);
+    setRelationPickerFilter(undefined);
+  }, [activeTable?.name]);
   const [overlayDownloading, setOverlayDownloading] = useState(false);
   const [overlayCopiedUrl, setOverlayCopiedUrl] = useState(false);
   const [overlayDeleteOpen, setOverlayDeleteOpen] = useState(false);
@@ -436,7 +455,60 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
           ? (editingUser.email ?? editingUser.id.slice(0, 8))
           : undefined;
 
-  const focusOverlayNode = previewFile ? (
+  const focusOverlayNode = relationPicker ? (
+    <FocusPointOverlay
+      open
+      fullWidth
+      backLabel={`Back to ${activeTable?.name ?? 'table'}`}
+      ariaLabel={`Select ${relationPicker.referencedTable.name}`}
+      onClose={() => {
+        setRelationPicker(null);
+        setRelationPickerFilter(undefined);
+      }}
+      headerActions={
+        <div className={styles.overlayActions}>
+          <span className={styles.pickerHint}>
+            Click a row to link {relationPicker.fieldLabel}
+          </span>
+          {relationPicker.nullable && relationPicker.currentValue ? (
+            <Button
+              type="button"
+              small
+              secondary
+              onClick={() => {
+                relationPicker.onSelect(null);
+                setRelationPicker(null);
+                setRelationPickerFilter(undefined);
+              }}
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
+      }
+    >
+      <div className={styles.pickerOverlayBody}>
+        <DataExplorerWidget
+          table={relationPicker.referencedTable}
+          allTables={allTables}
+          filter={relationPickerFilter}
+          onChangeFilter={setRelationPickerFilter}
+          onNavigateTable={() => undefined}
+          onOpenCreateRow={() => undefined}
+          onOpenEditRow={() => undefined}
+          pickMode={{
+            selectedValue: relationPicker.currentValue,
+            targetColumn: relationPicker.referencedColumn,
+            onPick: (pickedValue) => {
+              relationPicker.onSelect(pickedValue);
+              setRelationPicker(null);
+              setRelationPickerFilter(undefined);
+            },
+          }}
+        />
+      </div>
+    </FocusPointOverlay>
+  ) : previewFile ? (
     <FocusPointOverlay
       open
       fullWidth
@@ -572,6 +644,10 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
               onNavigateTable={(targetTable, targetFilter) => {
                 setDrawerState(null);
                 onSelectTable(targetTable, targetFilter);
+              }}
+              onOpenRelationPicker={(req) => {
+                setRelationPickerFilter(undefined);
+                setRelationPicker(req);
               }}
             />
           )

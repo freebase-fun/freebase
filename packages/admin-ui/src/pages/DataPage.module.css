@@ -10,3 +10,15 @@
   align-items: center;
   gap: var(--space-xs);
 }
+
+.pickerHint {
+  font-size: var(--font-size-xs);
+  color: var(--fg-subdued);
+}
+
+.pickerOverlayBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
