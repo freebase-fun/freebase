@@ -1,3 +1,9 @@
+/**
+ * Item Page Layout Contract (3-zone standard):
+ * 1. Top    — Controls (primary actions, status toggles, delete).
+ * 2. Middle — Item form fields (trigger configuration & editable properties).
+ * 3. Bottom — Additional tooling (health stats, delivery history, diagnostics).
+ */
 import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
 import {
   CollectionControls,
