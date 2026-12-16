@@ -103,9 +103,13 @@ AI Instructions:
       - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
       - show paused badge + reason in UI with a one-click Resume button
   - **Webhooks form cleanup**
-    - [ ] Rebase on `compress-modules` and port Webhooks UI fixes onto the unified item component
-      - merge `compress-modules` first so Webhooks uses the same item component as Tables
-      - re-apply the 4 small UI fixes (env-var bot user, `system_jobs` filter, upper-bound checks, JSON save)
+    - [ ] Dissolve `WebhooksWorkspaceWidget` into the unified Item Widget (after merging `compress-modules`)
+      - add top (`controls`) and bottom (`tooling`) slots to the universal Item Widget
+      - wire Webhooks into the 3-zone layout:
+        - top slot: Send Ping, Resume, Delete
+        - middle: standard item form (with `TriggerFilterEditor` and `DirectWebhookEditor`)
+        - bottom slot: composable Health Stats widget + Delivery History widget
+      - verify the 4 small UI fixes stay intact (env-var bot user, `system_jobs` filter, upper-bound checks, JSON save)
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
