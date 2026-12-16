@@ -597,7 +597,7 @@ export function RelationPickerField({
             side="top"
           >
             <IconButton
-              icon="arrow-up-right"
+              icon="external-link"
               size="sm"
               variant="ghost"
               disabled={!value || !onNavigateTable}

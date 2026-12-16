@@ -190,6 +190,32 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
     setOverlayDeleteOpen(false);
   }, [activeTable?.name]);
 
+  useEffect(() => {
+    if (inspectorStack.length <= 1) {
+      return;
+    }
+    const top = inspectorStack[inspectorStack.length - 1];
+    const hasTopOverlay = Boolean(previewFile || relationPickers[top.id]);
+    if (hasTopOverlay) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      if (
+        document.querySelector('[role="dialog"][aria-modal="true"]') ||
+        document.querySelector('[data-ds-popover-panel="true"]')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      handlePopFrame(top.id);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inspectorStack, previewFile, relationPickers]);
+
   const overlayDeleteMutation = useMutation({
     mutationFn: (target: SystemFileRecord) => deleteFile(target.id),
     onSuccess: async (_data, target) => {
