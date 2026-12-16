@@ -25,6 +25,7 @@ export interface CreateTriggerInput {
   webhook_secret?: string;
   run_as?: TriggerRunAs;
   run_as_user_id?: string | null;
+  run_as_user_env?: string | null;
   token_ttl_seconds?: number;
   target_url: string;
   signing_secret: string;

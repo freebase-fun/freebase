@@ -261,7 +261,8 @@ interface OutboundTriggerEnvelope {
 | `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Poll interval in milliseconds for due retries, stale locks, and cron ticks.              |
 | `TRIGGERS_CONCURRENCY`      | `5`                       | Maximum concurrent outbound HTTP deliveries per server process.                          |
 | `TRIGGERS_STALE_LOCK_MS`    | `60000`                   | Milliseconds before a `"running"` job from a crashed process is reclaimed.               |
-| `TRIGGERS_MAX_CHAIN_DEPTH`  | `3`                       | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers. |
+| `TRIGGERS_MAX_CHAIN_DEPTH`       | `3`                       | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.                                   |
+| `TRIGGERS_ALLOW_PRIVATE_TARGETS` | `false`                   | Allows outbound webhooks to target localhost, private networks, and link-local addresses (keep `false` in production).     |
 
 ---
 
@@ -346,7 +347,8 @@ For multi-step or durable jobs that sleep, fan out, or wait on external APIs, Ha
 
 In the Hatchet dashboard under **Webhooks → Create Webhook → Generic**:
 
-- **Event Key Expression:** `event` (matches `"endpoint.invoke"` on our JSON envelope)
+- **Event Key Expression:** `input.event` (matches `"endpoint.invoke"` on our JSON envelope)
+- **Idempotency Key (optional):** `input.id` (stays stable across Freebase retries so retries never double-trigger a workflow)
 - **Auth Method:** HMAC · **Signature Header:** `X-Freebase-Signature-256` · **Algorithm:** `SHA256` · **Encoding:** `HEX`
 - **Signing Secret:** Same secret you pass as `signing_secret` on `/system/triggers`
 

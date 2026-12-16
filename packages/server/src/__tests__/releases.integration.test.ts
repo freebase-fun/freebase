@@ -301,6 +301,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         triggersWorkerEnabled: true,
         triggersPollIntervalMs: 150,
         triggersStaleLockMs: 5000,
+        triggersAllowPrivateTargets: true,
         logRequests: false,
       },
     });
@@ -319,6 +320,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         storageDriver: 'local',
         storageLocalDir: prodStorageDir,
         triggersWorkerEnabled: false,
+        triggersAllowPrivateTargets: true,
         logRequests: false,
       },
     });

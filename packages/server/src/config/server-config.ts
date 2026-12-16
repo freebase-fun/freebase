@@ -484,6 +484,9 @@ export function loadServerConfig(
     triggersMaxChainDepth:
       overrides.triggersMaxChainDepth ??
       parsePositiveInt(env.TRIGGERS_MAX_CHAIN_DEPTH, 3),
+    triggersAllowPrivateTargets:
+      overrides.triggersAllowPrivateTargets ??
+      parseBoolean(env.TRIGGERS_ALLOW_PRIVATE_TARGETS, false),
   };
 }
 
@@ -997,6 +1000,7 @@ export interface ServerConfig {
   triggersConcurrency: number;
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
+  triggersAllowPrivateTargets: boolean;
 }
 
 export type ServerConfigCategory =
@@ -1745,6 +1749,15 @@ const SERVER_CONFIG_SPEC_MAP: {
     productionRequirement: 'Optional',
     description:
       'Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.',
+  },
+  triggersAllowPrivateTargets: {
+    envVar: 'TRIGGERS_ALLOW_PRIVATE_TARGETS',
+    configKey: 'triggersAllowPrivateTargets',
+    category: 'Triggers & Automations',
+    defaultValue: 'false',
+    productionRequirement: 'Optional (keep false in production to prevent SSRF)',
+    description:
+      'Allows outbound webhook triggers to target localhost, private RFC1918 networks, and link-local addresses. Keep false in production.',
   },
 };
 

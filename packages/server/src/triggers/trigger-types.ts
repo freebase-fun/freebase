@@ -4,6 +4,7 @@ import type { RequestActor } from '../auth/request-actor.js';
 import type { DatabaseClient, KyselyExecutor } from '../db/database-types.js';
 import type { ServerPlugin } from '../plugins/server-plugin.js';
 import type { SchemaRegistry } from '../schema/schema-types.js';
+import type { DnsLookupFn } from '../security/ssrf-guard.js';
 
 export type TriggerKind = 'data' | 'auth' | 'schedule' | 'endpoint';
 
@@ -146,6 +147,7 @@ export interface TriggerServiceConfig {
   triggersConcurrency: number;
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
+  triggersAllowPrivateTargets?: boolean;
 }
 
 export interface TriggerServiceDependencies {
@@ -154,6 +156,7 @@ export interface TriggerServiceDependencies {
   config: TriggerServiceConfig;
   getSchemaRegistry: () => SchemaRegistry;
   fetchImpl?: typeof fetch;
+  dnsLookupImpl?: DnsLookupFn;
   now?: () => Date;
   onError?: (err: unknown) => void;
 }

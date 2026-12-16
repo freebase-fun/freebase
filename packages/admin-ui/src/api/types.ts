@@ -366,6 +366,7 @@ export interface SystemTriggerRecord extends Record<string, unknown> {
   endpoint_mode: EndpointMode;
   run_as: TriggerRunAs;
   run_as_user_id: string | null;
+  run_as_user_env: string | null;
   token_ttl_seconds: number;
   target_url: string;
   max_attempts: number;

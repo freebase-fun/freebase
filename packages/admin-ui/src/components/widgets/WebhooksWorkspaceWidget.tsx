@@ -252,6 +252,7 @@ export function WebhooksWorkspaceWidget({
   const [targetUrl, setTargetUrl] = useState('');
   const [runAs, setRunAs] = useState<TriggerRunAs>('none');
   const [runAsUserId, setRunAsUserId] = useState('');
+  const [runAsUserEnv, setRunAsUserEnv] = useState('');
   const [maxAttempts, setMaxAttempts] = useState('5');
   const [timeoutMs, setTimeoutMs] = useState('10000');
   const [tokenTtlSeconds, setTokenTtlSeconds] = useState('600');
@@ -291,6 +292,7 @@ export function WebhooksWorkspaceWidget({
     setTargetUrl(t.target_url);
     setRunAs(t.run_as);
     setRunAsUserId(t.run_as_user_id ?? '');
+    setRunAsUserEnv(t.run_as_user_env ?? '');
     setMaxAttempts(String(t.max_attempts));
     setTimeoutMs(String(t.timeout_ms));
     setTokenTtlSeconds(String(t.token_ttl_seconds));
@@ -353,7 +355,7 @@ export function WebhooksWorkspaceWidget({
   }, [allJobs, jobSearch, jobFilters, jobSort]);
 
   const writableTables = useMemo(() => {
-    const candidates = tables.filter((t) => !t.isView);
+    const candidates = tables.filter((t) => !t.isView && t.name !== 'system_jobs');
     const userTables = candidates
       .filter((t) => !t.isSystem)
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -410,6 +412,9 @@ export function WebhooksWorkspaceWidget({
     if (targetUrl.trim() !== trigger.target_url) return true;
     if (runAs !== trigger.run_as) return true;
     if (runAs === 'user' && runAsUserId !== (trigger.run_as_user_id ?? '')) return true;
+    if (runAs === 'user' && runAsUserEnv.trim() !== (trigger.run_as_user_env ?? '')) {
+      return true;
+    }
     if (maxAttempts.trim() !== String(trigger.max_attempts)) return true;
     if (timeoutMs.trim() !== String(trigger.timeout_ms)) return true;
     if (tokenTtlSeconds.trim() !== String(trigger.token_ttl_seconds)) return true;
@@ -445,6 +450,7 @@ export function WebhooksWorkspaceWidget({
     targetUrl,
     runAs,
     runAsUserId,
+    runAsUserEnv,
     maxAttempts,
     timeoutMs,
     tokenTtlSeconds,
@@ -470,20 +476,29 @@ export function WebhooksWorkspaceWidget({
     if (targetUrl.trim().length === 0) {
       return 'Target URL is required.';
     }
-    if (runAs === 'user' && !runAsUserId) {
-      return 'Select a user when Run As is set to user.';
+    if (runAs === 'user') {
+      const trimmedEnv = runAsUserEnv.trim();
+      if (!runAsUserId && trimmedEnv.length === 0) {
+        return 'Select a user or enter a $ENV.VAR_NAME reference when Run As is set to user.';
+      }
+      if (
+        trimmedEnv.length > 0 &&
+        !/^\$ENV\.[A-Za-z_][A-Za-z0-9_]*$/.test(trimmedEnv)
+      ) {
+        return 'Run As User Env must match $ENV.VAR_NAME.';
+      }
     }
     const parsedAttempts = Number(maxAttempts);
-    if (!Number.isInteger(parsedAttempts) || parsedAttempts < 1) {
-      return 'Max attempts must be a positive integer.';
+    if (!Number.isInteger(parsedAttempts) || parsedAttempts < 1 || parsedAttempts > 20) {
+      return 'Max attempts must be an integer between 1 and 20.';
     }
     const parsedTimeout = Number(timeoutMs);
-    if (!Number.isInteger(parsedTimeout) || parsedTimeout < 500) {
-      return 'Timeout must be at least 500 ms.';
+    if (!Number.isInteger(parsedTimeout) || parsedTimeout < 500 || parsedTimeout > 30000) {
+      return 'Timeout must be an integer between 500 and 30000 ms.';
     }
     const parsedTtl = Number(tokenTtlSeconds);
-    if (!Number.isInteger(parsedTtl) || parsedTtl < 10) {
-      return 'Token TTL must be at least 10 seconds.';
+    if (!Number.isInteger(parsedTtl) || parsedTtl < 10 || parsedTtl > 86400) {
+      return 'Token TTL must be an integer between 10 and 86400 seconds.';
     }
     if (trigger.kind === 'data') {
       if (!tableName) {
@@ -511,6 +526,7 @@ export function WebhooksWorkspaceWidget({
     targetUrl,
     runAs,
     runAsUserId,
+    runAsUserEnv,
     maxAttempts,
     timeoutMs,
     tokenTtlSeconds,
@@ -557,12 +573,15 @@ export function WebhooksWorkspaceWidget({
     setSaveError(null);
 
     try {
+      const trimmedRunAsEnv = runAsUserEnv.trim();
+      const useRunAsEnv = runAs === 'user' && trimmedRunAsEnv.length > 0;
       const patch: UpdateTriggerInput = {
         name: name.trim(),
         enabled,
         target_url: targetUrl.trim(),
         run_as: runAs,
-        run_as_user_id: runAs === 'user' ? runAsUserId : null,
+        run_as_user_id: runAs === 'user' && !useRunAsEnv ? runAsUserId : null,
+        run_as_user_env: useRunAsEnv ? trimmedRunAsEnv : null,
         max_attempts: Number(maxAttempts),
         timeout_ms: Number(timeoutMs),
         token_ttl_seconds: Number(tokenTtlSeconds),
@@ -832,7 +851,11 @@ export function WebhooksWorkspaceWidget({
           options: userOptions,
           width: 'half',
           onChange: (next) => {
-            setRunAsUserId(typeof next === 'string' ? next : '');
+            const nextId = typeof next === 'string' ? next : '';
+            setRunAsUserId(nextId);
+            if (nextId.length > 0) {
+              setRunAsUserEnv('');
+            }
             setSaveError(null);
           },
         }
@@ -844,6 +867,26 @@ export function WebhooksWorkspaceWidget({
           readOnly: true,
           width: 'half',
         },
+    ...(runAs === 'user'
+      ? [
+          {
+            name: 'run_as_user_env',
+            label: 'Run As User Env',
+            type: 'text' as const,
+            value: runAsUserEnv,
+            placeholder: '$ENV.BOT_USER_ID',
+            width: 'half' as const,
+            onChange: (next: unknown) => {
+              const nextEnv = typeof next === 'string' ? next : '';
+              setRunAsUserEnv(nextEnv);
+              if (nextEnv.trim().length > 0) {
+                setRunAsUserId('');
+              }
+              setSaveError(null);
+            },
+          },
+        ]
+      : []),
     {
       name: 'max_attempts',
       label: 'Max Attempts',
@@ -1304,6 +1347,53 @@ export function WebhooksWorkspaceWidget({
           : {}),
         ...(typeof parsed.token_ttl_seconds === 'number'
           ? { token_ttl_seconds: parsed.token_ttl_seconds }
+          : {}),
+        ...(parsed.run_as === 'actor' ||
+        parsed.run_as === 'user' ||
+        parsed.run_as === 'none'
+          ? { run_as: parsed.run_as }
+          : {}),
+        ...(typeof parsed.run_as_user_id === 'string' || parsed.run_as_user_id === null
+          ? { run_as_user_id: parsed.run_as_user_id }
+          : {}),
+        ...(typeof parsed.run_as_user_env === 'string' || parsed.run_as_user_env === null
+          ? { run_as_user_env: parsed.run_as_user_env }
+          : {}),
+        ...(typeof parsed.table_name === 'string' || parsed.table_name === null
+          ? { table_name: parsed.table_name }
+          : {}),
+        ...(Array.isArray(parsed.actions) || parsed.actions === null
+          ? { actions: parsed.actions as string[] | null }
+          : {}),
+        ...(Array.isArray(parsed.watch_columns) || parsed.watch_columns === null
+          ? { watch_columns: parsed.watch_columns as string[] | null }
+          : {}),
+        ...(parsed.filter === null ||
+        (typeof parsed.filter === 'object' && !Array.isArray(parsed.filter))
+          ? { filter: parsed.filter as Record<string, unknown> | null }
+          : {}),
+        ...(typeof parsed.cron === 'string' || parsed.cron === null
+          ? { cron: parsed.cron }
+          : {}),
+        ...(typeof parsed.slug === 'string' || parsed.slug === null
+          ? { slug: parsed.slug }
+          : {}),
+        ...(parsed.endpoint_mode === 'async' || parsed.endpoint_mode === 'sync'
+          ? { endpoint_mode: parsed.endpoint_mode }
+          : {}),
+        ...(parsed.endpoint_auth === 'public' ||
+        parsed.endpoint_auth === 'authenticated' ||
+        parsed.endpoint_auth === 'policy' ||
+        parsed.endpoint_auth === 'secret'
+          ? { endpoint_auth: parsed.endpoint_auth }
+          : {}),
+        ...(typeof parsed.signing_secret === 'string' &&
+        parsed.signing_secret.trim().length > 0
+          ? { signing_secret: parsed.signing_secret.trim() }
+          : {}),
+        ...(typeof parsed.webhook_secret === 'string' &&
+        parsed.webhook_secret.trim().length > 0
+          ? { webhook_secret: parsed.webhook_secret.trim() }
           : {}),
       };
       const updated = await updateTrigger(trigger.id, patch);

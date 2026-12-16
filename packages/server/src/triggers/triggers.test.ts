@@ -8,6 +8,8 @@ import type {
   SchemaRegistry,
   TableSchema,
 } from '../schema/schema-types.js';
+import { assertSafeOutboundDnsTarget } from '../security/ssrf-guard.js';
+import { validateTargetUrl } from './trigger-service.js';
 import {
   areJsonValuesEqual,
   buildSignedWebhookHeaders,
@@ -495,5 +497,75 @@ describe('row-policy-projector & trigger helpers', () => {
       id: '9007199254740993',
       created_at: '2026-11-30T15:30:00.000Z',
     });
+  });
+});
+
+describe('SSRF protection on trigger target_url', () => {
+  const disallowedUrls = [
+    'http://localhost:3000/hook',
+    'https://sub.localhost/hook',
+    'http://127.0.0.1:8080/hook',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://metadata.google.internal/computeMetadata/v1/',
+    'http://metadata.google.internal./computeMetadata/v1/',
+    'http://service.internal/hook',
+    'http://printer.local/hook',
+    'http://10.0.0.5/hook',
+    'http://172.16.0.1/hook',
+    'http://192.168.1.1/hook',
+    'http://100.64.0.1/hook',
+    'http://[::1]:3000/hook',
+    'http://[::ffff:169.254.169.254]/hook',
+    'http://[::a9fe:a9fe]/hook',
+    'http://[64:ff9b::a9fe:a9fe]/hook',
+    'http://[fe80::1]/hook',
+    'http://[fc00::1]/hook',
+    'https://user:pass@example.com/hook',
+    'https://example.com/hook#frag',
+    'ftp://example.com/hook',
+  ];
+
+  it('blocks private, loopback, link-local, metadata, and malformed target URLs by default', () => {
+    for (const url of disallowedUrls) {
+      expect(() => validateTargetUrl(url, { allowEnvRef: false })).toThrow();
+    }
+  });
+
+  it('allows public URLs and $ENV refs (when permitted), and allows private URLs only when explicitly enabled', () => {
+    expect(() =>
+      validateTargetUrl('https://hooks.example.com/freebase', { allowEnvRef: false }),
+    ).not.toThrow();
+    expect(() =>
+      validateTargetUrl('$ENV.WEBHOOK_TARGET_URL', { allowEnvRef: true }),
+    ).not.toThrow();
+    expect(() =>
+      validateTargetUrl('http://127.0.0.1:4000/hook', {
+        allowEnvRef: false,
+        allowPrivateTargets: true,
+      }),
+    ).not.toThrow();
+  });
+
+  it('blocks DNS-rebinding hostnames that resolve to private or internal IPs', async () => {
+    await expect(
+      assertSafeOutboundDnsTarget('rebind.example.com', {
+        lookupImpl: async () => [{ address: '169.254.169.254' }],
+      }),
+    ).rejects.toThrow(/disallowed private or internal IP/i);
+
+    await expect(
+      assertSafeOutboundDnsTarget('mixed.example.com', {
+        lookupImpl: async () => [
+          { address: '93.184.216.34' },
+          { address: '10.0.0.12' },
+        ],
+      }),
+    ).rejects.toThrow(/disallowed private or internal IP/i);
+
+    await expect(
+      assertSafeOutboundDnsTarget('public.example.com', {
+        lookupImpl: async () => [{ address: '93.184.216.34' }],
+      }),
+    ).resolves.toBeUndefined();
   });
 });

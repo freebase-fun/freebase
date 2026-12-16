@@ -13,6 +13,10 @@ import { AppError } from '../errors/app-error.js';
 import type { ServerPlugin, WriteLifecycleEvent } from '../plugins/server-plugin.js';
 import { compileFilterToSql } from '../query-engine/index.js';
 import type { ColumnSchema, TableSchema } from '../schema/schema-types.js';
+import {
+  assertSafeOutboundDnsTarget,
+  isDisallowedPrivateOrLocalHostname,
+} from '../security/ssrf-guard.js';
 import { signAccessToken } from '../system-access/jwt.js';
 import { evaluateScalarFilterNode } from '../websockets/in-memory-filter.js';
 import {
@@ -227,6 +231,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
   const maxConcurrency = Math.max(1, deps.config.triggersConcurrency || 5);
   const staleLockMs = Math.max(1000, deps.config.triggersStaleLockMs || 60_000);
   const maxChainDepth = Math.max(0, deps.config.triggersMaxChainDepth);
+  const allowPrivateTargets = deps.config.triggersAllowPrivateTargets === true;
   const maxNestingDepth = deps.config.maxNestingDepth ?? DEFAULT_MAX_NESTING_DEPTH;
 
   const workerState: WorkerRuntimeState = {
@@ -283,7 +288,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     const rawTargetUrl =
       payload.target_url !== undefined ? payload.target_url : prev?.target_url;
-    validateTargetUrl(rawTargetUrl, { allowEnvRef: true });
+    validateTargetUrl(rawTargetUrl, {
+      allowEnvRef: true,
+      allowPrivateTargets,
+    });
 
     if (mode === 'create') {
       validateSecretBytes(payload.signing_secret, 'signing_secret');
@@ -1272,7 +1280,16 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     let resolvedSigningSecret: string;
     try {
       resolvedTargetUrl = resolveEnvRef(triggerLookup.target_url).resolved;
-      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      validateTargetUrl(resolvedTargetUrl, {
+        allowEnvRef: false,
+        allowPrivateTargets,
+      });
+      if (!allowPrivateTargets) {
+        await assertSafeOutboundDnsTarget(new URL(resolvedTargetUrl).hostname, {
+          lookupImpl: deps.dnsLookupImpl,
+          field: 'target_url',
+        });
+      }
       resolvedSigningSecret = resolveEnvRef(triggerLookup.signing_secret).resolved;
     } catch (err) {
       const configMsg = truncateErrorMessage(
@@ -1308,6 +1325,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         method: 'POST',
         headers: signedHeaders,
         body: rawBody,
+        redirect: 'error',
         signal: AbortSignal.timeout(effectiveTimeoutMs),
       });
       boundedResponse = await readBoundedResponseText(
@@ -1823,7 +1841,16 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     try {
       const resolvedTargetUrl = resolveEnvRef(trigger.target_url).resolved;
-      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      validateTargetUrl(resolvedTargetUrl, {
+        allowEnvRef: false,
+        allowPrivateTargets,
+      });
+      if (!allowPrivateTargets) {
+        await assertSafeOutboundDnsTarget(new URL(resolvedTargetUrl).hostname, {
+          lookupImpl: deps.dnsLookupImpl,
+          field: 'target_url',
+        });
+      }
       const resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
 
       const headers = buildSignedWebhookHeaders({
@@ -1838,6 +1865,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         method: 'POST',
         headers,
         body: rawBody,
+        redirect: 'error',
         signal: AbortSignal.timeout(trigger.timeout_ms),
       });
       statusCode = response.status;
@@ -2240,7 +2268,10 @@ function normalizeValueForComparison(value: unknown): unknown {
   return value;
 }
 
-function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean }): void {
+export function validateTargetUrl(
+  rawUrl: unknown,
+  options?: { allowEnvRef?: boolean; allowPrivateTargets?: boolean },
+): void {
   if (options?.allowEnvRef === true && typeof rawUrl === 'string' && isEnvRef(rawUrl)) {
     return;
   }
@@ -2248,7 +2279,9 @@ function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean })
   if (
     typeof rawUrl !== 'string' ||
     rawUrl.trim().length === 0 ||
-    rawUrl.length > MAX_TARGET_URL_LENGTH
+    rawUrl.length > MAX_TARGET_URL_LENGTH ||
+    rawUrl.includes('\\') ||
+    rawUrl.includes('#')
   ) {
     throw new AppError(
       'VALIDATION_ERROR',
@@ -2280,6 +2313,17 @@ function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean })
     throw new AppError(
       'VALIDATION_ERROR',
       'Trigger "target_url" must not contain embedded credentials',
+      { field: 'target_url' },
+    );
+  }
+
+  if (
+    options?.allowPrivateTargets !== true &&
+    isDisallowedPrivateOrLocalHostname(parsed.hostname)
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Trigger "target_url" points to a disallowed private or internal host',
       { field: 'target_url' },
     );
   }

@@ -406,6 +406,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         triggersPollIntervalMs: 250,
         triggersStaleLockMs: 5000,
         triggersMaxChainDepth: 3,
+        triggersAllowPrivateTargets: true,
         logRequests: false,
       },
       mailer: testMailer,
@@ -1918,6 +1919,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           triggersWorkerEnabled: true,
           triggersPollIntervalMs: 100,
           triggersMaxChainDepth: 2,
+          triggersAllowPrivateTargets: true,
           logRequests: false,
         },
       });

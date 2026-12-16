@@ -129,8 +129,8 @@ const TRIGGER_SORT_FIELDS: readonly CollectionSortField[] = [
   { id: 'enabled', label: 'Enabled', kind: 'alpha' },
 ];
 
-function formatJsonBlock(value: Record<string, unknown> | null): string {
-  if (!value) {
+function formatJsonBlock(value: unknown): string {
+  if (value === null || value === undefined) {
     return '—';
   }
   try {
