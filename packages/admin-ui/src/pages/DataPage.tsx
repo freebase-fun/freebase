@@ -34,14 +34,12 @@ import { queryKeys } from '../api/query-keys';
 import { deleteTable, fetchSchema, renameTable } from '../api/schema';
 import type { SystemFileRecord, SystemUserRecord } from '../api/types';
 import { FileQuickPreview } from '../components/displays/FileQuickPreview';
-import { CreateUserModal } from '../components/inputs/CreateUserModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
-import { CreateFileModal } from '../components/widgets/CreateFileModal';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
 import { ErdTableEditorModal } from '../components/widgets/ErdTableEditorModal';
-import { FileMetadataForm } from '../components/widgets/FileMetadataForm';
-import { UsersWorkspaceWidget } from '../components/widgets/UsersWorkspaceWidget';
+import { FileDataItemInspector } from '../components/widgets/FileDataItemInspector';
+import { UserDataItemInspector } from '../components/widgets/UserDataItemInspector';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 import { useNotificationsStore } from '../state/notifications-store';
 import { useUiStore } from '../state/ui-store';
@@ -119,8 +117,6 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
   const [pendingDeleteTable, setPendingDeleteTable] = useState<string | null>(null);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [createFileOpen, setCreateFileOpen] = useState(false);
-  const [createUserOpen, setCreateUserOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<SystemFileRecord | null>(null);
   const [overlayDownloading, setOverlayDownloading] = useState(false);
   const [overlayCopiedUrl, setOverlayCopiedUrl] = useState(false);
@@ -427,11 +423,18 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
     ? (drawerState.row as unknown as SystemUserRecord)
     : null;
 
-  const inspectorTitle = editingFile
-    ? editingFile.title?.trim() || editingFile.original_filename
-    : editingUser
-      ? (editingUser.email ?? editingUser.id.slice(0, 8))
-      : undefined;
+  const inspectorTitle =
+    drawerState?.mode === 'create'
+      ? activeTable?.name === 'system_files'
+        ? 'New file'
+        : activeTable?.name === 'system_users'
+          ? 'New user'
+          : undefined
+      : editingFile
+        ? editingFile.title?.trim() || editingFile.original_filename
+        : editingUser
+          ? (editingUser.email ?? editingUser.id.slice(0, 8))
+          : undefined;
 
   const focusOverlayNode = previewFile ? (
     <FocusPointOverlay
@@ -533,42 +536,41 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         ) : undefined
       }
       inspector={
-        editingFile ? (
-          <FileMetadataForm
-            file={editingFile}
-            onOpenPreview={() => setPreviewFile(editingFile)}
-            onUpdated={(updated) =>
-              setDrawerState({
-                mode: 'edit',
-                row: updated as unknown as Record<string, unknown>,
-              })
-            }
-            onDeleted={(deletedId) => {
-              setDrawerState(null);
-              if (previewFile?.id === deletedId) {
-                setPreviewFile(null);
-              }
-            }}
-          />
-        ) : editingUser ? (
-          <UsersWorkspaceWidget
-            user={editingUser}
-            isLoading={false}
-            onUserUpdated={(updated) =>
-              setDrawerState({
-                mode: 'edit',
-                row: updated as unknown as Record<string, unknown>,
-              })
-            }
-            onUserDeleted={() => setDrawerState(null)}
-          />
-        ) : drawerState && activeTable ? (
-          <DataRowFormDrawer
-            table={activeTable}
-            mode={drawerState.mode}
-            initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
-            onClose={() => setDrawerState(null)}
-          />
+        drawerState && activeTable ? (
+          activeTable.name === 'system_files' ? (
+            <FileDataItemInspector
+              table={activeTable}
+              mode={drawerState.mode}
+              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
+              onClose={() => setDrawerState(null)}
+              onSaved={(savedRow) => {
+                if (savedRow) setDrawerState({ mode: 'edit', row: savedRow });
+              }}
+              onDeleted={(deletedId) => {
+                setDrawerState(null);
+                if (previewFile?.id === deletedId) setPreviewFile(null);
+              }}
+              onOpenPreview={(file) => setPreviewFile(file)}
+            />
+          ) : activeTable.name === 'system_users' ? (
+            <UserDataItemInspector
+              table={activeTable}
+              mode={drawerState.mode}
+              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
+              onClose={() => setDrawerState(null)}
+              onSaved={(savedRow) => {
+                if (savedRow) setDrawerState({ mode: 'edit', row: savedRow });
+              }}
+              onDeleted={() => setDrawerState(null)}
+            />
+          ) : (
+            <DataRowFormDrawer
+              table={activeTable}
+              mode={drawerState.mode}
+              initialRow={drawerState.mode === 'edit' ? drawerState.row : undefined}
+              onClose={() => setDrawerState(null)}
+            />
+          )
         ) : undefined
       }
     >
@@ -583,15 +585,7 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
           onNavigateTable={(targetTable, targetFilter) =>
             onSelectTable(targetTable, targetFilter)
           }
-          onOpenCreateRow={() => {
-            if (activeTable.name === 'system_files') {
-              setCreateFileOpen(true);
-            } else if (activeTable.name === 'system_users') {
-              setCreateUserOpen(true);
-            } else {
-              setDrawerState({ mode: 'create' });
-            }
-          }}
+          onOpenCreateRow={() => setDrawerState({ mode: 'create' })}
           onOpenEditRow={(row) => setDrawerState({ mode: 'edit', row })}
           onOpenPreviewFile={(file) => setPreviewFile(file)}
           onCloseRowInspector={() =>
@@ -618,28 +612,6 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         }
         onCreated={(created) => {
           onSelectTable(created.name);
-        }}
-      />
-
-      <CreateFileModal
-        open={createFileOpen}
-        onOpenChange={setCreateFileOpen}
-        onCreated={(created) => {
-          setDrawerState({
-            mode: 'edit',
-            row: created as unknown as Record<string, unknown>,
-          });
-        }}
-      />
-
-      <CreateUserModal
-        open={createUserOpen}
-        onOpenChange={setCreateUserOpen}
-        onCreated={(created) => {
-          setDrawerState({
-            mode: 'edit',
-            row: created as unknown as Record<string, unknown>,
-          });
         }}
       />
 

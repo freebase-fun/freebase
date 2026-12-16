@@ -43,10 +43,7 @@ import type {
   TriggerRunAs,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
-import {
-  DataRowFormDrawer,
-  type DataRowFieldOverrideContext,
-} from './DataRowFormDrawer';
+import { DataRowFormDrawer, type DataRowFieldOverrideContext } from './DataRowFormDrawer';
 import { ItemDetailsWidget } from './ItemDetailsWidget';
 import styles from './WebhooksWorkspaceWidget.module.css';
 
@@ -482,8 +479,7 @@ export function WebhooksWorkspaceWidget({
     );
   }
 
-  const activeKind: TriggerKind =
-    mode === 'edit' && trigger ? trigger.kind : draftKind;
+  const activeKind: TriggerKind = mode === 'edit' && trigger ? trigger.kind : draftKind;
 
   const fieldOverrides: Record<
     string,
@@ -529,10 +525,7 @@ export function WebhooksWorkspaceWidget({
       return {
         ...ctx.defaultField,
         type: 'select',
-        value:
-          !ctx.isEditing && !currentVal
-            ? ''
-            : currentVal || NULL_SELECT_SENTINEL,
+        value: !ctx.isEditing && !currentVal ? '' : currentVal || NULL_SELECT_SENTINEL,
         options: opts,
         onChange: (next) => {
           const val = String(next);
@@ -630,10 +623,7 @@ export function WebhooksWorkspaceWidget({
       return {
         ...ctx.defaultField,
         type: 'select',
-        value:
-          !ctx.isEditing && !currentVal
-            ? ''
-            : currentVal || NULL_SELECT_SENTINEL,
+        value: !ctx.isEditing && !currentVal ? '' : currentVal || NULL_SELECT_SENTINEL,
         options: opts,
         onChange: (next) => {
           const val = String(next);
@@ -645,9 +635,7 @@ export function WebhooksWorkspaceWidget({
     watch_columns: (ctx) => ({
       ...ctx.defaultField,
       type: 'text',
-      value: ctx.isEditing
-        ? watchColumnsText
-        : parseStringArray(ctx.value).join(', '),
+      value: ctx.isEditing ? watchColumnsText : parseStringArray(ctx.value).join(', '),
       placeholder: 'status, assignee_id (leave blank to watch all columns)',
       onChange: (next) => {
         const raw = typeof next === 'string' ? next : '';
@@ -660,10 +648,7 @@ export function WebhooksWorkspaceWidget({
     endpoint_mode: (ctx) => ({
       ...ctx.defaultField,
       type: 'select',
-      value:
-        typeof ctx.value === 'string' && ctx.value.length > 0
-          ? ctx.value
-          : 'async',
+      value: typeof ctx.value === 'string' && ctx.value.length > 0 ? ctx.value : 'async',
       options: ENDPOINT_MODE_OPTIONS,
       onChange: (next) => ctx.setValue(String(next)),
     }),
@@ -671,10 +656,7 @@ export function WebhooksWorkspaceWidget({
     endpoint_auth: (ctx) => ({
       ...ctx.defaultField,
       type: 'select',
-      value:
-        typeof ctx.value === 'string' && ctx.value.length > 0
-          ? ctx.value
-          : 'policy',
+      value: typeof ctx.value === 'string' && ctx.value.length > 0 ? ctx.value : 'policy',
       options: ENDPOINT_AUTH_OPTIONS,
       onChange: (next) => ctx.setValue(String(next)),
     }),
@@ -932,9 +914,7 @@ export function WebhooksWorkspaceWidget({
         useNotificationsStore.getState().pushNotification({
           id: 'trigger-delete',
           variant: 'info',
-          message: trigger
-            ? `Deleted trigger "${trigger.name}".`
-            : 'Deleted trigger.',
+          message: trigger ? `Deleted trigger "${trigger.name}".` : 'Deleted trigger.',
         });
         onTriggerDeleted(deletedId);
       }}
