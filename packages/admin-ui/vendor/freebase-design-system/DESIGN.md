@@ -1,7 +1,7 @@
 ---
 version: "0.1.0"
 name: "Freebase Design System"
-description: "Portable UI contract and authoring rules for Freebase interfaces (humans and coding agents)."
+description: "UI contract and authoring rules for Freebase interfaces."
 taxonomy: "L1-L5 (shells -> containers -> widgets -> inputs/displays -> primitives)"
 styling: "CSS Modules + CSS custom properties (src/styles/tokens.css)"
 icons: "lucide-react"
@@ -10,40 +10,45 @@ componentIndex: "COMPONENTS.md"
 
 # Freebase UI Contract
 
-> **Operating Rule:** The design system *is* the visual direction. Do not invent custom styling frameworks, utility classes, or one-off widgets when an L1–L5 component already covers the job. Deviating from the design system is a failure mode.
+> The design system is the visual direction. Don't invent custom styles or one-off widgets when an L1–L5 component already does the job.
 
 ---
 
-## 1. Behavioral UX Contract
+## 1. UX Rules
 
-Every screen and widget must follow these interaction rules:
+Every screen and widget follows these rules:
 
-- **Avoid hiding controls or fields — render them visible and inert by default.**
-  - When an action or field is unavailable or read-only in the current state, render it disabled/inert rather than popping it in and out of the layout; use placeholder values on inert fields when required.
-- **One composable component across Create, Read, and Update.**
-  - Reuse one component across all entities (just like sidebars and tables) instead of rebuilding per-feature forms.
-- **One button per action on screen.**
-  - Never render two buttons that trigger the same action (for example, two "+ Create item" buttons in a header and an empty state or sidebar).
-- **Default to icon buttons.**
-  - Prefer `IconButton` (with a clear `aria-label` and tooltip where helpful) over text buttons wherever possible.
-- **Collapse tightly related actions into one streamlined flow.**
-  - **Joined toolbar units:** Group related browsing controls into one cohesive bar (like `CollectionControls` combining search + filter + sort).
-  - **In-place mode flips:** Swap controls in place for edit flows (like an edit icon flipping into cancel + save right in the card header).
-  - **Direct click-to-popover menus:** For quick multi-option choices, let the user click the cell/trigger directly to open a compact `Popover` menu (like clicking a permission cell to pick All Access / No Access / Use Custom…).
-- **Reuse before inventing.**
-  - Always check `COMPONENTS.md` and existing L1–L5 widgets/hierarchies before creating a new component.
+- **Keep controls and fields visible**
+  - Don't pop buttons or fields in and out.
+  - Render unavailable or read-only ones as disabled/inert.
+  - Use placeholder values on inert fields when needed.
+- **One component across Create, Read, and Update**
+  - Reuse one composable component across every entity.
+  - Same idea as sidebars and tables — no per-feature rebuilds.
+- **One button per action**
+  - Never show two triggers for the same action.
+  - Example: no "+ Create" in both the header and empty state.
+- **Icon buttons by default**
+  - Prefer icon buttons over text buttons.
+  - Always include an accessible label and tooltip.
+- **Keep related actions tight**
+  - Group browsing controls into one bar (search, filter, sort).
+  - Flip controls in place for edit flows (edit swaps to cancel + save).
+  - Open compact popovers directly on click for quick choices.
+- **Reuse before building**
+  - Check COMPONENTS.md before creating anything new.
 
 ---
 
-## 2. Architecture & Composition (L1–L5)
+## 2. Layering (L1–L5)
 
-Strict top-down dependency hierarchy (enforced by ESLint `boundaries/element-types`):
+Strict top-down imports (enforced by ESLint):
 
-`L1 Shell` → `L2 Container` → `L3 Widget` → `L4 Part (inputs/ | displays/)` → `L5 Primitive`
+L1 Shell → L2 Container → L3 Widget → L4 Part (inputs / displays) → L5 Primitive
 
-- Deeper layers must never import from shallower layers.
-- L5 `primitives/` must remain domain-agnostic (zero knowledge of tables, policies, users, or routes).
-- Every component is a co-located pair: `ComponentName.tsx` + `ComponentName.module.css`.
+- Deeper layers never import from shallower ones.
+- Primitives stay generic — zero knowledge of tables, users, or routes.
+- Every component ships as a pair: ComponentName.tsx + ComponentName.module.css.
 
 ---
 
@@ -51,18 +56,17 @@ Strict top-down dependency hierarchy (enforced by ESLint `boundaries/element-typ
 
 Source of truth: `src/styles/tokens.css` and `src/styles/themes.ts`.
 
-- **Always reference CSS custom properties** (`var(--fg-default)`, `var(--bg-surface)`, `var(--space-sm)`, `var(--radius-md)`, `var(--border-default)`, etc.).
-- **Never hardcode hex, `rgb()`, or `rgba()` values** in component CSS (enforced by Stylelint).
-- **Never use Tailwind, Shadcn, Radix, or inline `style={{ ... }}` overrides** for static layout/styling.
-- **Combine CSS Module classes** with `[styles.root, active && styles.active].filter(Boolean).join(" ")`.
+- Always use design tokens (`var(--fg-default)`, `var(--space-sm)`, etc.).
+- Never hardcode hex, rgb, or rgba colors (enforced by Stylelint).
+- No Tailwind, Shadcn, Radix, or inline style overrides for static layout.
+- Join CSS module classes cleanly with `.filter(Boolean).join(" ")`.
 
 ---
 
-## 4. Agent Authoring Loop
+## 4. Before You Ship UI
 
-Before writing or editing UI code:
-
-1. **Check the index:** Read `COMPONENTS.md` to see which L1–L5 components already exist.
-2. **Match an existing pattern:** Inspect a similar widget or part before creating anything new.
-3. **Compose with L5 primitives:** Use `IconButton`, `Button`, `Input`, `Select`, `Textarea`, `Popover`, `DropdownMenu`, `Dialog`, `Card` — not raw `<button>`, `<input>`, `<select>`, or `<textarea>` tags.
-4. **Verify before finishing:** Run lint, stylelint, and typecheck, then check your diff against Section 1 (no popping buttons or fields, no duplicate actions, icon-first, collapsed flows, no reinvented components).
+- Check COMPONENTS.md to see what already exists.
+- Match an existing widget or part before inventing a pattern.
+- Compose with L5 primitives — never raw HTML button, input, select, or textarea tags.
+- Run lint, stylelint, and typecheck.
+- Sanity-check your diff against Section 1.
