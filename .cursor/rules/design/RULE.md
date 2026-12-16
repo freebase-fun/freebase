@@ -16,4 +16,4 @@ The Freebase Design System *is* the visual direction. Before creating or editing
 
 - Every table (app and `system_`) renders Create, View, and Edit through the single schema-driven Data Item inspector, using small per-table extension slots for extras (field overrides, hero/header actions, extra cards, custom submit hooks) rather than rebuilding per-table forms.
 - Render every column the API returns for the caller — never hide columns on the frontend (only write-only secret hashes that the API never returns are omitted).
-- Auto-generated / server-managed fields stay visible and inert on Create using symbolic placeholders (`$UUID`, `$NOW`, `$AUTO`) and are never sent in `POST`/`PATCH` payloads.
+- Auto-generated / server-managed fields stay visible and inert on Create showing `Auto-generated` (keep `$` reserved for real Freebase runtime/DDL variables like `$USER_ID`, `$NOW`, `$UUID`) and are never sent in `POST`/`PATCH` payloads.

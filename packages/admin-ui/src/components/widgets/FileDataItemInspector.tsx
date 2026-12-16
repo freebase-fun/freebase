@@ -316,8 +316,8 @@ export function FileDataItemInspector({
   for (const colName of CREATE_AUTO_COLUMNS) {
     createFieldOverrides[colName] = ({ defaultField }) => ({
       ...defaultField,
-      value: '$AUTO',
-      placeholder: '$AUTO',
+      value: 'Auto-generated',
+      placeholder: 'Auto-generated',
       readOnly: true,
     });
   }
