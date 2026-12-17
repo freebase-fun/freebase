@@ -46,12 +46,132 @@ import styles from './SchemaCanvasWidget.module.css';
 export { buildErdColumns };
 
 const NODE_WIDTH = 580;
+const NODE_COLLISION_MARGIN = 28;
 
 function estimateNodeHeight(table: ManagedTableMetadata): number {
   const headerHeight = 52;
   const rowsHeight = Math.max(1, table.columns.length) * 44;
   const indexesBarHeight = 44;
   return headerHeight + rowsHeight + indexesBarHeight;
+}
+
+interface CollisionBox {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function getNodeBox(node: ErdTableFlowNode): CollisionBox {
+  const width = node.measured?.width ?? node.width ?? NODE_WIDTH;
+  const height =
+    node.measured?.height ?? node.height ?? estimateNodeHeight(node.data.table);
+  return {
+    id: node.id,
+    x: node.position.x,
+    y: node.position.y,
+    width,
+    height,
+  };
+}
+
+function resolveNodeCollisions(
+  nodes: ErdTableFlowNode[],
+  options: {
+    margin?: number;
+    maxIterations?: number;
+    pinnedNodeId?: string;
+  } = {},
+): ErdTableFlowNode[] {
+  if (nodes.length < 2) {
+    return nodes;
+  }
+
+  const margin = options.margin ?? NODE_COLLISION_MARGIN;
+  const maxIterations = options.maxIterations ?? 40;
+  const pinnedNodeId = options.pinnedNodeId;
+
+  const boxes = nodes.map(getNodeBox);
+  let anyMoved = false;
+
+  for (let iter = 0; iter < maxIterations; iter++) {
+    let movedThisPass = false;
+
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+
+        const aCx = a.x + a.width / 2;
+        const aCy = a.y + a.height / 2;
+        const bCx = b.x + b.width / 2;
+        const bCy = b.y + b.height / 2;
+
+        const dx = bCx - aCx;
+        const dy = bCy - aCy;
+
+        const minDistX = (a.width + b.width) / 2 + margin;
+        const minDistY = (a.height + b.height) / 2 + margin;
+
+        const overlapX = minDistX - Math.abs(dx);
+        const overlapY = minDistY - Math.abs(dy);
+
+        if (overlapX <= 0 || overlapY <= 0) {
+          continue;
+        }
+
+        movedThisPass = true;
+        anyMoved = true;
+
+        const aPinned = a.id === pinnedNodeId;
+        const bPinned = b.id === pinnedNodeId;
+
+        if (overlapX < overlapY) {
+          const dir = dx >= 0 ? 1 : -1;
+          if (aPinned && !bPinned) {
+            b.x += dir * overlapX;
+          } else if (bPinned && !aPinned) {
+            a.x -= dir * overlapX;
+          } else {
+            const half = overlapX / 2;
+            a.x -= dir * half;
+            b.x += dir * half;
+          }
+        } else {
+          const dir = dy >= 0 ? 1 : -1;
+          if (aPinned && !bPinned) {
+            b.y += dir * overlapY;
+          } else if (bPinned && !aPinned) {
+            a.y -= dir * overlapY;
+          } else {
+            const half = overlapY / 2;
+            a.y -= dir * half;
+            b.y += dir * half;
+          }
+        }
+      }
+    }
+
+    if (!movedThisPass) {
+      break;
+    }
+  }
+
+  if (!anyMoved) {
+    return nodes;
+  }
+
+  return nodes.map((node, index) => {
+    const box = boxes[index];
+    if (box.x === node.position.x && box.y === node.position.y) {
+      return node;
+    }
+    return {
+      ...node,
+      position: { x: box.x, y: box.y },
+    };
+  });
 }
 
 function computeDagrePositions(
@@ -295,7 +415,6 @@ function SchemaCanvasInner({
 }: SchemaCanvasWidgetProps) {
   const reactFlow = useReactFlow();
   const erdPositions = useUiStore((s) => s.erdPositions);
-  const setErdPosition = useUiStore((s) => s.setErdPosition);
   const setErdPositions = useUiStore((s) => s.setErdPositions);
   const renameErdPosition = useUiStore((s) => s.renameErdPosition);
   const removeErdPosition = useUiStore((s) => s.removeErdPosition);
@@ -537,19 +656,79 @@ function SchemaCanvasInner({
 
   const [nodes, setNodes, onNodesChange] = useNodesState<ErdTableFlowNode>(computedNodes);
 
+  const handleNodesChange: typeof onNodesChange = useCallback(
+    (changes) => {
+      onNodesChange(changes);
+      const resized = changes.find(
+        (c) => c.type === 'dimensions' && c.dimensions != null,
+      );
+      if (resized && resized.type === 'dimensions') {
+        const resizedId = resized.id;
+        setNodes((current) =>
+          resolveNodeCollisions(current, { pinnedNodeId: resizedId }),
+        );
+      }
+    },
+    [onNodesChange, setNodes],
+  );
+
+  const handleNodeDrag = useCallback(
+    (_event: unknown, draggedNode: ErdTableFlowNode) => {
+      setNodes((current) =>
+        resolveNodeCollisions(
+          current.map((n) =>
+            n.id === draggedNode.id ? { ...n, position: draggedNode.position } : n,
+          ),
+          { pinnedNodeId: draggedNode.id },
+        ),
+      );
+    },
+    [setNodes],
+  );
+
+  const handleNodeDragStop = useCallback(
+    (_event: unknown, draggedNode: ErdTableFlowNode) => {
+      setNodes((current) => {
+        const resolved = resolveNodeCollisions(
+          current.map((n) =>
+            n.id === draggedNode.id ? { ...n, position: draggedNode.position } : n,
+          ),
+          { pinnedNodeId: draggedNode.id },
+        );
+        const nextPositions: Record<string, NodePosition> = { ...erdPositions };
+        for (const n of resolved) {
+          nextPositions[n.id] = {
+            x: Math.round(n.position.x),
+            y: Math.round(n.position.y),
+          };
+        }
+        setErdPositions(nextPositions);
+        return resolved;
+      });
+    },
+    [erdPositions, setErdPositions, setNodes],
+  );
+
   useEffect(() => {
     setNodes((prevNodes) => {
       const prevById = new Map(prevNodes.map((n) => [n.id, n]));
-      return computedNodes.map((next) => {
+      const merged = computedNodes.map((next) => {
         const existing = prevById.get(next.id);
         return existing?.width != null || existing?.style?.width != null
           ? {
               ...next,
               width: existing.width,
               style: existing.style,
+              measured: existing.measured,
             }
-          : next;
+          : existing?.measured
+            ? {
+                ...next,
+                measured: existing.measured,
+              }
+            : next;
       });
+      return resolveNodeCollisions(merged);
     });
   }, [computedNodes, setNodes]);
 
@@ -729,7 +908,7 @@ function SchemaCanvasInner({
           nodes={nodes}
           edges={edges}
           nodeTypes={NODE_TYPES}
-          onNodesChange={onNodesChange}
+          onNodesChange={handleNodesChange}
           onBeforeDelete={handleBeforeDelete}
           onNodeClick={(_event, node) => {
             onSelectTable(node.id);
@@ -737,12 +916,8 @@ function SchemaCanvasInner({
           onPaneClick={() => {
             onSelectTable(undefined);
           }}
-          onNodeDragStop={(_event, node) => {
-            setErdPosition(node.id, {
-              x: Math.round(node.position.x),
-              y: Math.round(node.position.y),
-            });
-          }}
+          onNodeDrag={handleNodeDrag}
+          onNodeDragStop={handleNodeDragStop}
           onConnect={handleConnect}
           elevateEdgesOnSelect={false}
           fitView

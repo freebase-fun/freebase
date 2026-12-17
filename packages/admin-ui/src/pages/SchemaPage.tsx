@@ -185,40 +185,6 @@ export function SchemaPage({
     onSelectTable,
   ]);
 
-  // Visible tables on ERD canvas:
-  // all app tables + selected table (if system) + any system_* table referenced by a visible FK or relation
-  const visibleCanvasTables = useMemo<ManagedTableMetadata[]>(() => {
-    const baseSet = new Set<string>();
-    for (const t of allTables) {
-      if (!t.isSystem || t.name === selectedTableName) {
-        baseSet.add(t.name);
-      }
-    }
-
-    // Pull in any system_* table referenced by a visible table's FK or relation
-    const referencedNames = new Set<string>();
-    for (const t of allTables) {
-      if (!baseSet.has(t.name)) {
-        continue;
-      }
-      for (const fk of t.foreignKeys) {
-        referencedNames.add(fk.referencedTable);
-      }
-      for (const rel of t.relations) {
-        if (rel.kind === 'polymorphic') {
-          for (const allowed of rel.allowedTables) {
-            referencedNames.add(allowed);
-          }
-        } else if (rel.kind === 'many-to-many') {
-          referencedNames.add(rel.targetTable);
-          referencedNames.add(rel.junctionTable);
-        }
-      }
-    }
-
-    return allTables.filter((t) => baseSet.has(t.name) || referencedNames.has(t.name));
-  }, [allTables, selectedTableName]);
-
   const handleCanvasSelectTable = useCallback(
     (nextTable: string | undefined) => {
       onSelectTable(nextTable);
@@ -448,7 +414,7 @@ export function SchemaPage({
         }}
       >
         <SchemaCanvasWidget
-          visibleTables={visibleCanvasTables}
+          visibleTables={allTables}
           isLoading={schemaQuery.isLoading}
           loadError={loadErrorMessage}
           onRetry={() => void schemaQuery.refetch()}
