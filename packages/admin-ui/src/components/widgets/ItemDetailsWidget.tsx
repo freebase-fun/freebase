@@ -59,10 +59,7 @@ export interface ItemDetailsWidgetProps {
   saveDisabled?: boolean;
   /** Called when clicking the green check in Form Edit mode. Return false to stay in edit mode. */
   onSave?:
-    | (() => Promise<boolean>)
-    | (() => Promise<void>)
-    | (() => boolean)
-    | (() => void);
+    (() => Promise<boolean>) | (() => Promise<void>) | (() => boolean) | (() => void);
   /** Called when discarding edits (clicking cancel X). */
   onDiscard?: () => void;
   /** Optional schema validator for Raw JSON edit mode. Return an error message string if invalid. */
@@ -279,18 +276,10 @@ export function ItemDetailsWidget({
 
   const isSaveButtonDisabled =
     isSaving ||
-    (view === 'json'
-      ? !canEditJson || Boolean(jsonValidation.error)
-      : saveDisabled);
+    (view === 'json' ? !canEditJson || Boolean(jsonValidation.error) : saveDisabled);
 
   const isViewToggleDisabled = Boolean(customBody) || !hasJsonView;
   const isEditModeActive = isEditing && canEdit && !customBody;
-  const saveTooltip =
-    view === 'json' && jsonValidation.error
-      ? jsonValidation.error
-      : view === 'json' && !canEditJson
-        ? 'Raw JSON editing is read-only for this item'
-        : 'Save changes';
 
   const rootClassName = [styles.root, className].filter(Boolean).join(' ');
   const hasItemContent = Boolean(
@@ -305,9 +294,7 @@ export function ItemDetailsWidget({
           <div className={styles.topBar}>
             <div className={styles.topBarStart}>
               <div
-                className={
-                  isViewToggleDisabled ? styles.viewToggleDisabled : undefined
-                }
+                className={isViewToggleDisabled ? styles.viewToggleDisabled : undefined}
                 aria-disabled={isViewToggleDisabled || undefined}
               >
                 <ViewModeToggle
@@ -343,20 +330,16 @@ export function ItemDetailsWidget({
                       onClick={handleCancelEdit}
                     />
                   ) : null}
-                  <Tooltip content={saveTooltip}>
-                    <span className={styles.saveBtnWrap}>
-                      <IconButton
-                        icon={isSaving ? 'loader' : 'check'}
-                        size="sm"
-                        variant="default"
-                        disabled={isSaveButtonDisabled}
-                        label="Save changes"
-                        onClick={() => {
-                          void handleConfirmSave();
-                        }}
-                      />
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    icon={isSaving ? 'loader' : 'check'}
+                    size="sm"
+                    variant="default"
+                    disabled={isSaveButtonDisabled}
+                    label="Save changes"
+                    onClick={() => {
+                      void handleConfirmSave();
+                    }}
+                  />
                 </>
               ) : (
                 <IconButton
@@ -370,33 +353,23 @@ export function ItemDetailsWidget({
               )}
 
               {onDelete ? (
-                <Tooltip
-                  content={
+                <IconButton
+                  icon="trash-2"
+                  size="sm"
+                  variant="ghost"
+                  disabled={deleteDisabled || isSaving}
+                  label={
                     deleteDisabled && deleteDisabledReason
                       ? deleteDisabledReason
                       : 'Delete item'
                   }
-                >
-                  <IconButton
-                    icon="trash-2"
-                    size="sm"
-                    variant="ghost"
-                    disabled={deleteDisabled || isSaving}
-                    label={
-                      deleteDisabled && deleteDisabledReason
-                        ? deleteDisabledReason
-                        : 'Delete item'
-                    }
-                    onClick={() => setDeleteDialogOpen(true)}
-                  />
-                </Tooltip>
+                  onClick={() => setDeleteDialogOpen(true)}
+                />
               ) : null}
             </div>
           </div>
 
-          {hero != null && !customBody ? (
-            <div className={styles.hero}>{hero}</div>
-          ) : null}
+          {hero != null && !customBody ? <div className={styles.hero}>{hero}</div> : null}
         </section>
 
         {notices != null ? <div className={styles.notices}>{notices}</div> : null}

@@ -1,12 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { FormField } from "../inputs/FormField";
 import { InputBoolean } from "../inputs/InputBoolean";
+import { InputDatetime } from "../inputs/InputDatetime";
 import { Button } from "../primitives/Button";
 import { Chip } from "../primitives/Chip";
-import { Icon } from "../primitives/Icon";
+import { FieldShell, type FieldShellState } from "../primitives/FieldShell";
+import { IconButton } from "../primitives/IconButton";
 import { Input } from "../primitives/Input";
 import { Select, type SelectOption } from "../primitives/Select";
-import { Text } from "../primitives/Text";
 import { Textarea } from "../primitives/Textarea";
+import { Tooltip } from "../primitives/Tooltip";
 import styles from "./RecordFormWidget.module.css";
 
 export type RecordFieldType =
@@ -14,6 +17,8 @@ export type RecordFieldType =
   | "email"
   | "password"
   | "number"
+  | "date"
+  | "datetime"
   | "textarea"
   | "json"
   | "boolean"
@@ -57,10 +62,19 @@ export interface RecordFormWidgetProps {
   className?: string;
 }
 
-function CopyFieldButton({ text, label }: { text: string; label: string }) {
+function CopyFieldButton({
+  text,
+  label,
+  disabled = false,
+}: {
+  text: string;
+  label: string;
+  disabled?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
+    if (!text || disabled) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -71,17 +85,18 @@ function CopyFieldButton({ text, label }: { text: string; label: string }) {
   };
 
   return (
-    <button
-      type="button"
-      className={styles.copyBtn}
-      aria-label={`Copy ${label}`}
-      title={copied ? "Copied" : `Copy ${label}`}
-      onClick={() => {
-        void handleCopy();
-      }}
-    >
-      <Icon name={copied ? "check" : "copy"} size={12} />
-    </button>
+    <Tooltip content={copied ? "Copied" : `Copy ${label}`} side="top">
+      <IconButton
+        icon={copied ? "check" : "copy"}
+        size="xs"
+        variant="ghost"
+        disabled={disabled || !text}
+        label={`Copy ${label}`}
+        onClick={() => {
+          void handleCopy();
+        }}
+      />
+    </Tooltip>
   );
 }
 
@@ -120,12 +135,14 @@ export function RecordFormWidget({
         ? ""
         : String(field.value);
     const isDisabled = disabled || isSaving;
-    const readOnlyInputCls = isPermanentlyLocked
-      ? styles.inertInput
-      : styles.displayInput;
-    const readOnlyBoxCls = isPermanentlyLocked
-      ? styles.inertBox
-      : styles.displayBox;
+    const shellState: FieldShellState = isPermanentlyLocked
+      ? "inert"
+      : isFieldReadOnly
+        ? "readOnly"
+        : "editable";
+    const readOnlyTextareaCls = isPermanentlyLocked
+      ? styles.inertTextarea
+      : styles.displayTextarea;
 
     if (field.type === "custom" && field.render) {
       return field.render(isFieldReadOnly);
@@ -133,26 +150,50 @@ export function RecordFormWidget({
 
     if (field.type === "badge") {
       return (
-        <div className={readOnlyBoxCls} aria-readonly="true">
-          <Chip
-            label={strValue || "—"}
-            tone={field.badgeTone ?? "neutral"}
-            small
-            outlined
-          />
-          {field.copyable && strValue ? (
-            <CopyFieldButton text={strValue} label={field.label} />
-          ) : null}
-        </div>
+        <FieldShell
+          small
+          state={isPermanentlyLocked ? "inert" : "readOnly"}
+          ariaReadOnly
+          actions={
+            field.copyable ? (
+              <CopyFieldButton text={strValue} label={field.label} />
+            ) : undefined
+          }
+        >
+          <span className={styles.shellInner}>
+            <Chip
+              label={strValue || "—"}
+              tone={field.badgeTone ?? "neutral"}
+              small
+              outlined
+            />
+          </span>
+        </FieldShell>
       );
     }
 
     if (field.type === "boolean") {
+      if (isFieldReadOnly) {
+        return (
+          <FieldShell small state={shellState} ariaReadOnly>
+            <span className={styles.shellInner}>
+              <InputBoolean
+                checked={Boolean(field.value)}
+                disabled
+                label={
+                  field.booleanLabel ?? (field.value ? "Enabled" : "Disabled")
+                }
+                onChange={(next) => field.onChange?.(next)}
+              />
+            </span>
+          </FieldShell>
+        );
+      }
       return (
-        <div className={isFieldReadOnly ? readOnlyBoxCls : styles.boolBox}>
+        <div className={styles.boolBox}>
           <InputBoolean
             checked={Boolean(field.value)}
-            disabled={isFieldReadOnly || isDisabled}
+            disabled={isDisabled}
             label={field.booleanLabel ?? (field.value ? "Enabled" : "Disabled")}
             onChange={(next) => field.onChange?.(next)}
           />
@@ -167,7 +208,7 @@ export function RecordFormWidget({
           <Input
             id={fieldId}
             small
-            className={readOnlyInputCls}
+            state={shellState}
             value={matched?.label ?? strValue}
             placeholder="—"
             readOnly
@@ -185,11 +226,32 @@ export function RecordFormWidget({
       );
     }
 
+    if (field.type === "date" || field.type === "datetime") {
+      return (
+        <InputDatetime
+          id={fieldId}
+          small
+          type={field.type}
+          state={shellState}
+          value={strValue}
+          placeholder={isFieldReadOnly ? "—" : field.placeholder}
+          readOnly={isFieldReadOnly}
+          disabled={!isFieldReadOnly && isDisabled}
+          invalid={Boolean(field.error)}
+          onChange={(next) => {
+            if (!isFieldReadOnly) {
+              field.onChange?.(next);
+            }
+          }}
+        />
+      );
+    }
+
     if (field.type === "textarea" || field.type === "json") {
       const textareaCls = [
         styles.textarea,
         (field.mono || field.type === "json") && styles.mono,
-        isFieldReadOnly && readOnlyInputCls,
+        isFieldReadOnly && readOnlyTextareaCls,
       ]
         .filter(Boolean)
         .join(" ");
@@ -213,26 +275,21 @@ export function RecordFormWidget({
       );
     }
 
-    const inputCls = [
-      field.mono && styles.mono,
-      isFieldReadOnly && readOnlyInputCls,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
     return (
       <Input
         id={fieldId}
         small
         type={field.type}
-        className={inputCls || undefined}
+        state={shellState}
+        invalid={Boolean(field.error)}
+        className={field.mono ? styles.mono : undefined}
         value={strValue}
         placeholder={isFieldReadOnly ? "—" : field.placeholder}
         readOnly={isFieldReadOnly}
         disabled={!isFieldReadOnly && isDisabled}
         title={strValue || undefined}
-        suffix={
-          field.copyable && strValue ? (
+        actions={
+          field.copyable ? (
             <CopyFieldButton text={strValue} label={field.label} />
           ) : undefined
         }
@@ -257,38 +314,19 @@ export function RecordFormWidget({
             field.width === "half" ? styles.fieldHalf : styles.fieldFull;
 
           return (
-            <div key={field.name} className={fieldCls}>
-              <div className={styles.labelRow}>
-                <label htmlFor={`rf-${field.name}`} className={styles.label}>
-                  <Text preset="label-base" size="md" color="default" weight="semibold">
-                    {field.label}
-                  </Text>
-                </label>
-                {field.badge ? (
-                  <span className={styles.fieldBadge}>{field.badge}</span>
-                ) : null}
-                {field.meta ? (
-                  <span className={styles.fieldMeta}>{field.meta}</span>
-                ) : null}
-                {isPermanentlyLocked ? (
-                  <span
-                    className={styles.lockBadge}
-                    title="Read-only"
-                    aria-label="Read-only"
-                  >
-                    <Icon name="lock" size={11} />
-                  </span>
-                ) : null}
-              </div>
-
+            <FormField
+              key={field.name}
+              label={field.label}
+              htmlFor={`rf-${field.name}`}
+              badge={field.badge}
+              meta={field.meta}
+              locked={isPermanentlyLocked}
+              hint={field.hint}
+              error={field.error}
+              className={fieldCls}
+            >
               {renderControl(field, isFieldReadOnly, isPermanentlyLocked)}
-
-              {field.error ? (
-                <span className={styles.errorText}>{field.error}</span>
-              ) : field.hint ? (
-                <span className={styles.hintText}>{field.hint}</span>
-              ) : null}
-            </div>
+            </FormField>
           );
         })}
       </div>

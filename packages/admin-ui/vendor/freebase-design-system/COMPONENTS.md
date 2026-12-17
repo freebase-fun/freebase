@@ -125,6 +125,7 @@ Single-direction components that capture user input.
 - `FilterBar` (`inputs/FilterBar.tsx`)
 - `FilterBuilder` (`inputs/FilterBuilder.tsx`)
 - `FilterPanel` (`inputs/FilterPanel.tsx`)
+- `FormField` (`inputs/FormField.tsx`) — Composable form field wrapper that pairs a label row (optional type badge, metadata, and lock indicator) with any input control and hint or error text.
 - `InputAutocompleteApi` (`inputs/InputAutocompleteApi.tsx`)
 - `InputBlockEditor` (`inputs/InputBlockEditor.tsx`)
 - `InputBoolean` (`inputs/InputBoolean.tsx`)
@@ -305,6 +306,7 @@ Content-agnostic building blocks.
 - `DotIndicator` (`primitives/DotIndicator.tsx`)
 - `DropZone` (`primitives/DropZone.tsx`)
 - `DropdownMenu` (+ `DropdownItem`) (`primitives/DropdownMenu.tsx`)
+- `FieldShell` (`primitives/FieldShell.tsx`) — Shared visual shell for form controls, providing consistent height, border, focus ring, state styling (editable, readOnly, inert), and leading/action/suffix slots.
 - `GroupAccordion` (`primitives/GroupAccordion.tsx`)
 - `GroupDetail` (`primitives/GroupDetail.tsx`)
 - `GroupRaw` (`primitives/GroupRaw.tsx`)
@@ -347,4 +349,4 @@ Content-agnostic building blocks.
 - `WaveformCanvas` (`primitives/WaveformCanvas.tsx`)
 
 ---
-*Total indexed component files: 313. Run `npm run docs:components` after adding or renaming components.*
+*Total indexed component files: 315. Run `npm run docs:components` after adding or renaming components.*

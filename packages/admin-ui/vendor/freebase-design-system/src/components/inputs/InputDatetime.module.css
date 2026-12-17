@@ -1,3 +1,241 @@
-.wrapper {
-  font-family: var(--font-sans);
+.anchor {
+  display: block;
+  width: 100%;
+}
+
+.valueArea {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.valueText {
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  color: var(--fg-default);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.placeholderText {
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel {
+  padding: var(--space-sm);
+}
+
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.headerPickers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.headerPill {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.headerPill:hover {
+  background-color: var(--bg-highlight);
+}
+
+.headerPill:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.headerPillActive {
+  background-color: var(--bg-normal);
+}
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.choiceCell {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.choiceCell:hover {
+  background-color: var(--bg-highlight);
+}
+
+.choiceCell:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.weekday {
+  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-subdued);
+  padding: 2px 0;
+}
+
+.daysGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.emptyCell {
+  height: 28px;
+}
+
+.dayCell {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.dayCell:hover {
+  background-color: var(--bg-highlight);
+}
+
+.dayCell:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.dayToday {
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+}
+
+.daySelected,
+.daySelected:hover {
+  background-color: var(--interactive-bg);
+  color: var(--interactive-fg);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: none;
+}
+
+.timeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.timeControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timeSegment {
+  width: 40px;
+}
+
+.timeSegment input {
+  text-align: center;
+  padding: 0 4px;
+}
+
+.timeColon {
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  color: var(--fg-subdued);
+}
+
+.ampmToggle {
+  height: 32px;
+  width: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  color: var(--fg-default);
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ampmToggle:hover {
+  border-color: var(--fg-subdued);
+  background-color: var(--bg-highlight);
+}
+
+.ampmToggle:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--border-subtle);
 }

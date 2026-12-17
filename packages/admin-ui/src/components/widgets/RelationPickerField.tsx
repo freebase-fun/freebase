@@ -1,5 +1,6 @@
 import { Button } from '@ds/components/primitives/Button';
 import { Dialog } from '@ds/components/primitives/Dialog';
+import { FieldShell, type FieldShellState } from '@ds/components/primitives/FieldShell';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Input } from '@ds/components/primitives/Input';
@@ -492,49 +493,99 @@ export function RelationPickerField({
       ? Number(listQuery.data.meta.total_count)
       : undefined;
 
-  const fieldBarCls = [
-    styles.fieldBar,
-    permanentlyLocked
-      ? styles.fieldBarInert
-      : canInteract
-        ? styles.fieldBarEditable
-        : styles.fieldBarReadOnly,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const shellState: FieldShellState = permanentlyLocked
+    ? 'inert'
+    : canInteract
+      ? 'editable'
+      : 'readOnly';
+
+  const leadingThumb =
+    isFilesTable && selectedRow ? (
+      <span className={styles.inlineThumb}>
+        <FileThumbnail
+          file={selectedRow as unknown as SystemFileRecord}
+          size="sm"
+          fit="cover"
+        />
+      </span>
+    ) : isUsersTable && value ? (
+      <span className={styles.inlineThumb}>
+        <Icon name="user" size={12} />
+      </span>
+    ) : undefined;
+
+  const fieldActions = (
+    <>
+      <Tooltip content={`Browse ${referencedTable.name}`} side="top">
+        <IconButton
+          icon="search"
+          size="xs"
+          variant="ghost"
+          disabled={!canInteract}
+          label={`Select ${referencedTable.name}`}
+          onClick={handleOpenPicker}
+        />
+      </Tooltip>
+
+      <Tooltip
+        content={
+          value ? `Open in ${referencedTable.name}` : `No ${referencedTable.name} linked`
+        }
+        side="top"
+      >
+        <IconButton
+          icon="external-link"
+          size="xs"
+          variant="ghost"
+          disabled={!value || !onNavigateTable}
+          label={`Open related ${referencedTable.name} record`}
+          onClick={handleJumpToRecord}
+        />
+      </Tooltip>
+
+      <Tooltip content={copied ? 'Copied ID' : 'Copy raw ID'} side="top">
+        <IconButton
+          icon={copied ? 'check' : 'copy'}
+          size="xs"
+          variant="ghost"
+          disabled={!value}
+          label="Copy raw ID"
+          onClick={() => void handleCopyId()}
+        />
+      </Tooltip>
+
+      <Tooltip
+        content={nullable ? 'Clear relation' : 'Required field (cannot be cleared)'}
+        side="top"
+      >
+        <IconButton
+          icon="x"
+          size="xs"
+          variant="ghost"
+          disabled={!canInteract || !nullable || !value}
+          label="Clear relation"
+          onClick={() => onChange(null)}
+        />
+      </Tooltip>
+    </>
+  );
 
   return (
     <>
-      <div className={fieldBarCls}>
+      <FieldShell
+        small
+        state={shellState}
+        interactive={canInteract}
+        onTriggerClick={handleOpenPicker}
+        triggerLabel={`Select ${referencedTable.name} record`}
+        leading={leadingThumb}
+        actions={fieldActions}
+      >
         <div
-          className={[styles.triggerArea, canInteract && styles.triggerAreaInteractive]
+          className={[styles.valueArea, leadingThumb && styles.valueAreaWithLeading]
             .filter(Boolean)
             .join(' ')}
-          role={canInteract ? 'button' : undefined}
-          tabIndex={canInteract ? 0 : undefined}
-          aria-label={canInteract ? `Select ${referencedTable.name} record` : undefined}
-          onClick={handleOpenPicker}
-          onKeyDown={(e) => {
-            if (canInteract && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              handleOpenPicker();
-            }
-          }}
         >
-          {isFilesTable && selectedRow ? (
-            <span className={styles.inlineThumb}>
-              <FileThumbnail
-                file={selectedRow as unknown as SystemFileRecord}
-                size="sm"
-                fit="cover"
-              />
-            </span>
-          ) : isUsersTable && value ? (
-            <span className={styles.inlineThumb}>
-              <Icon name="user" size={12} />
-            </span>
-          ) : null}
-
           {value ? (
             <>
               <span className={styles.primaryLabel} title={selectedLabel}>
@@ -556,63 +607,7 @@ export function RelationPickerField({
             </span>
           )}
         </div>
-
-        <div className={styles.actions}>
-          <Tooltip content={`Browse ${referencedTable.name}`} side="top">
-            <IconButton
-              icon="search"
-              size="sm"
-              variant="ghost"
-              disabled={!canInteract}
-              label={`Select ${referencedTable.name}`}
-              onClick={handleOpenPicker}
-            />
-          </Tooltip>
-
-          <Tooltip
-            content={
-              value
-                ? `Open in ${referencedTable.name}`
-                : `No ${referencedTable.name} linked`
-            }
-            side="top"
-          >
-            <IconButton
-              icon="external-link"
-              size="sm"
-              variant="ghost"
-              disabled={!value || !onNavigateTable}
-              label={`Open related ${referencedTable.name} record`}
-              onClick={handleJumpToRecord}
-            />
-          </Tooltip>
-
-          <Tooltip content={copied ? 'Copied ID' : 'Copy raw ID'} side="top">
-            <IconButton
-              icon={copied ? 'check' : 'copy'}
-              size="sm"
-              variant="ghost"
-              disabled={!value}
-              label="Copy raw ID"
-              onClick={() => void handleCopyId()}
-            />
-          </Tooltip>
-
-          <Tooltip
-            content={nullable ? 'Clear relation' : 'Required field (cannot be cleared)'}
-            side="top"
-          >
-            <IconButton
-              icon="x"
-              size="sm"
-              variant="ghost"
-              disabled={!canInteract || !nullable || !value}
-              label="Clear relation"
-              onClick={() => onChange(null)}
-            />
-          </Tooltip>
-        </div>
-      </div>
+      </FieldShell>
 
       <Dialog
         open={pickerOpen}
