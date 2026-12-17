@@ -688,25 +688,28 @@ function SchemaCanvasInner({
 
   const handleNodeDragStop = useCallback(
     (_event: unknown, draggedNode: ErdTableFlowNode) => {
-      setNodes((current) => {
-        const resolved = resolveNodeCollisions(
-          current.map((n) =>
-            n.id === draggedNode.id ? { ...n, position: draggedNode.position } : n,
-          ),
-          { pinnedNodeId: draggedNode.id },
-        );
-        const nextPositions: Record<string, NodePosition> = { ...erdPositions };
-        for (const n of resolved) {
-          nextPositions[n.id] = {
-            x: Math.round(n.position.x),
-            y: Math.round(n.position.y),
-          };
-        }
-        setErdPositions(nextPositions);
-        return resolved;
-      });
+      const current = reactFlow.getNodes() as ErdTableFlowNode[];
+      const resolved = resolveNodeCollisions(
+        current.map((n) =>
+          n.id === draggedNode.id ? { ...n, position: draggedNode.position } : n,
+        ),
+        { pinnedNodeId: draggedNode.id },
+      );
+      const rounded = resolved.map((n) => ({
+        ...n,
+        position: {
+          x: Math.round(n.position.x),
+          y: Math.round(n.position.y),
+        },
+      }));
+      const nextPositions: Record<string, NodePosition> = { ...erdPositions };
+      for (const n of rounded) {
+        nextPositions[n.id] = n.position;
+      }
+      setNodes(rounded);
+      setErdPositions(nextPositions);
     },
-    [erdPositions, setErdPositions, setNodes],
+    [erdPositions, reactFlow, setErdPositions, setNodes],
   );
 
   useEffect(() => {

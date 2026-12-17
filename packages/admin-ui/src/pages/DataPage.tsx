@@ -668,7 +668,7 @@ export function DataPage({ table, filter, onSelectTable, onOpenSchema }: DataPag
         initialRow={initialRow}
         closeOnSave={frame.kind === 'root'}
         onClose={handleFrameClose}
-        onSaved={frame.kind === 'pushed' ? handleFrameSaved : undefined}
+        onSaved={handleFrameSaved}
         onNavigateTable={handleNavigateTableFromInspector}
         onOpenRelationPicker={(req) => handleOpenRelationPicker(frame.id, req)}
       />

@@ -50,6 +50,12 @@ function parseValue(raw: string | undefined, type: "date" | "datetime" | "time")
     const [y, m, d] = trimmed.split("-").map(Number);
     return new Date(y, m - 1, d);
   }
+  if (type === "time" && /^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    const [h, m, s = 0] = trimmed.split(":").map(Number);
+    const d = new Date();
+    d.setHours(h, m, s, 0);
+    return d;
+  }
   const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }

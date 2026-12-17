@@ -393,6 +393,20 @@ function parseFieldDraftValue(
   return draft.textVal;
 }
 
+function valuesDiffer(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return false;
+  }
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    try {
+      return JSON.stringify(a) !== JSON.stringify(b);
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
 export function DataRowFormDrawer({
   table,
   mode,
@@ -662,7 +676,15 @@ export function DataRowFormDrawer({
       }
 
       if (onAfterSave) {
-        await onAfterSave(saved ?? initialRow ?? {});
+        try {
+          await onAfterSave(saved ?? initialRow ?? {});
+        } catch (afterErr) {
+          if (mode === 'create' && saved) {
+            await invalidateRelatedQueries();
+            onSaved?.(saved);
+          }
+          throw afterErr;
+        }
       }
 
       await invalidateRelatedQueries();
@@ -1144,7 +1166,7 @@ export function DataRowFormDrawer({
     }
     const patch: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(parsed)) {
-      if (writableColNames.has(key) && initialRow[key] !== val) {
+      if (writableColNames.has(key) && valuesDiffer(initialRow[key], val)) {
         patch[key] = val;
       }
     }
@@ -1171,8 +1193,14 @@ export function DataRowFormDrawer({
             : JSON.stringify(pkVal);
         saved = await updateRecord(table.routePath, pkId, patch);
       }
+      if (onAfterSave) {
+        await onAfterSave(saved);
+      }
       await invalidateRelatedQueries();
       onSaved?.(saved);
+      if (closeOnSave) {
+        onClose();
+      }
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save JSON changes.');

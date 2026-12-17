@@ -27,11 +27,13 @@ import { fetchSchema } from '../api/schema';
 import type { ManagedTableMetadata } from '../api/types';
 import { SchemaInspectorPane } from '../components/displays/SchemaInspectorPane';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
+import { FileDataItemInspector } from '../components/widgets/FileDataItemInspector';
 import { SchemaRelationshipModal } from '../components/inputs/SchemaRelationshipModal';
 import { ErdTableEditorModal } from '../components/widgets/ErdTableEditorModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { SchemaCanvasWidget } from '../components/widgets/SchemaCanvasWidget';
+import { UserDataItemInspector } from '../components/widgets/UserDataItemInspector';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 
 export interface SchemaPageProps {
@@ -384,16 +386,73 @@ export function SchemaPage({
         inspectorPanels={
           isRowDrawerActive && overlayTable && rowDrawerState
             ? {
-                row: (
-                  <DataRowFormDrawer
-                    table={overlayTable}
-                    mode={rowDrawerState.mode}
-                    initialRow={
-                      rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
-                    }
-                    onClose={() => setRowDrawerState(null)}
-                  />
-                ),
+                row:
+                  overlayTable.name === 'system_files' ? (
+                    <FileDataItemInspector
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onDeleted={() => setRowDrawerState(null)}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ) : overlayTable.name === 'system_users' ? (
+                    <UserDataItemInspector
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onDeleted={() => setRowDrawerState(null)}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ) : (
+                    <DataRowFormDrawer
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ),
               }
             : selectedTable && inspectorNode
               ? { details: inspectorNode }

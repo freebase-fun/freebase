@@ -205,12 +205,25 @@ export function FileDataItemInspector({
       }
     }
 
+    setPickedFile(null);
+
     let finalRow: Record<string, unknown> = created;
     if (Object.keys(extraCols).length > 0) {
-      finalRow = await updateRecord(table.routePath, created.id, extraCols);
+      try {
+        finalRow = await updateRecord(table.routePath, created.id, extraCols);
+      } catch (err) {
+        useNotificationsStore.getState().pushNotification({
+          id: 'file-create-partial',
+          variant: 'warning',
+          message:
+            err instanceof Error
+              ? `File uploaded, but saving extra fields failed: ${err.message}`
+              : 'File uploaded, but saving extra fields failed. Retry Save to update.',
+        });
+        return created;
+      }
     }
 
-    setPickedFile(null);
     useNotificationsStore.getState().pushNotification({
       id: 'file-create',
       variant: 'info',
