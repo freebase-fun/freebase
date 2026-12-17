@@ -1,5 +1,6 @@
 import * as dagre from '@dagrejs/dagre';
 import { Button } from '@ds/components/primitives/Button';
+import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
 import { Spinner } from '@ds/components/primitives/Spinner';
@@ -30,7 +31,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { refreshSchema } from '../../api/schema';
+import { deleteTable, refreshSchema } from '../../api/schema';
 import type { ManagedColumnMetadata, ManagedTableMetadata } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
 import { useUiStore, type NodePosition } from '../../state/ui-store';
@@ -276,6 +277,7 @@ export interface SchemaCanvasWidgetProps {
     sourceColumn?: string,
   ) => void;
   onSchemaChanged: () => Promise<void>;
+  onTableDeleted?: (tableName: string) => void;
 }
 
 function SchemaCanvasInner({
@@ -289,14 +291,18 @@ function SchemaCanvasInner({
   onOpenTableData,
   onOpenRelationshipModal,
   onSchemaChanged,
+  onTableDeleted,
 }: SchemaCanvasWidgetProps) {
   const reactFlow = useReactFlow();
   const erdPositions = useUiStore((s) => s.erdPositions);
   const setErdPosition = useUiStore((s) => s.setErdPosition);
   const setErdPositions = useUiStore((s) => s.setErdPositions);
   const renameErdPosition = useUiStore((s) => s.renameErdPosition);
+  const removeErdPosition = useUiStore((s) => s.removeErdPosition);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [pendingDeleteTable, setPendingDeleteTable] =
+    useState<ManagedTableMetadata | null>(null);
 
   const reportSchemaError = useCallback((message: string) => {
     useNotificationsStore.getState().pushNotification({
@@ -575,6 +581,41 @@ function SchemaCanvasInner({
     });
   };
 
+  const handleBeforeDelete = useCallback(
+    ({ nodes: nodesToDelete }: { nodes: ErdTableFlowNode[]; edges: Edge[] }) => {
+      if (nodesToDelete.length > 0) {
+        const targetTable = visibleTables.find((t) => t.name === nodesToDelete[0].id);
+        if (targetTable && !targetTable.isSystem && !targetTable.isView) {
+          setPendingDeleteTable(targetTable);
+        }
+      }
+      // Always return false so ReactFlow never fake-removes nodes locally;
+      // real removal happens after user confirms and Postgres drops the table.
+      return Promise.resolve(false);
+    },
+    [visibleTables],
+  );
+
+  const handleConfirmDeleteTable = async () => {
+    if (!pendingDeleteTable) {
+      return;
+    }
+    const droppedName = pendingDeleteTable.name;
+    clearSchemaError();
+    try {
+      await deleteTable(droppedName, { confirmDelete: true, cascade: true });
+      removeErdPosition(droppedName);
+      setPendingDeleteTable(null);
+      await onSchemaChanged();
+      onTableDeleted?.(droppedName);
+    } catch (err) {
+      setPendingDeleteTable(null);
+      reportSchemaError(
+        err instanceof Error ? err.message : `Failed to drop table "${droppedName}".`,
+      );
+    }
+  };
+
   const handleRefreshSchema = async () => {
     if (refreshing) {
       return;
@@ -689,6 +730,7 @@ function SchemaCanvasInner({
           edges={edges}
           nodeTypes={NODE_TYPES}
           onNodesChange={onNodesChange}
+          onBeforeDelete={handleBeforeDelete}
           onNodeClick={(_event, node) => {
             onSelectTable(node.id);
           }}
@@ -718,6 +760,26 @@ function SchemaCanvasInner({
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteTable)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingDeleteTable(null);
+          }
+        }}
+        title={
+          pendingDeleteTable ? `Drop table "${pendingDeleteTable.name}"?` : 'Drop table?'
+        }
+        description={
+          pendingDeleteTable
+            ? `This permanently deletes "${pendingDeleteTable.name}", all of its rows, and any foreign keys referencing it. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Drop table"
+        variant="destructive"
+        onConfirm={handleConfirmDeleteTable}
+      />
     </ModuleWorkspace>
   );
 }

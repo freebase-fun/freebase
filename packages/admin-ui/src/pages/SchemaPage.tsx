@@ -458,6 +458,15 @@ export function SchemaPage({
           onOpenTableData={handleOpenTableDataOverlay}
           onOpenRelationshipModal={handleOpenRelationshipModal}
           onSchemaChanged={invalidateSchema}
+          onTableDeleted={(deleted) => {
+            if (selectedTableName === deleted) {
+              onSelectTable(undefined);
+              setInspectorOpen(false);
+            }
+            if (dataOverlayState?.tableName === deleted) {
+              handleCloseTableDataOverlay();
+            }
+          }}
         />
       </AdminAppShell>
 
