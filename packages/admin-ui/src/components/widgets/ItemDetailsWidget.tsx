@@ -360,26 +360,18 @@ export function ItemDetailsWidget({
               )}
 
               {onDelete ? (
-                <Tooltip
-                  content={
+                <IconButton
+                  icon="trash-2"
+                  size="sm"
+                  variant="ghost"
+                  disabled={deleteDisabled || isSaving}
+                  label={
                     deleteDisabled && deleteDisabledReason
                       ? deleteDisabledReason
                       : 'Delete item'
                   }
-                >
-                  <IconButton
-                    icon="trash-2"
-                    size="sm"
-                    variant="ghost"
-                    disabled={deleteDisabled || isSaving}
-                    label={
-                      deleteDisabled && deleteDisabledReason
-                        ? deleteDisabledReason
-                        : 'Delete item'
-                    }
-                    onClick={() => setDeleteDialogOpen(true)}
-                  />
-                </Tooltip>
+                  onClick={() => setDeleteDialogOpen(true)}
+                />
               ) : null}
             </div>
           </div>
