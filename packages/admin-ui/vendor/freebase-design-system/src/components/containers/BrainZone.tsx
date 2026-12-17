@@ -41,6 +41,8 @@ export function BrainZone({
 
   const open = openProp ?? internalOpen;
   const hasTabs = tabs != null && tabs.length > 0;
+  const hasMultipleTabs = tabs != null && tabs.length > 1;
+  const singleTab = tabs != null && tabs.length === 1 ? tabs[0] : undefined;
   const requestedActiveTab =
     activeTabProp ?? internalTab ?? (hasTabs ? tabs[0].id : undefined);
   const activeTab =
@@ -80,7 +82,7 @@ export function BrainZone({
   return (
     <aside className={styles.panel} aria-label={title}>
       <div className={styles.header}>
-        {hasTabs ? (
+        {hasMultipleTabs ? (
           <div className={styles.tabs} role="tablist">
             {tabs.map((tab) => (
               <button
@@ -97,6 +99,11 @@ export function BrainZone({
                 {tab.label}
               </button>
             ))}
+          </div>
+        ) : singleTab ? (
+          <div className={styles.titleRow}>
+            <Icon name={singleTab.icon} size={14} />
+            <span className={styles.titleText}>{singleTab.label}</span>
           </div>
         ) : (
           <div className={styles.titleRow}>
