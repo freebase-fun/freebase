@@ -196,6 +196,8 @@ export type {
 } from "./components/inputs/FilterBuilder";
 export { FilterPanel } from "./components/inputs/FilterPanel";
 export type { FilterItem, FilterPanelProps } from "./components/inputs/FilterPanel";
+export { FormField } from "./components/inputs/FormField";
+export type { FormFieldProps } from "./components/inputs/FormField";
 export { InputAutocompleteApi } from "./components/inputs/InputAutocompleteApi";
 export type { InputAutocompleteApiProps } from "./components/inputs/InputAutocompleteApi";
 export { InputBlockEditor } from "./components/inputs/InputBlockEditor";
@@ -364,6 +366,8 @@ export { DropZone } from "./components/primitives/DropZone";
 export type { DropZoneProps } from "./components/primitives/DropZone";
 export { DropdownMenu, DropdownItem } from "./components/primitives/DropdownMenu";
 export type { DropdownMenuProps, DropdownItemProps } from "./components/primitives/DropdownMenu";
+export { FieldShell } from "./components/primitives/FieldShell";
+export type { FieldShellState, FieldShellProps } from "./components/primitives/FieldShell";
 export { GroupAccordion } from "./components/primitives/GroupAccordion";
 export type { AccordionSection, GroupAccordionProps } from "./components/primitives/GroupAccordion";
 export { GroupDetail } from "./components/primitives/GroupDetail";

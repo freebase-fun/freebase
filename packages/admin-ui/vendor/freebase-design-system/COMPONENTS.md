@@ -125,6 +125,7 @@ Single-direction components that capture user input.
 - `FilterBar` (`inputs/FilterBar.tsx`)
 - `FilterBuilder` (`inputs/FilterBuilder.tsx`)
 - `FilterPanel` (`inputs/FilterPanel.tsx`)
+- `FormField` (`inputs/FormField.tsx`) — Universal L4 form field wrapper (label, optional badge/meta/lock indicator, control slot, hint/error footer).
 - `InputAutocompleteApi` (`inputs/InputAutocompleteApi.tsx`)
 - `InputBlockEditor` (`inputs/InputBlockEditor.tsx`)
 - `InputBoolean` (`inputs/InputBoolean.tsx`)
@@ -305,6 +306,7 @@ Content-agnostic building blocks.
 - `DotIndicator` (`primitives/DotIndicator.tsx`)
 - `DropZone` (`primitives/DropZone.tsx`)
 - `DropdownMenu` (+ `DropdownItem`) (`primitives/DropdownMenu.tsx`)
+- `FieldShell` (`primitives/FieldShell.tsx`) — Shared L5 single-line field container with unified height, editable/readOnly/inert states, leading slot, swappable center content, and trailing actions slot.
 - `GroupAccordion` (`primitives/GroupAccordion.tsx`)
 - `GroupDetail` (`primitives/GroupDetail.tsx`)
 - `GroupRaw` (`primitives/GroupRaw.tsx`)

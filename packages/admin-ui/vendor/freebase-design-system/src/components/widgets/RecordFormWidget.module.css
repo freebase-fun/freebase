@@ -15,65 +15,17 @@
 
 .fieldFull {
   grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
 }
 
 .fieldHalf {
   grid-column: span 1;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
 }
 
-.labelRow {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-
-.label {
+.shellInner {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  padding: 0 8px;
   min-width: 0;
-}
-
-.fieldBadge {
-  flex-shrink: 0;
-  padding: 0 5px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-normal);
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.45;
-  letter-spacing: 0.02em;
-}
-
-.fieldMeta {
-  flex-shrink: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fg-subdued);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
-  line-height: 1.45;
-}
-
-.lockBadge {
-  display: inline-flex;
-  align-items: center;
-  color: var(--fg-muted);
 }
 
 .mono {
@@ -86,33 +38,19 @@
   resize: vertical;
 }
 
-.displayInput {
+.displayTextarea {
   background: var(--bg-subtle);
   border-color: var(--border-subtle);
   color: var(--fg-default);
   cursor: default;
 }
 
-.displayInput:focus,
-.displayInput:focus-within {
+.displayTextarea:focus {
   border-color: var(--border-subtle);
   box-shadow: none;
 }
 
-.displayBox {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-  min-height: 32px;
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  box-sizing: border-box;
-}
-
-.inertInput {
+.inertTextarea {
   background: var(--bg-subtle);
   border-style: dashed;
   border-color: var(--border-subtle);
@@ -121,69 +59,15 @@
   cursor: not-allowed;
 }
 
-.inertInput input,
-.inertInput textarea {
-  color: var(--fg-muted);
-  cursor: not-allowed;
-}
-
-.inertInput:focus,
-.inertInput:focus-within {
+.inertTextarea:focus {
   border-color: var(--border-subtle);
   box-shadow: none;
-}
-
-.inertBox {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-  min-height: 32px;
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--border-subtle);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-  opacity: 0.6;
-  cursor: not-allowed;
-  box-sizing: border-box;
 }
 
 .boolBox {
   display: flex;
   align-items: center;
   min-height: 32px;
-}
-
-.copyBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg-subdued);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: color 120ms ease, background-color 120ms ease;
-}
-
-.copyBtn:hover {
-  color: var(--fg-default);
-  background: var(--bg-normal);
-}
-
-.hintText {
-  font-size: var(--font-size-xs);
-  color: var(--fg-subdued);
-}
-
-.errorText {
-  font-size: var(--font-size-xs);
-  color: var(--semantic-danger);
 }
 
 .footer {
