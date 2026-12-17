@@ -16,6 +16,10 @@ import {
   type PolicyRuleDefinition,
 } from '../system-access/system-tables.js';
 import { isValidCronExpression } from '../triggers/cron-parser.js';
+import {
+  validateCustomHeaders,
+  validatePayloadTemplate,
+} from '../triggers/payload-template.js';
 import { isConcealedTriggerColumn } from '../triggers/row-policy-projector.js';
 import {
   ENV_REF_PATTERN,
@@ -239,6 +243,8 @@ export interface SnapshotTrigger {
   target_url: string;
   signing_secret?: string | null;
   webhook_secret?: string | null;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
 }
@@ -602,6 +608,12 @@ function canonicalizeTrigger(t: SnapshotTrigger): SnapshotTrigger {
   }
   if (t.webhook_secret) {
     out.webhook_secret = t.webhook_secret;
+  }
+  if (t.custom_headers !== undefined && t.custom_headers !== null) {
+    out.custom_headers = sortJsonDeep(t.custom_headers);
+  }
+  if (t.payload_template !== undefined && t.payload_template !== null) {
+    out.payload_template = sortJsonDeep(t.payload_template);
   }
   return out;
 }
@@ -1335,7 +1347,12 @@ function validateTriggers(
         );
       }
       const lowerTable = tableName.toLowerCase();
-      if (INTERNAL_SYSTEM_TABLES.has(lowerTable) || lowerTable === 'system_jobs') {
+      if (
+        INTERNAL_SYSTEM_TABLES.has(lowerTable) ||
+        lowerTable === 'system_jobs' ||
+        lowerTable === 'system_job_attempts' ||
+        lowerTable === 'system_trigger_stats_hourly'
+      ) {
         throw invalidSnapshot(
           `Data trigger "${item.slug}" cannot target internal table "${tableName}"`,
           { slug: item.slug, table: tableName },
@@ -1516,6 +1533,32 @@ function validateTriggers(
       );
     }
 
+    let customHeaders: Record<string, string> | null | undefined;
+    if (item.custom_headers !== undefined && item.custom_headers !== null) {
+      try {
+        customHeaders = validateCustomHeaders(item.custom_headers);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid custom_headers object';
+        throw invalidSnapshot(`triggers[${i}].custom_headers: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
+    let payloadTemplate: Record<string, unknown> | null | undefined;
+    if (item.payload_template !== undefined && item.payload_template !== null) {
+      try {
+        payloadTemplate = validatePayloadTemplate(item.payload_template);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid payload_template object';
+        throw invalidSnapshot(`triggers[${i}].payload_template: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
     result.push({
       slug: item.slug,
       name: item.name,
@@ -1534,6 +1577,12 @@ function validateTriggers(
       target_url: item.target_url,
       ...(signingSecret !== undefined ? { signing_secret: signingSecret } : {}),
       ...(webhookSecret !== undefined ? { webhook_secret: webhookSecret } : {}),
+      ...(customHeaders !== undefined && customHeaders !== null
+        ? { custom_headers: customHeaders }
+        : {}),
+      ...(payloadTemplate !== undefined && payloadTemplate !== null
+        ? { payload_template: payloadTemplate }
+        : {}),
       max_attempts: item.max_attempts,
       timeout_ms: item.timeout_ms,
     });

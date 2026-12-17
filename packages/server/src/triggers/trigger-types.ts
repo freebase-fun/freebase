@@ -4,6 +4,7 @@ import type { RequestActor } from '../auth/request-actor.js';
 import type { DatabaseClient, KyselyExecutor } from '../db/database-types.js';
 import type { ServerPlugin } from '../plugins/server-plugin.js';
 import type { SchemaRegistry } from '../schema/schema-types.js';
+import type { DnsLookupFn } from '../security/ssrf-guard.js';
 
 export type TriggerKind = 'data' | 'auth' | 'schedule' | 'endpoint';
 
@@ -76,6 +77,11 @@ export interface SystemTriggerRow {
   token_ttl_seconds: number;
   target_url: string;
   signing_secret: string;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  consecutive_failures: number;
+  paused_at: string | null;
+  disabled_reason: string | null;
   max_attempts: number;
   timeout_ms: number;
   last_scheduled_at: string | null;
@@ -102,6 +108,43 @@ export interface SystemJobRow {
   last_error: string | null;
   completed_at: string | null;
   created_at: string;
+}
+
+export interface SystemJobAttemptRow {
+  id: string;
+  job_id: string;
+  attempt_number: number;
+  status_code: number | null;
+  duration_ms: number;
+  error: string | null;
+  response_body: unknown;
+  started_at: string;
+  finished_at: string;
+}
+
+export type TriggerStatsWindow = '24h' | '7d' | '30d';
+
+export interface TriggerHealthStats {
+  trigger_id: string;
+  last_fired_at: string | null;
+  success_count: number;
+  failed_count: number;
+  success_rate: number | null;
+  avg_duration_ms: number | null;
+}
+
+export type PingTriggerMode = 'ping' | 'sample';
+
+export interface PingTriggerOptions {
+  mode?: PingTriggerMode;
+}
+
+export interface PingTriggerResult {
+  ok: boolean;
+  status_code: number | null;
+  duration_ms: number;
+  response_body: unknown;
+  error?: string;
 }
 
 export interface InvokeAutomationInput {
@@ -146,6 +189,9 @@ export interface TriggerServiceConfig {
   triggersConcurrency: number;
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
+  triggersAllowPrivateTargets?: boolean;
+  triggersStatsFlushIntervalMs?: number;
+  triggersCircuitBreakerThreshold?: number;
 }
 
 export interface TriggerServiceDependencies {
@@ -154,6 +200,7 @@ export interface TriggerServiceDependencies {
   config: TriggerServiceConfig;
   getSchemaRegistry: () => SchemaRegistry;
   fetchImpl?: typeof fetch;
+  dnsLookupImpl?: DnsLookupFn;
   now?: () => Date;
   onError?: (err: unknown) => void;
 }
@@ -177,4 +224,17 @@ export interface TriggerService {
   handleAfterAuthCommit(event?: AuthTriggerEvent): void;
   invokeAutomation(input: InvokeAutomationInput): Promise<InvokeAutomationResult>;
   retryJob(actor: RequestActor, jobId: string): Promise<SystemJobRow>;
+  getJobAttempts(actor: RequestActor, jobId: string): Promise<SystemJobAttemptRow[]>;
+  getTriggerStatsAll(actor: RequestActor, window?: string): Promise<TriggerHealthStats[]>;
+  getTriggerStatsById(
+    actor: RequestActor,
+    triggerId: string,
+    window?: string,
+  ): Promise<TriggerHealthStats>;
+  pingTrigger(
+    actor: RequestActor,
+    triggerId: string,
+    options?: PingTriggerOptions,
+  ): Promise<PingTriggerResult>;
+  flushStatsNow(): Promise<void>;
 }

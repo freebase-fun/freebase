@@ -18,6 +18,16 @@ import type {
   TriggerRunAs,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
+import {
+  DirectWebhookEditor,
+  formatPayloadTemplateJson,
+  headerEntriesToRecord,
+  parsePayloadTemplateJson,
+  validateHeaderEntries,
+  validatePayloadTemplateJson,
+  type HeaderEntry,
+} from './DirectWebhookEditor';
+import { TriggerFilterEditor } from './TriggerFilterEditor';
 import styles from './CreateTriggerModal.module.css';
 
 export interface CreateTriggerModalProps {
@@ -30,6 +40,59 @@ export interface CreateTriggerModalProps {
 
 type DataTriggerAction = 'create' | 'update' | 'delete';
 type AuthTriggerAction = 'login' | 'logout' | 'password_reset';
+type TriggerPresetId = 'custom' | 'slack' | 'discord' | 'hatchet';
+
+interface TriggerPreset {
+  id: TriggerPresetId;
+  label: string;
+  description: string;
+  name: string;
+  targetUrl: string;
+  signingSecret?: string;
+  payloadTemplate: Record<string, unknown> | null;
+  helperNote?: string;
+}
+
+const TRIGGER_PRESETS: readonly TriggerPreset[] = [
+  {
+    id: 'custom',
+    label: 'Custom',
+    description: 'Default Freebase envelope',
+    name: '',
+    targetUrl: '',
+    payloadTemplate: null,
+  },
+  {
+    id: 'slack',
+    label: 'Slack',
+    description: 'Incoming webhook message',
+    name: 'Notify Slack',
+    targetUrl: '$ENV.SLACK_WEBHOOK_URL',
+    payloadTemplate: {
+      text: 'New {{data.action}} on {{data.table}} (#{{data.record.id}})',
+    },
+  },
+  {
+    id: 'discord',
+    label: 'Discord',
+    description: 'Channel webhook message',
+    name: 'Notify Discord',
+    targetUrl: '$ENV.DISCORD_WEBHOOK_URL',
+    payloadTemplate: {
+      content: 'New {{data.action}} on {{data.table}} (#{{data.record.id}})',
+    },
+  },
+  {
+    id: 'hatchet',
+    label: 'Hatchet',
+    description: 'Workflow trigger envelope',
+    name: 'Trigger Hatchet workflow',
+    targetUrl: '$ENV.HATCHET_WEBHOOK_URL',
+    signingSecret: '$ENV.HATCHET_WEBHOOK_SECRET',
+    payloadTemplate: null,
+    helperNote: 'Event Key Expression: input.event',
+  },
+];
 
 const KIND_OPTIONS: SelectOption[] = [
   { value: 'data', label: 'Database event' },
@@ -114,7 +177,14 @@ export function CreateTriggerModal({
   const queryClient = useQueryClient();
 
   const writableTables = useMemo(
-    () => tables.filter((t) => !t.isView && t.name !== 'system_jobs'),
+    () =>
+      tables.filter(
+        (t) =>
+          !t.isView &&
+          t.name !== 'system_jobs' &&
+          t.name !== 'system_job_attempts' &&
+          t.name !== 'system_trigger_stats_hourly',
+      ),
     [tables],
   );
 
@@ -137,14 +207,18 @@ export function CreateTriggerModal({
     [activeUsers],
   );
 
+  const [preset, setPreset] = useState<TriggerPresetId>('custom');
   const [name, setName] = useState('');
   const [kind, setKind] = useState<TriggerKind>('data');
   const [targetUrl, setTargetUrl] = useState('');
   const [signingSecret, setSigningSecret] = useState('');
+  const [customHeaders, setCustomHeaders] = useState<HeaderEntry[]>([]);
+  const [payloadTemplateJson, setPayloadTemplateJson] = useState('');
 
   // Kind-specific state
   const [tableName, setTableName] = useState('');
   const [dataActions, setDataActions] = useState<DataTriggerAction[]>(['create']);
+  const [filterJsonText, setFilterJsonText] = useState('');
   const [authActions, setAuthActions] = useState<AuthTriggerAction[]>(['login']);
   const [cron, setCron] = useState(DEFAULT_CRON);
   const [slug, setSlug] = useState('');
@@ -166,12 +240,16 @@ export function CreateTriggerModal({
 
   useEffect(() => {
     if (open) {
+      setPreset('custom');
       setName('');
       setKind('data');
       setTargetUrl('');
       setSigningSecret('');
+      setCustomHeaders([]);
+      setPayloadTemplateJson('');
       setTableName(defaultTableNameRef.current);
       setDataActions(['create']);
+      setFilterJsonText('');
       setAuthActions(['login']);
       setCron(DEFAULT_CRON);
       setSlug('');
@@ -196,6 +274,33 @@ export function CreateTriggerModal({
       setRunAsUserId(activeUsers[0].id);
     }
   }, [open, runAsUserId, activeUsers]);
+
+  const handleSelectPreset = (nextPresetId: TriggerPresetId) => {
+    const selected = TRIGGER_PRESETS.find((p) => p.id === nextPresetId);
+    if (!selected) {
+      return;
+    }
+    setPreset(selected.id);
+    setName(selected.name);
+    setTargetUrl(selected.targetUrl);
+    if (selected.signingSecret !== undefined) {
+      setSigningSecret(selected.signingSecret);
+    } else if (
+      selected.id === 'custom' ||
+      signingSecret === '$ENV.HATCHET_WEBHOOK_SECRET'
+    ) {
+      setSigningSecret('');
+    }
+    setPayloadTemplateJson(formatPayloadTemplateJson(selected.payloadTemplate));
+    if (selected.id === 'custom') {
+      setCustomHeaders([]);
+    }
+  };
+
+  const activePreset = useMemo(
+    () => TRIGGER_PRESETS.find((p) => p.id === preset),
+    [preset],
+  );
 
   const handleKindChange = (next: string) => {
     if (!isTriggerKind(next)) {
@@ -242,8 +347,45 @@ export function CreateTriggerModal({
   const trimmedSlug = slug.trim();
   const trimmedWebhookSecret = webhookSecret.trim();
 
+  const selectedTable = useMemo(
+    () => writableTables.find((t) => t.name === tableName),
+    [writableTables, tableName],
+  );
+
+  const filterJsonError = useMemo<string | undefined>(() => {
+    if (kind !== 'data') {
+      return undefined;
+    }
+    const trimmed = filterJsonText.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return 'Filter JSON must be a JSON object.';
+      }
+      return undefined;
+    } catch {
+      return 'Invalid JSON syntax.';
+    }
+  }, [kind, filterJsonText]);
+
+  const headersError = useMemo(
+    () => validateHeaderEntries(customHeaders),
+    [customHeaders],
+  );
+
+  const payloadTemplateError = useMemo(
+    () => validatePayloadTemplateJson(payloadTemplateJson),
+    [payloadTemplateJson],
+  );
+
   const kindValid =
-    (kind === 'data' && tableName.length > 0 && dataActions.length > 0) ||
+    (kind === 'data' &&
+      tableName.length > 0 &&
+      dataActions.length > 0 &&
+      !filterJsonError) ||
     (kind === 'auth' && authActions.length > 0) ||
     (kind === 'schedule' && trimmedCron.length > 0) ||
     (kind === 'endpoint' &&
@@ -257,7 +399,9 @@ export function CreateTriggerModal({
     trimmedTargetUrl.length > 0 &&
     trimmedSigningSecret.length > 0 &&
     kindValid &&
-    runAsValid;
+    runAsValid &&
+    !headersError &&
+    !payloadTemplateError;
 
   const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -268,6 +412,9 @@ export function CreateTriggerModal({
     setSubmitting(true);
     setError(null);
 
+    const parsedHeaders = headerEntriesToRecord(customHeaders);
+    const parsedPayloadTemplate = parsePayloadTemplateJson(payloadTemplateJson);
+
     const payload: CreateTriggerInput = {
       name: trimmedName,
       kind,
@@ -275,11 +422,17 @@ export function CreateTriggerModal({
       signing_secret: trimmedSigningSecret,
       run_as: runAs,
       ...(runAs === 'user' ? { run_as_user_id: runAsUserId } : {}),
+      ...(parsedHeaders ? { custom_headers: parsedHeaders } : {}),
+      ...(parsedPayloadTemplate ? { payload_template: parsedPayloadTemplate } : {}),
     };
 
     if (kind === 'data') {
       payload.table_name = tableName;
       payload.actions = dataActions;
+      const trimmedFilter = filterJsonText.trim();
+      if (trimmedFilter.length > 0) {
+        payload.filter = JSON.parse(trimmedFilter) as Record<string, unknown>;
+      }
     } else if (kind === 'auth') {
       payload.actions = authActions;
     } else if (kind === 'schedule') {
@@ -317,10 +470,43 @@ export function CreateTriggerModal({
       open={open}
       onOpenChange={submitting ? undefined : onOpenChange}
       title="New trigger"
-      maxWidth="520px"
+      maxWidth="580px"
       portal
     >
       <form className={`fb-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
+        <div className={styles.field}>
+          <span className={styles.label}>Starter Template</span>
+          <div
+            className={styles.presetGrid}
+            role="radiogroup"
+            aria-label="Starter template"
+          >
+            {TRIGGER_PRESETS.map((item) => {
+              const isSelected = item.id === preset;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={submitting}
+                  className={isSelected ? styles.presetCardSelected : styles.presetCard}
+                  onClick={() => handleSelectPreset(item.id)}
+                >
+                  <span className={styles.presetLabel}>{item.label}</span>
+                  <span className={styles.presetDesc}>{item.description}</span>
+                </button>
+              );
+            })}
+          </div>
+          {activePreset?.helperNote ? (
+            <div className={styles.presetHelperNote}>
+              <span className={styles.presetHelperLabel}>Hatchet setup:</span>{' '}
+              <code className={styles.presetHelperCode}>{activePreset.helperNote}</code>
+            </div>
+          ) : null}
+        </div>
+
         <div className={styles.field}>
           <label className={styles.label} htmlFor="create-trigger-name">
             Name
@@ -400,7 +586,10 @@ export function CreateTriggerModal({
                     value={tableName}
                     options={tableOptions}
                     ariaLabel="Target table"
-                    onChange={setTableName}
+                    onChange={(nextTable) => {
+                      setTableName(nextTable);
+                      setFilterJsonText('');
+                    }}
                   />
                 ) : (
                   <span className={styles.hint}>
@@ -427,6 +616,17 @@ export function CreateTriggerModal({
                     Select at least one database action.
                   </span>
                 ) : null}
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.label}>Filter (optional)</span>
+                <TriggerFilterEditor
+                  table={selectedTable}
+                  valueJson={filterJsonText}
+                  disabled={submitting}
+                  error={filterJsonError}
+                  onChangeJson={setFilterJsonText}
+                />
               </div>
             </>
           ) : null}
@@ -584,6 +784,20 @@ export function CreateTriggerModal({
             )}
           </div>
         ) : null}
+
+        <div className={styles.section}>
+          <DirectWebhookEditor
+            headers={customHeaders}
+            onChangeHeaders={setCustomHeaders}
+            payloadTemplateJson={payloadTemplateJson}
+            onChangePayloadTemplateJson={setPayloadTemplateJson}
+            kind={kind}
+            table={selectedTable}
+            disabled={submitting}
+            headersError={headersError}
+            payloadTemplateError={payloadTemplateError}
+          />
+        </div>
 
         {error ? (
           <Notice type="danger" title="Could not create trigger">

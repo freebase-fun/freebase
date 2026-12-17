@@ -103,6 +103,8 @@ export const IMMUTABLE_SYSTEM_TABLE_COLUMNS: ReadonlySet<string> = new Set([
 
 export const IMMUTABLE_SYSTEM_TRIGGER_COLUMNS: ReadonlySet<string> = new Set([
   'id',
+  'consecutive_failures',
+  'disabled_reason',
   'last_scheduled_at',
   'created_at',
   'updated_at',
@@ -309,13 +311,15 @@ async function executeWriteStepCore(
   }
 
   if (
-    tableSchema.name === 'system_jobs' &&
+    (tableSchema.name === 'system_jobs' ||
+      tableSchema.name === 'system_job_attempts' ||
+      tableSchema.name === 'system_trigger_stats_hourly') &&
     (op.action === 'create' || op.action === 'update')
   ) {
     throw new AppError(
       'BAD_REQUEST',
-      'system_jobs rows are managed by the trigger engine and cannot be created or updated directly',
-      { table: 'system_jobs' },
+      `${tableSchema.name} rows are managed by the trigger engine and cannot be created or updated directly`,
+      { table: tableSchema.name },
     );
   }
 
@@ -1524,11 +1528,15 @@ export async function executeFilterUpdateInTransaction(
     throw new AppError('READ_ONLY_VIEW', `View "${tableSchema.name}" is read-only`);
   }
 
-  if (tableSchema.name === 'system_jobs') {
+  if (
+    tableSchema.name === 'system_jobs' ||
+    tableSchema.name === 'system_job_attempts' ||
+    tableSchema.name === 'system_trigger_stats_hourly'
+  ) {
     throw new AppError(
       'BAD_REQUEST',
-      'system_jobs rows are managed by the trigger engine and cannot be created or updated directly',
-      { table: 'system_jobs' },
+      `${tableSchema.name} rows are managed by the trigger engine and cannot be created or updated directly`,
+      { table: tableSchema.name },
     );
   }
 
@@ -2654,6 +2662,13 @@ async function validateAndPrepareWriteData(
         if (!Object.prototype.hasOwnProperty.call(data, 'run_as_user_id')) {
           setSafeProperty(preparedData, 'run_as_user_id', null);
         }
+      }
+      if (key === 'paused_at' && rawValue === null) {
+        setSafeProperty(preparedData, 'paused_at', null);
+        setSafeProperty(preparedData, 'consecutive_failures', 0);
+        setSafeProperty(preparedData, 'disabled_reason', null);
+        permissionKeys.push('paused_at');
+        continue;
       }
     }
 

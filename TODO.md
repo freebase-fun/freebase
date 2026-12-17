@@ -62,6 +62,59 @@ AI Instructions:
 - [ ] Users
 - [ ] Roles and Policies
 - [ ] Webhooks
+  - **Fix security + broken UI**
+    - [x] Block webhooks from hitting private or internal network addresses (SSRF)
+    - [x] Fix Admin UI save bugs (env-var bot users, raw JSON editor, jobs table picker, upper-bound checks)
+    - [x] Fix Hatchet doc snippet (`input.event`)
+  - **Test + basic health stats**
+    - [x] Add a safe "Send Ping" test action with confirmation modal
+      - sends a harmless `ping` event to verify URL + signature without running real workflows
+      - optional fake sample payloads in Dev only
+    - [x] Show health stats per webhook (last fired, success rate, avg response time, failed count)
+      - [x] Buffer in memory, flush every 10–30 seconds (Best fit for Freebase)
+      - [x] Each server counts finishes in memory (basically a tiny tally sheet).
+      - [x] Every 15 seconds, it adds its tally to the hourly summary table in one quick write.
+            Why it works: 300 writes/sec drops to 1 write every 15 seconds.
+            Works cleanly with multiple servers too.
+            Fast at 100 runs or 50 million runs.
+    - [x] Keep full attempt-by-attempt retry history and allow replaying completed jobs
+      - store each attempt in its own history table (status, latency, error, response)
+      - let admins replay completed jobs without wiping past attempts
+      - show the attempt timeline inside the job drawer
+    - [x] Add a global "Failed Deliveries" view across all webhooks + pagination
+      - pure frontend (uses existing jobs filter + cursor pagination)
+      - add bulk retry and delete actions
+    - [x] Swap the raw filter box for the visual filter builder
+      - pure frontend (wire existing FilterBuilder to the selected table's columns)
+  - **Harden Workflows**
+    - [x] Direct webhooks — custom headers & fill-in-the-blank JSON payloads
+      - add optional custom headers (support `$ENV.*`, block reserved headers)
+      - add optional JSON payload template with row column placeholders
+        - preserve native JSON types when standalone; stringify inside text
+        - enforce `run_as` read policy before filling placeholders (no column leaks)
+        - sign the final rendered body
+      - include both fields in Dev-to-Prod release snapshots
+    - [x] Lightweight UI starter templates (Slack, Discord, Hatchet)
+      - pure frontend preset picker in the create-trigger modal
+    - [x] Retry jitter
+      - add small random spread to retry backoff to avoid thundering herds
+    - [x] Auto-pause dead endpoints (circuit breaker)
+      - track consecutive failures and pause after threshold (separate from `enabled`)
+      - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
+      - show paused badge + reason in UI with a one-click Resume button
+  - **Webhooks form cleanup**
+    - [ ] Dissolve `WebhooksWorkspaceWidget` into the unified Item Widget (after merging `compress-modules`)
+      - add top (`controls`) and bottom (`tooling`) slots to the universal Item Widget
+      - wire Webhooks into the 3-zone layout:
+        - top slot: Send Ping, Resume, Delete
+        - middle: standard item form (with `TriggerFilterEditor` and `DirectWebhookEditor`)
+        - bottom slot: composable Health Stats widget + Delivery History widget
+      - verify the 4 small UI fixes stay intact (env-var bot user, `system_jobs` filter, upper-bound checks, JSON save)
+      - clean up 4 small QA polish items during the move:
+        - deduplicate the reserved custom header warning
+        - show relative time (e.g. `2m ago`) for Last fired so it never clips
+        - include auto-paused triggers in sidebar Paused count and keep Failed Deliveries badge in sync on refresh
+        - return to Deliveries (not Details) when clicking back from a job inspector
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
@@ -80,12 +133,26 @@ AI Instructions:
   - policy lookup dedup and optional caching vs keeping live revocation instant
 - [ ] **Self-serve AI agents**
   - let any user create an AI agent capped at their own access
+- [ ] **Webhooks 2.0**
+  - **Zero-downtime signing secret rotation**
+    - keep the old secret alive during a grace window
+    - send both old and new signatures so receivers never drop events
+    - exclude temporary rotation state from Dev-to-Prod releases
+  - **Pluggable bulk delivery adapter**
+    - batch multiple matching events into one array delivery
+    - push to any destination (Hatchet, S3, warehouse, etc.) via a clean adapter interface
+    - configure batch size, time window, and `$ENV.*` credentials per trigger
+    - sync adapter config in Dev-to-Prod releases
+  - **Self-serve / end-user webhooks**
+    - let non-admin users register their own webhook URLs (B2B SaaS pattern)
+    - cap outbound data strictly at the creator's own permissions
+    - keep customer-created webhooks isolated from Dev-to-Prod releases
+  - **Linked child rows in webhook payloads**
+    - optionally pull related rows into the payload (like an order + its line items)
+    - expose them as a normal array in fill-in-the-blank templates
+    - enforce `run_as` read policies on every linked row before sending
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
-- [ ] **Direct webhooks**
-  - fire triggers straight to Slack, Discord, or partner APIs with no middleware
-  - secret-safe custom headers (`Authorization`, `X-Api-Key`)
-  - simple fill-in-the-blank JSON payloads (placeholders only, no code)
 - [ ] **Activity log**
   - one audit trail for reads, writes, deletes, and workflow runs
   - store in Postgres or stream to an external tool
