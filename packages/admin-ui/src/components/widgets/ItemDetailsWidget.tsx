@@ -59,10 +59,7 @@ export interface ItemDetailsWidgetProps {
   saveDisabled?: boolean;
   /** Called when clicking the green check in Form Edit mode. Return false to stay in edit mode. */
   onSave?:
-    | (() => Promise<boolean>)
-    | (() => Promise<void>)
-    | (() => boolean)
-    | (() => void);
+    (() => Promise<boolean>) | (() => Promise<void>) | (() => boolean) | (() => void);
   /** Called when discarding edits (clicking cancel X). */
   onDiscard?: () => void;
   /** Optional schema validator for Raw JSON edit mode. Return an error message string if invalid. */
@@ -279,9 +276,7 @@ export function ItemDetailsWidget({
 
   const isSaveButtonDisabled =
     isSaving ||
-    (view === 'json'
-      ? !canEditJson || Boolean(jsonValidation.error)
-      : saveDisabled);
+    (view === 'json' ? !canEditJson || Boolean(jsonValidation.error) : saveDisabled);
 
   const isViewToggleDisabled = Boolean(customBody) || !hasJsonView;
   const isEditModeActive = isEditing && canEdit && !customBody;
@@ -299,9 +294,7 @@ export function ItemDetailsWidget({
           <div className={styles.topBar}>
             <div className={styles.topBarStart}>
               <div
-                className={
-                  isViewToggleDisabled ? styles.viewToggleDisabled : undefined
-                }
+                className={isViewToggleDisabled ? styles.viewToggleDisabled : undefined}
                 aria-disabled={isViewToggleDisabled || undefined}
               >
                 <ViewModeToggle
@@ -376,9 +369,7 @@ export function ItemDetailsWidget({
             </div>
           </div>
 
-          {hero != null && !customBody ? (
-            <div className={styles.hero}>{hero}</div>
-          ) : null}
+          {hero != null && !customBody ? <div className={styles.hero}>{hero}</div> : null}
         </section>
 
         {notices != null ? <div className={styles.notices}>{notices}</div> : null}
