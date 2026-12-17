@@ -23,6 +23,10 @@ export interface FormFieldProps {
   className?: string;
 }
 
+/**
+ * Composable form field wrapper that pairs a label row (optional type badge,
+ * metadata, and lock indicator) with any input control and hint or error text.
+ */
 export function FormField({
   label,
   htmlFor,

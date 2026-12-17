@@ -33,6 +33,10 @@ export interface FieldShellProps {
   className?: string;
 }
 
+/**
+ * Shared visual shell for form controls, providing consistent height, border,
+ * focus ring, state styling (editable, readOnly, inert), and leading/action/suffix slots.
+ */
 export function FieldShell({
   children,
   leading,

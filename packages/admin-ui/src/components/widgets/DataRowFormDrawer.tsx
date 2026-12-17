@@ -908,6 +908,31 @@ export function DataRowFormDrawer({
         };
       }
 
+      if (
+        col.udtName === 'date' ||
+        col.udtName === 'timestamp' ||
+        col.udtName === 'timestamptz'
+      ) {
+        return {
+          name: col.name,
+          label: col.name,
+          type: col.udtName === 'date' ? 'date' : 'datetime',
+          value: draft.isNull ? '' : draft.textVal,
+          placeholder,
+          readOnly: !writable,
+          badge,
+          meta,
+          error: colError,
+          onChange: (next) => {
+            const val = String(next);
+            updateDraft(col.name, {
+              textVal: val,
+              isNull: col.nullable && val.trim() === '',
+            });
+          },
+        };
+      }
+
       if (draft.textVal.includes('\n') || draft.textVal.length > 120) {
         return {
           name: col.name,

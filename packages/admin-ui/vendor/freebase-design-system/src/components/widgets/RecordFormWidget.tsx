@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FormField } from "../inputs/FormField";
 import { InputBoolean } from "../inputs/InputBoolean";
+import { InputDatetime } from "../inputs/InputDatetime";
 import { Button } from "../primitives/Button";
 import { Chip } from "../primitives/Chip";
 import { FieldShell, type FieldShellState } from "../primitives/FieldShell";
@@ -16,6 +17,8 @@ export type RecordFieldType =
   | "email"
   | "password"
   | "number"
+  | "date"
+  | "datetime"
   | "textarea"
   | "json"
   | "boolean"
@@ -59,10 +62,19 @@ export interface RecordFormWidgetProps {
   className?: string;
 }
 
-function CopyFieldButton({ text, label }: { text: string; label: string }) {
+function CopyFieldButton({
+  text,
+  label,
+  disabled = false,
+}: {
+  text: string;
+  label: string;
+  disabled?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
+    if (!text || disabled) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -78,6 +90,7 @@ function CopyFieldButton({ text, label }: { text: string; label: string }) {
         icon={copied ? "check" : "copy"}
         size="xs"
         variant="ghost"
+        disabled={disabled || !text}
         label={`Copy ${label}`}
         onClick={() => {
           void handleCopy();
@@ -142,7 +155,7 @@ export function RecordFormWidget({
           state={isPermanentlyLocked ? "inert" : "readOnly"}
           ariaReadOnly
           actions={
-            field.copyable && strValue ? (
+            field.copyable ? (
               <CopyFieldButton text={strValue} label={field.label} />
             ) : undefined
           }
@@ -213,6 +226,27 @@ export function RecordFormWidget({
       );
     }
 
+    if (field.type === "date" || field.type === "datetime") {
+      return (
+        <InputDatetime
+          id={fieldId}
+          small
+          type={field.type}
+          state={shellState}
+          value={strValue}
+          placeholder={isFieldReadOnly ? "—" : field.placeholder}
+          readOnly={isFieldReadOnly}
+          disabled={!isFieldReadOnly && isDisabled}
+          invalid={Boolean(field.error)}
+          onChange={(next) => {
+            if (!isFieldReadOnly) {
+              field.onChange?.(next);
+            }
+          }}
+        />
+      );
+    }
+
     if (field.type === "textarea" || field.type === "json") {
       const textareaCls = [
         styles.textarea,
@@ -255,7 +289,7 @@ export function RecordFormWidget({
         disabled={!isFieldReadOnly && isDisabled}
         title={strValue || undefined}
         actions={
-          field.copyable && strValue ? (
+          field.copyable ? (
             <CopyFieldButton text={strValue} label={field.label} />
           ) : undefined
         }
