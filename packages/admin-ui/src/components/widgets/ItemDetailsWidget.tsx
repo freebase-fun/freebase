@@ -285,12 +285,6 @@ export function ItemDetailsWidget({
 
   const isViewToggleDisabled = Boolean(customBody) || !hasJsonView;
   const isEditModeActive = isEditing && canEdit && !customBody;
-  const saveTooltip =
-    view === 'json' && jsonValidation.error
-      ? jsonValidation.error
-      : view === 'json' && !canEditJson
-        ? 'Raw JSON editing is read-only for this item'
-        : 'Save changes';
 
   const rootClassName = [styles.root, className].filter(Boolean).join(' ');
   const hasItemContent = Boolean(
@@ -343,20 +337,16 @@ export function ItemDetailsWidget({
                       onClick={handleCancelEdit}
                     />
                   ) : null}
-                  <Tooltip content={saveTooltip}>
-                    <span className={styles.saveBtnWrap}>
-                      <IconButton
-                        icon={isSaving ? 'loader' : 'check'}
-                        size="sm"
-                        variant="default"
-                        disabled={isSaveButtonDisabled}
-                        label="Save changes"
-                        onClick={() => {
-                          void handleConfirmSave();
-                        }}
-                      />
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    icon={isSaving ? 'loader' : 'check'}
+                    size="sm"
+                    variant="default"
+                    disabled={isSaveButtonDisabled}
+                    label="Save changes"
+                    onClick={() => {
+                      void handleConfirmSave();
+                    }}
+                  />
                 </>
               ) : (
                 <IconButton
