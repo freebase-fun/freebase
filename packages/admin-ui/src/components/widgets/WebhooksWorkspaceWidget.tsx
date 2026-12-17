@@ -451,7 +451,13 @@ export function WebhooksWorkspaceWidget({
   }, [allJobs, jobSearch, jobFilters, jobSort]);
 
   const writableTables = useMemo(() => {
-    const candidates = tables.filter((t) => !t.isView && t.name !== 'system_jobs');
+    const candidates = tables.filter(
+      (t) =>
+        !t.isView &&
+        t.name !== 'system_jobs' &&
+        t.name !== 'system_job_attempts' &&
+        t.name !== 'system_trigger_stats_hourly',
+    );
     const userTables = candidates
       .filter((t) => !t.isSystem)
       .sort((a, b) => a.name.localeCompare(b.name));

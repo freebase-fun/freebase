@@ -177,7 +177,14 @@ export function CreateTriggerModal({
   const queryClient = useQueryClient();
 
   const writableTables = useMemo(
-    () => tables.filter((t) => !t.isView && t.name !== 'system_jobs'),
+    () =>
+      tables.filter(
+        (t) =>
+          !t.isView &&
+          t.name !== 'system_jobs' &&
+          t.name !== 'system_job_attempts' &&
+          t.name !== 'system_trigger_stats_hourly',
+      ),
     [tables],
   );
 

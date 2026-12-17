@@ -110,6 +110,11 @@ AI Instructions:
         - middle: standard item form (with `TriggerFilterEditor` and `DirectWebhookEditor`)
         - bottom slot: composable Health Stats widget + Delivery History widget
       - verify the 4 small UI fixes stay intact (env-var bot user, `system_jobs` filter, upper-bound checks, JSON save)
+      - clean up 4 small QA polish items during the move:
+        - deduplicate the reserved custom header warning
+        - show relative time (e.g. `2m ago`) for Last fired so it never clips
+        - include auto-paused triggers in sidebar Paused count and keep Failed Deliveries badge in sync on refresh
+        - return to Deliveries (not Details) when clicking back from a job inspector
 - [ ] Settings
 - [ ] Docs
       **Definition of Done:** Admins can manage tables, rows, files, users, roles, policies, and settings in the browser.
