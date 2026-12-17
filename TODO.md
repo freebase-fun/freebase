@@ -130,5 +130,5 @@ AI Instructions:
   - [ ] Rename columns and add required fields on live Prod tables without losing data
     - [ ] Warn on column renames in Studio and fail fast on table locks (`lock_timeout`)
     - [ ] Detect/confirm renames in releases so deploys never silently drop + recreate data
-        **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
+          **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
 - [ ] **Post-quantum encryption**
