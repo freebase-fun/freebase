@@ -92,8 +92,18 @@ AI Instructions:
   - [ ] "Request access" flow on invite-only login (emails an admin)
   - [ ] Full login card redesign polish
 - [ ] Content — table-style data browsing & editing
-- [ ] File management
-- [ ] Users
+  - [x] Collapse Files and Users modules into Data
+    - [x] Bring Files thumbnails, upload modal, drag-and-drop, bulk download, rich inspector, and full-screen preview into Data
+    - [x] Bring Users avatars, create user/AI agent modal, self-lockout guards, and rich inspector into Data
+    - [x] Remove standalone Files and Users modules, routes, and nav items
+    - [x] Verify build, lint, and push branch upstream
+  - [x] Unify all item forms onto one schema-driven Data Item component
+    - [x] Consolidate design rules into `freebase-design-system/DESIGN.md` and `freebase/.cursor/rules/design/RULE.md` (remove `form-fields/RULE.md`)
+    - [x] Add extension slots to the generic row inspector (field overrides, hero/header actions, extra cards, custom create/save/delete hooks)
+    - [x] Move `system_files` onto the unified inspector and drop `FileMetadataForm` / `CreateFileModal`
+    - [x] Move `system_users` onto the unified inspector and drop `UsersWorkspaceWidget` / `CreateUserModal`
+    - [x] Move `system_triggers` (Webhooks) onto the unified inspector and drop duplicate trigger forms
+    - [x] Verify build, lint, commit atomically, and push upstream
 - [ ] Roles and Policies
 - [ ] Webhooks
 - [ ] Settings
@@ -104,6 +114,7 @@ AI Instructions:
 
 > goal: Gut-check the big ideas before building — decide what gets a spec, what gets parked, and what gets cut.
 
+- [ ] **Non-admin Studio access** — let non-admin users sign into Studio and only see the tables, rows, and columns their roles allow
 - [ ] **Schema Manager Cleanup** — Split up `schema-manager.ts`
 - [ ] **Column validation & cell rules**
   - rules for what a column can hold (formats, ranges, choices)
@@ -151,5 +162,7 @@ AI Instructions:
   - [ ] Block direct schema and config edits in Prod so changes only ship through releases
   - [ ] View deploy history and roll back straight from the backend (not just Git revert)
   - [ ] Rename columns and add required fields on live Prod tables without losing data
-        **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
+    - [ ] Warn on column renames in Studio and fail fast on table locks (`lock_timeout`)
+    - [ ] Detect/confirm renames in releases so deploys never silently drop + recreate data
+          **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
 - [ ] **Post-quantum encryption**

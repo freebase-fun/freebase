@@ -4,7 +4,7 @@ import styles from "./IconButton.module.css";
 
 export interface IconButtonProps {
   icon?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   variant?: "default" | "ghost" | "overlay" | "danger";
   active?: boolean;
   disabled?: boolean;
@@ -23,7 +23,7 @@ export function IconButton({
   label,
   children,
 }: IconButtonProps) {
-  const iconSize = size === "sm" ? 16 : size === "lg" ? 22 : 18;
+  const iconSize = size === "xs" ? 14 : size === "sm" ? 16 : size === "lg" ? 22 : 18;
 
   const cls = [
     styles.root,
