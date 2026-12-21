@@ -149,7 +149,7 @@ AI Instructions:
       - exclude pause state from Dev-to-Prod releases so deploys don't un-pause dead URLs
       - show paused badge + reason in UI with a one-click Resume button
   - **Webhooks form cleanup**
-    - [ ] Dissolve `WebhooksWorkspaceWidget` into the unified Item Widget (after merging `compress-modules`)
+    - [x] Dissolve `WebhooksWorkspaceWidget` into the unified Item Widget (after merging `compress-modules`)
       - add top (`controls`) and bottom (`tooling`) slots to the universal Item Widget
       - wire Webhooks into the 3-zone layout:
         - top slot: Send Ping, Resume, Delete

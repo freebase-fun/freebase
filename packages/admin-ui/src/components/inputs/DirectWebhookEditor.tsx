@@ -256,6 +256,9 @@ export function DirectWebhookEditor({
   const showPayload = sectionMode === 'both' || sectionMode === 'payload';
 
   const nonEmptyHeaders = headers.filter((h) => h.key.trim().length > 0);
+  const hasReservedRow = headers.some((row) => isReservedHeaderName(row.key));
+  const showBottomHeadersError =
+    Boolean(headersError) && !(hasReservedRow && headersError?.includes('is reserved'));
 
   return (
     <div className={styles.root}>
@@ -352,7 +355,7 @@ export function DirectWebhookEditor({
                 </Button>
               </div>
 
-              {headersError ? (
+              {showBottomHeadersError ? (
                 <span className={styles.errorText} role="alert">
                   {headersError}
                 </span>

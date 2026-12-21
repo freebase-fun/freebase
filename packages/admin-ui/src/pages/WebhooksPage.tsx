@@ -38,7 +38,6 @@ import type {
   TriggerKind,
 } from '../api/types';
 import { JobAttemptHistory } from '../components/displays/JobAttemptHistory';
-import { CreateTriggerModal } from '../components/inputs/CreateTriggerModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { FailedDeliveriesWidget } from '../components/widgets/FailedDeliveriesWidget';
 import { ItemDetailsWidget } from '../components/widgets/ItemDetailsWidget';
@@ -57,6 +56,7 @@ import { useNotificationsStore } from '../state/notifications-store';
 export interface WebhooksPageProps {
   triggerId?: string;
   onSelectTrigger: (triggerId: string | undefined) => void;
+  onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
 }
 
 type TriggerCategory = 'all' | TriggerKind | 'paused' | 'failed-deliveries';
@@ -97,7 +97,7 @@ function matchesCategory(
     case 'failed-deliveries':
       return true;
     case 'paused':
-      return !trigger.enabled;
+      return !trigger.enabled || Boolean(trigger.paused_at);
     default:
       return trigger.kind === category;
   }
@@ -155,7 +155,11 @@ function formatJsonBlock(value: unknown): string {
   }
 }
 
-export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) {
+export function WebhooksPage({
+  triggerId,
+  onSelectTrigger,
+  onNavigateTable,
+}: WebhooksPageProps) {
   const shellProps = useAdminShellProps('webhooks');
   const queryClient = useQueryClient();
 
@@ -164,8 +168,9 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const [triggerFilters, setTriggerFilters] = useState<FilterGroupValue | null>(null);
   const [triggerSort, setTriggerSort] = useState<CollectionSortRule | null>(null);
   const [viewMode, setViewMode] = useState<TriggersViewMode>(loadTriggersViewMode);
-  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creatingTrigger, setCreatingTrigger] = useState(false);
   const [selectedJob, setSelectedJob] = useState<SystemJobRecord | null>(null);
+  const [scrollToDeliveries, setScrollToDeliveries] = useState(false);
   const [retryingJob, setRetryingJob] = useState(false);
 
   const handleViewModeChange = (nextMode: TriggersViewMode) => {
@@ -218,6 +223,10 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
 
   const allTriggers = useMemo(() => triggersQuery.data ?? [], [triggersQuery.data]);
   const allTables = useMemo(() => schemaQuery.data?.tables ?? [], [schemaQuery.data]);
+  const triggersTable = useMemo(
+    () => allTables.find((t) => t.name === 'system_triggers'),
+    [allTables],
+  );
   const allUsers = useMemo(() => usersQuery.data?.data ?? [], [usersQuery.data]);
 
   const statsByTriggerId = useMemo<ReadonlyMap<string, TriggerHealthStats>>(() => {
@@ -241,7 +250,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       else if (t.kind === 'auth') auth += 1;
       else if (t.kind === 'schedule') schedule += 1;
       else endpoint += 1;
-      if (!t.enabled) paused += 1;
+      if (!t.enabled || Boolean(t.paused_at)) paused += 1;
     }
     return {
       all: allTriggers.length,
@@ -529,7 +538,12 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
               size="sm"
               variant="ghost"
               label="New trigger"
-              onClick={() => setCreateModalOpen(true)}
+              onClick={() => {
+                setSelectedJob(null);
+                setScrollToDeliveries(false);
+                onSelectTrigger(undefined);
+                setCreatingTrigger(true);
+              }}
             />
           }
           searchPlaceholder="Search triggers…"
@@ -550,14 +564,18 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
         />
       }
       inspectorTitle={
-        selectedJob
-          ? `Delivery ${selectedJob.id.slice(0, 8)}`
-          : (selectedTrigger?.name ?? 'Details')
+        creatingTrigger
+          ? 'New trigger'
+          : selectedJob
+            ? `Delivery ${selectedJob.id.slice(0, 8)}`
+            : (selectedTrigger?.name ?? 'Details')
       }
-      inspectorOpen={Boolean(selectedTrigger || selectedJob)}
+      inspectorOpen={Boolean(selectedTrigger || selectedJob || creatingTrigger)}
       onInspectorOpenChange={(open) => {
         if (!open) {
+          setCreatingTrigger(false);
           setSelectedJob(null);
+          setScrollToDeliveries(false);
           onSelectTrigger(undefined);
         }
       }}
@@ -567,96 +585,154 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           : INSPECTOR_TABS
       }
       inspectorPanels={
-        selectedJob || selectedTrigger
+        creatingTrigger
           ? {
-              details: selectedJob ? (
-                <ItemDetailsWidget
-                  itemKey={`job:${selectedJob.id}`}
-                  canEdit={false}
-                  topBarExtra={
-                    selectedTrigger ? (
-                      <IconButton
-                        icon="arrow-left"
-                        size="sm"
-                        variant="ghost"
-                        label="Back to trigger"
-                        onClick={() => setSelectedJob(null)}
-                      />
-                    ) : undefined
-                  }
-                  extraActions={(() => {
-                    const isReplay = selectedJob.status === 'completed';
-                    const canRetryOrReplay = selectedJob.status === 'failed' || isReplay;
-                    const actionLabel = retryingJob
-                      ? isReplay
-                        ? 'Replaying…'
-                        : 'Retrying…'
-                      : isReplay
-                        ? 'Replay job'
-                        : 'Retry job';
-                    return (
-                      <IconButton
-                        icon={retryingJob ? 'loader' : 'rotate-cw'}
-                        size="sm"
-                        variant="ghost"
-                        disabled={!canRetryOrReplay || retryingJob}
-                        label={actionLabel}
-                        onClick={() => void handleInspectorRetry()}
-                      />
-                    );
-                  })()}
-                  fields={jobInspectorFields}
-                  rawJson={selectedJob}
-                  extraCards={[
-                    {
-                      id: 'attempt-history',
-                      title: 'Attempt History',
-                      subtitle: jobAttemptsQuery.isPending
-                        ? 'Loading…'
-                        : `${(jobAttemptsQuery.data ?? []).length} ${(jobAttemptsQuery.data ?? []).length === 1 ? 'attempt' : 'attempts'}`,
-                      content: (
-                        <JobAttemptHistory
-                          attempts={jobAttemptsQuery.data ?? []}
-                          isLoading={jobAttemptsQuery.isPending}
-                          errorMessage={
-                            jobAttemptsQuery.error instanceof Error
-                              ? jobAttemptsQuery.error.message
-                              : null
-                          }
-                        />
-                      ),
-                    },
-                  ]}
-                />
-              ) : (
+              details: (
                 <WebhooksWorkspaceWidget
-                  trigger={selectedTrigger}
+                  mode="create"
+                  trigger={null}
+                  triggersTable={triggersTable}
                   tables={allTables}
                   users={allUsers}
-                  isLoading={triggersQuery.isLoading}
+                  isLoading={triggersQuery.isLoading || schemaQuery.isLoading}
                   loadError={triggersErrorMessage}
                   onRetryLoad={() => void triggersQuery.refetch()}
-                  onCreateTriggerClick={() => setCreateModalOpen(true)}
+                  onCreateTriggerClick={() => setCreatingTrigger(true)}
+                  onClose={() => setCreatingTrigger(false)}
+                  onSaved={(savedRow) => {
+                    setCreatingTrigger(false);
+                    if (
+                      typeof savedRow?.id === 'string' ||
+                      typeof savedRow?.id === 'number'
+                    ) {
+                      onSelectTrigger(String(savedRow.id));
+                    }
+                  }}
                   onTriggerDeleted={handleTriggerDeletedFromOverlay}
                   selectedJobId={undefined}
                   onSelectJob={(job) => setSelectedJob(job)}
-                  onJobUpdated={(updated) => {
-                    setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
-                  }}
-                  onJobDeleted={(deletedId) => {
-                    setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
-                  }}
+                  onNavigateTable={onNavigateTable}
                 />
               ),
             }
-          : undefined
+          : selectedJob || selectedTrigger
+            ? {
+                details: selectedJob ? (
+                  <ItemDetailsWidget
+                    itemKey={`job:${selectedJob.id}`}
+                    canEdit={false}
+                    topBarExtra={
+                      selectedTrigger ? (
+                        <IconButton
+                          icon="arrow-left"
+                          size="sm"
+                          variant="ghost"
+                          label="Back to trigger"
+                          onClick={() => {
+                            setSelectedJob(null);
+                            setScrollToDeliveries(true);
+                          }}
+                        />
+                      ) : undefined
+                    }
+                    extraActions={(() => {
+                      const isReplay = selectedJob.status === 'completed';
+                      const canRetryOrReplay =
+                        selectedJob.status === 'failed' || isReplay;
+                      const actionLabel = retryingJob
+                        ? isReplay
+                          ? 'Replaying…'
+                          : 'Retrying…'
+                        : isReplay
+                          ? 'Replay job'
+                          : 'Retry job';
+                      return (
+                        <IconButton
+                          icon={retryingJob ? 'loader' : 'rotate-cw'}
+                          size="sm"
+                          variant="ghost"
+                          disabled={!canRetryOrReplay || retryingJob}
+                          label={actionLabel}
+                          onClick={() => void handleInspectorRetry()}
+                        />
+                      );
+                    })()}
+                    fields={jobInspectorFields}
+                    rawJson={selectedJob}
+                    extraCards={[
+                      {
+                        id: 'attempt-history',
+                        title: 'Attempt History',
+                        subtitle: jobAttemptsQuery.isPending
+                          ? 'Loading…'
+                          : `${(jobAttemptsQuery.data ?? []).length} ${(jobAttemptsQuery.data ?? []).length === 1 ? 'attempt' : 'attempts'}`,
+                        content: (
+                          <JobAttemptHistory
+                            attempts={jobAttemptsQuery.data ?? []}
+                            isLoading={jobAttemptsQuery.isPending}
+                            errorMessage={
+                              jobAttemptsQuery.error instanceof Error
+                                ? jobAttemptsQuery.error.message
+                                : null
+                            }
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                ) : (
+                  <WebhooksWorkspaceWidget
+                    mode="edit"
+                    trigger={selectedTrigger}
+                    triggersTable={triggersTable}
+                    tables={allTables}
+                    users={allUsers}
+                    isLoading={triggersQuery.isLoading || schemaQuery.isLoading}
+                    loadError={triggersErrorMessage}
+                    onRetryLoad={() => void triggersQuery.refetch()}
+                    onCreateTriggerClick={() => {
+                      setSelectedJob(null);
+                      setScrollToDeliveries(false);
+                      onSelectTrigger(undefined);
+                      setCreatingTrigger(true);
+                    }}
+                    onClose={() => {
+                      setSelectedJob(null);
+                      setScrollToDeliveries(false);
+                      onSelectTrigger(undefined);
+                    }}
+                    onTriggerDeleted={handleTriggerDeletedFromOverlay}
+                    selectedJobId={undefined}
+                    onSelectJob={(job) => setSelectedJob(job)}
+                    onJobUpdated={(updated) => {
+                      setSelectedJob((prev) =>
+                        prev?.id === updated.id ? updated : prev,
+                      );
+                    }}
+                    onJobDeleted={(deletedId) => {
+                      setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
+                    }}
+                    onNavigateTable={onNavigateTable}
+                    scrollToDeliveries={scrollToDeliveries}
+                    onScrolledToDeliveries={() => setScrollToDeliveries(false)}
+                  />
+                ),
+              }
+            : undefined
       }
     >
       {activeCategory === 'failed-deliveries' ? (
         <FailedDeliveriesWidget
           triggers={allTriggers}
           activeJobId={selectedJob?.id}
-          onSelectJob={(job) => setSelectedJob(job)}
+          onSelectJob={(job) => {
+            setCreatingTrigger(false);
+            setScrollToDeliveries(false);
+            if (triggerId) {
+              onSelectTrigger(undefined);
+            }
+            setSelectedJob(job);
+          }}
           onJobUpdated={(updated) => {
             setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
           }}
@@ -679,20 +755,14 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
             setSearch('');
             setTriggerFilters(null);
           }}
-          onSelectTrigger={(nextId) => onSelectTrigger(nextId)}
+          onSelectTrigger={(nextId) => {
+            setCreatingTrigger(false);
+            setScrollToDeliveries(false);
+            onSelectTrigger(nextId);
+          }}
           onDeletedTrigger={handleTriggerDeletedFromBrowser}
         />
       )}
-
-      <CreateTriggerModal
-        open={createModalOpen}
-        onOpenChange={setCreateModalOpen}
-        tables={allTables}
-        users={allUsers}
-        onCreated={(created) => {
-          onSelectTrigger(created.id);
-        }}
-      />
     </AdminAppShell>
   );
 }

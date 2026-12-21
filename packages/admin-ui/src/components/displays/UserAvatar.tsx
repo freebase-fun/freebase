@@ -39,8 +39,7 @@ export function UserAvatar({ user, avatarFileId, size = 'sm' }: UserAvatarProps)
     };
   }, [contentQuery.data]);
 
-  const sizeCls =
-    size === 'lg' ? styles.lg : size === 'md' ? styles.md : styles.sm;
+  const sizeCls = size === 'lg' ? styles.lg : size === 'md' ? styles.md : styles.sm;
 
   if (!imgUrl) {
     return <ImagePlaceholder size={size} shape="round" />;
@@ -48,11 +47,7 @@ export function UserAvatar({ user, avatarFileId, size = 'sm' }: UserAvatarProps)
 
   return (
     <span className={`${styles.root} ${sizeCls}`}>
-      <img
-        src={imgUrl}
-        alt={user.email ?? 'User avatar'}
-        className={styles.img}
-      />
+      <img src={imgUrl} alt={user.email ?? 'User avatar'} className={styles.img} />
     </span>
   );
 }

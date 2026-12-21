@@ -331,7 +331,12 @@ export function FailedDeliveriesWidget({
           variant="ghost"
           disabled={failedJobsQuery.isFetching}
           label="Refresh failed deliveries"
-          onClick={() => void failedJobsQuery.refetch()}
+          onClick={() => {
+            void Promise.all([
+              failedJobsQuery.refetch(),
+              queryClient.invalidateQueries({ queryKey: ['system-jobs-failed'] }),
+            ]);
+          }}
         />
       </Tooltip>
     </>

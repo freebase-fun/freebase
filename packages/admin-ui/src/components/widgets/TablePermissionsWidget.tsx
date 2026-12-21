@@ -28,12 +28,7 @@ import { EmptyState } from '@ds/components/widgets/EmptyState';
 import { ModuleWorkspace } from '@ds/components/widgets/ModuleWorkspace';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  deleteRole,
-  listPolicies,
-  listRolePolicies,
-  listRoles,
-} from '../../api/access';
+import { deleteRole, listPolicies, listRolePolicies, listRoles } from '../../api/access';
 import { queryKeys } from '../../api/query-keys';
 import type {
   ManagedTableMetadata,
