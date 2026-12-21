@@ -1,0 +1,8 @@
+{
+  "name": "freebase-lab",
+  "private": true,
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "playwright": "1.66.0"
+  }
+}

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "dispatch",
+    "title": "First driver wins",
+    "command": "node --import tsx examples/lab/run.mjs test dispatch"
+  },
+  {
+    "id": "seats",
+    "title": "Last seat",
+    "command": "node --import tsx examples/lab/run.mjs test seats"
+  },
+  {
+    "id": "stays",
+    "title": "Cabin reservations",
+    "command": "node --import tsx examples/lab/run.mjs test stays"
+  },
+  {
+    "id": "billing",
+    "title": "Payment retries",
+    "command": "node --import tsx examples/lab/run.mjs test billing"
+  },
+  {
+    "id": "checkout",
+    "title": "Store checkout",
+    "command": "node --import tsx examples/lab/run.mjs test checkout"
+  },
+  {
+    "id": "channel",
+    "title": "Team channel",
+    "command": "node --import tsx examples/lab/run.mjs test channel"
+  },
+  {
+    "id": "board",
+    "title": "Shared board",
+    "command": "node --import tsx examples/lab/run.mjs test board"
+  },
+  {
+    "id": "photos",
+    "title": "Private feed",
+    "command": "node --import tsx examples/lab/run.mjs test photos"
+  },
+  {
+    "id": "drafts",
+    "title": "Shared document",
+    "command": "node --import tsx examples/lab/run.mjs test drafts"
+  },
+  {
+    "id": "rides",
+    "title": "Ride dispatch",
+    "command": "node --import tsx examples/lab/run.mjs test rides"
+  },
+  {
+    "id": "orders",
+    "title": "Northwind · orders",
+    "command": "node --import tsx examples/lab/run.mjs test orders"
+  },
+  {
+    "id": "tracks",
+    "title": "Chinook · music",
+    "command": "node --import tsx examples/lab/run.mjs test tracks"
+  },
+  {
+    "id": "rentals",
+    "title": "Sakila · rentals",
+    "command": "node --import tsx examples/lab/run.mjs test rentals"
+  },
+  {
+    "id": "repairs",
+    "title": "AdventureWorks · bikes",
+    "command": "node --import tsx examples/lab/run.mjs test repairs"
+  },
+  {
+    "id": "stock",
+    "title": "WideWorldImporters · stock",
+    "command": "node --import tsx examples/lab/run.mjs test stock"
+  },
+  {
+    "id": "leave",
+    "title": "Employees · leave",
+    "command": "node --import tsx examples/lab/run.mjs test leave"
+  }
+]

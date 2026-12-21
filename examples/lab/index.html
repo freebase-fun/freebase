@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Freebase examples</title>
+  <link rel="stylesheet" href="./style.css" />
+  <header>
+    <strong>Freebase / Examples</strong
+    ><select aria-label="Example" id="example"></select>
+  </header>
+  <h1 id="title"></h1>
+  <p id="story"></p>
+  <label>View as<select id="actor"></select></label>
+  <form>
+    <label
+      ><span id="field"></span><input required maxlength="120" name="detail"
+    /></label>
+    <label>Private note<input required name="note" value="Only visible to me" /></label>
+    <button>Create</button>
+  </form>
+  <section aria-label="Records"></section>
+  <output aria-live="polite"></output>
+  <details>
+    <summary>Explore the table and Freebase policies</summary>
+    <pre></pre>
+  </details>
+  <script type="module" src="./app.mjs"></script>
+</html>

@@ -8,6 +8,8 @@ Point at an existing Postgres 14+ database. Get a working, access-controlled bac
 
 No setup on your database. No code generation. Permissions and settings live as rows in Postgres — edit them live, no redeploy.
 
+[Try a ride as a rider or driver](examples/lab/README.md) · [Run the examples with an agent](.agents/skills/freebase-examples/SKILL.md)
+
 ## What You Can Do
 
 - **Instant REST API for every table.**
