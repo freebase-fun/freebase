@@ -2,13 +2,6 @@
   padding-top: var(--space-sm);
 }
 
-.emptyState {
-  display: grid;
-  place-items: center;
-  min-height: 360px;
-  padding: var(--space-2xl);
-}
-
 .hint {
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);

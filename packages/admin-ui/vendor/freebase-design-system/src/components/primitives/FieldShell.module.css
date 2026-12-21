@@ -1,0 +1,126 @@
+.shell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 44px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-input);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.small {
+  height: 32px;
+  border-width: 1px;
+  border-radius: var(--radius-sm);
+}
+
+.multiline {
+  height: auto;
+  min-height: 32px;
+}
+
+/* ── States ── */
+
+.editable:focus-within {
+  border-color: var(--interactive-focus);
+}
+
+.interactive:hover {
+  border-color: var(--fg-subdued);
+}
+
+.readOnly {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--fg-default);
+  cursor: default;
+}
+
+.readOnly:focus-within {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.inert {
+  background-color: var(--bg-subtle);
+  border-style: dashed;
+  border-color: var(--border-subtle);
+  color: var(--fg-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.inert:focus-within {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.invalid {
+  border-color: var(--semantic-danger);
+}
+
+.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Slots ── */
+
+.content {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  overflow: hidden;
+}
+
+.contentInteractive {
+  cursor: pointer;
+}
+
+.contentInteractive:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-left: 10px;
+  color: var(--fg-subdued);
+}
+
+.small .leading {
+  padding-left: 8px;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 0 4px;
+}
+
+.suffix {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 100%;
+  padding: 0 10px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-muted);
+  border-left: 1px solid var(--border-subtle);
+}

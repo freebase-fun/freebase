@@ -9,8 +9,6 @@ import { useUiStore } from '../state/ui-store';
 const MODULE_PATHS: Record<AdminModuleId, string> = {
   data: '/data',
   schema: '/schema',
-  files: '/files',
-  users: '/users',
   permissions: '/permissions',
   webhooks: '/webhooks',
   settings: '/settings',
@@ -33,6 +31,10 @@ export function useAdminShellProps(activeModule: AdminModuleId) {
     [navigate],
   );
 
+  const onNavigateUsers = useCallback(() => {
+    void navigate({ to: '/data', search: { table: 'system_users' } });
+  }, [navigate]);
+
   const onSignOut = useCallback(() => {
     const token = refreshToken;
     clearSession();
@@ -46,6 +48,7 @@ export function useAdminShellProps(activeModule: AdminModuleId) {
   return {
     activeModule,
     onSelectModule,
+    onNavigateUsers,
     userEmail: user?.email ?? user?.id.slice(0, 8) ?? 'Account',
     isAdmin: user?.is_admin ?? false,
     onSignOut,

@@ -1,3 +1,12 @@
+.workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+  min-height: 100%;
+}
+
 .toolbarControls {
   width: 100%;
   max-width: 420px;
@@ -66,4 +75,44 @@
   font-size: var(--font-size-sm);
   color: var(--fg-muted);
   margin: 0;
+}
+
+.emptyDropWrap {
+  max-width: 520px;
+  width: 100%;
+  margin: var(--space-2xl) auto;
+}
+
+.dragOverlay {
+  position: absolute;
+  inset: var(--space-md);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  border: 2px dashed var(--interactive-focus);
+  background: var(--bg-translucent-light);
+  pointer-events: none;
+}
+
+.dragOverlayCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  text-align: center;
+  padding: var(--space-xl);
+}
+
+.dragOverlayIcon {
+  width: var(--space-3xl);
+  height: var(--space-3xl);
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  background: var(--bg-normal);
+  border: 1px solid var(--border-default);
+  color: var(--fg-default);
+  margin-bottom: var(--space-xs);
 }

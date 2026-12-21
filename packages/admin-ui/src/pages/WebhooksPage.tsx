@@ -26,7 +26,6 @@ import { queryKeys } from '../api/query-keys';
 import { fetchSchema } from '../api/schema';
 import { listTriggers, retryJob } from '../api/triggers';
 import type { SystemJobRecord, SystemTriggerRecord, TriggerKind } from '../api/types';
-import { CreateTriggerModal } from '../components/inputs/CreateTriggerModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { ItemDetailsWidget } from '../components/widgets/ItemDetailsWidget';
 import {
@@ -149,7 +148,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const [triggerFilters, setTriggerFilters] = useState<FilterGroupValue | null>(null);
   const [triggerSort, setTriggerSort] = useState<CollectionSortRule | null>(null);
   const [viewMode, setViewMode] = useState<TriggersViewMode>(loadTriggersViewMode);
-  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creatingTrigger, setCreatingTrigger] = useState(false);
   const [selectedJob, setSelectedJob] = useState<SystemJobRecord | null>(null);
   const [retryingJob, setRetryingJob] = useState(false);
 
@@ -179,6 +178,10 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
 
   const allTriggers = useMemo(() => triggersQuery.data ?? [], [triggersQuery.data]);
   const allTables = useMemo(() => schemaQuery.data?.tables ?? [], [schemaQuery.data]);
+  const triggersTable = useMemo(
+    () => allTables.find((t) => t.name === 'system_triggers'),
+    [allTables],
+  );
   const allUsers = useMemo(() => usersQuery.data?.data ?? [], [usersQuery.data]);
 
   const triggerStats = useMemo(() => {
@@ -452,7 +455,11 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
               size="sm"
               variant="ghost"
               label="New trigger"
-              onClick={() => setCreateModalOpen(true)}
+              onClick={() => {
+                setSelectedJob(null);
+                onSelectTrigger(undefined);
+                setCreatingTrigger(true);
+              }}
             />
           }
           searchPlaceholder="Search triggers…"
@@ -473,13 +480,16 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
         />
       }
       inspectorTitle={
-        selectedJob
-          ? `Delivery ${selectedJob.id.slice(0, 8)}`
-          : (selectedTrigger?.name ?? 'Details')
+        creatingTrigger
+          ? 'New trigger'
+          : selectedJob
+            ? `Delivery ${selectedJob.id.slice(0, 8)}`
+            : (selectedTrigger?.name ?? 'Details')
       }
-      inspectorOpen={Boolean(selectedTrigger)}
+      inspectorOpen={Boolean(selectedTrigger) || creatingTrigger}
       onInspectorOpenChange={(open) => {
         if (!open) {
+          setCreatingTrigger(false);
           setSelectedJob(null);
           onSelectTrigger(undefined);
         }
@@ -490,58 +500,97 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           : INSPECTOR_TABS
       }
       inspectorPanels={
-        selectedTrigger
+        creatingTrigger
           ? {
-              details: selectedJob ? (
-                <ItemDetailsWidget
-                  itemKey={`job:${selectedJob.id}`}
-                  canEdit={false}
-                  topBarExtra={
-                    <IconButton
-                      icon="arrow-left"
-                      size="sm"
-                      variant="ghost"
-                      label="Back to trigger"
-                      onClick={() => setSelectedJob(null)}
-                    />
-                  }
-                  extraActions={
-                    <IconButton
-                      icon={retryingJob ? 'loader' : 'rotate-cw'}
-                      size="sm"
-                      variant="ghost"
-                      disabled={selectedJob.status !== 'failed' || retryingJob}
-                      label={retryingJob ? 'Retrying…' : 'Retry job'}
-                      onClick={() => void handleInspectorRetry()}
-                    />
-                  }
-                  fields={jobInspectorFields}
-                  rawJson={selectedJob}
-                />
-              ) : (
+              details: (
                 <WebhooksWorkspaceWidget
-                  trigger={selectedTrigger}
+                  mode="create"
+                  trigger={null}
+                  triggersTable={triggersTable}
                   tables={allTables}
                   users={allUsers}
-                  isLoading={triggersQuery.isLoading}
+                  isLoading={triggersQuery.isLoading || schemaQuery.isLoading}
                   loadError={triggersErrorMessage}
                   onRetryLoad={() => void triggersQuery.refetch()}
-                  onCreateTriggerClick={() => setCreateModalOpen(true)}
+                  onCreateTriggerClick={() => setCreatingTrigger(true)}
+                  onClose={() => setCreatingTrigger(false)}
+                  onSaved={(savedRow) => {
+                    setCreatingTrigger(false);
+                    if (
+                      typeof savedRow?.id === 'string' ||
+                      typeof savedRow?.id === 'number'
+                    ) {
+                      onSelectTrigger(String(savedRow.id));
+                    }
+                  }}
                   onTriggerDeleted={handleTriggerDeletedFromOverlay}
                   selectedJobId={undefined}
                   onSelectJob={(job) => setSelectedJob(job)}
-                  onJobUpdated={(updated) => {
-                    setSelectedJob((prev) =>
-                      prev?.id === updated.id ? updated : prev,
-                    );
-                  }}
-                  onJobDeleted={(deletedId) => {
-                    setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
-                  }}
                 />
               ),
             }
-          : undefined
+          : selectedTrigger
+            ? {
+                details: selectedJob ? (
+                  <ItemDetailsWidget
+                    itemKey={`job:${selectedJob.id}`}
+                    canEdit={false}
+                    topBarExtra={
+                      <IconButton
+                        icon="arrow-left"
+                        size="sm"
+                        variant="ghost"
+                        label="Back to trigger"
+                        onClick={() => setSelectedJob(null)}
+                      />
+                    }
+                    extraActions={
+                      <IconButton
+                        icon={retryingJob ? 'loader' : 'rotate-cw'}
+                        size="sm"
+                        variant="ghost"
+                        disabled={selectedJob.status !== 'failed' || retryingJob}
+                        label={retryingJob ? 'Retrying…' : 'Retry job'}
+                        onClick={() => void handleInspectorRetry()}
+                      />
+                    }
+                    fields={jobInspectorFields}
+                    rawJson={selectedJob}
+                  />
+                ) : (
+                  <WebhooksWorkspaceWidget
+                    mode="edit"
+                    trigger={selectedTrigger}
+                    triggersTable={triggersTable}
+                    tables={allTables}
+                    users={allUsers}
+                    isLoading={triggersQuery.isLoading}
+                    loadError={triggersErrorMessage}
+                    onRetryLoad={() => void triggersQuery.refetch()}
+                    onCreateTriggerClick={() => {
+                      setSelectedJob(null);
+                      onSelectTrigger(undefined);
+                      setCreatingTrigger(true);
+                    }}
+                    onClose={() => {
+                      setSelectedJob(null);
+                      onSelectTrigger(undefined);
+                    }}
+                    onTriggerDeleted={handleTriggerDeletedFromOverlay}
+                    selectedJobId={undefined}
+                    onSelectJob={(job) => setSelectedJob(job)}
+                    onJobUpdated={(updated) => {
+                      setSelectedJob((prev) =>
+                        prev?.id === updated.id ? updated : prev,
+                      );
+                    }}
+                    onJobDeleted={(deletedId) => {
+                      setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
+                    }}
+                  />
+                ),
+              }
+            : undefined
       }
     >
       <TriggersBrowserWidget
@@ -557,18 +606,11 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
           setSearch('');
           setTriggerFilters(null);
         }}
-        onSelectTrigger={(nextId) => onSelectTrigger(nextId)}
-        onDeletedTrigger={handleTriggerDeletedFromBrowser}
-      />
-
-      <CreateTriggerModal
-        open={createModalOpen}
-        onOpenChange={setCreateModalOpen}
-        tables={allTables}
-        users={allUsers}
-        onCreated={(created) => {
-          onSelectTrigger(created.id);
+        onSelectTrigger={(nextId) => {
+          setCreatingTrigger(false);
+          onSelectTrigger(nextId);
         }}
+        onDeletedTrigger={handleTriggerDeletedFromBrowser}
       />
     </AdminAppShell>
   );
