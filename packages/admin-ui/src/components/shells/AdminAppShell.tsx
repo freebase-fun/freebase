@@ -15,18 +15,12 @@ import { useUiStore } from '../../state/ui-store';
 import styles from './AdminAppShell.module.css';
 
 export type AdminModuleId =
-  | 'data'
-  | 'schema'
-  | 'files'
-  | 'users'
-  | 'permissions'
-  | 'webhooks'
-  | 'settings'
-  | 'docs';
+  'data' | 'schema' | 'permissions' | 'webhooks' | 'settings' | 'docs';
 
 export interface AdminAppShellProps {
   activeModule: AdminModuleId;
   onSelectModule: (moduleId: AdminModuleId) => void;
+  onNavigateUsers?: () => void;
   userEmail: string;
   isAdmin: boolean;
   onSignOut: () => void;
@@ -47,6 +41,7 @@ export interface AdminAppShellProps {
 export function AdminAppShell({
   activeModule,
   onSelectModule,
+  onNavigateUsers,
   userEmail,
   isAdmin,
   onSignOut,
@@ -99,18 +94,6 @@ export function AdminAppShell({
       onClick: () => navigateModule('data'),
     },
     {
-      label: 'Files',
-      icon: <Icon name="folder" size={18} />,
-      active: activeModule === 'files',
-      onClick: () => navigateModule('files'),
-    },
-    {
-      label: 'Users',
-      icon: <Icon name="users" size={18} />,
-      active: activeModule === 'users',
-      onClick: () => navigateModule('users'),
-    },
-    {
       label: 'Roles & Permissions',
       icon: <Icon name="shield" size={18} />,
       active: activeModule === 'permissions',
@@ -147,7 +130,11 @@ export function AdminAppShell({
         username=""
         isAdmin={isAdmin}
         onNavigateSettings={() => navigateModule('settings')}
-        onNavigateUsers={() => navigateModule('users')}
+        onNavigateUsers={() => {
+          setAccountOpen(false);
+          setSidebarOpen(true);
+          onNavigateUsers?.();
+        }}
         onNavigateRoles={() => navigateModule('permissions')}
         onSignOut={() => {
           setAccountOpen(false);

@@ -1,0 +1,136 @@
+# Freebase + Realtime Collaborative Rooms — Side-by-Side Docker Compose
+#
+# Runs Postgres, Freebase (port 3000), and the Realtime sidecar (port 3001).
+#
+# Quick start:
+#   1. Make sure `.env` sets JWT_SECRET and CURSOR_SECRET (32+ chars each),
+#      plus REALTIME_ALLOWED_TARGETS for the columns/files you want to open.
+#      (Tip: run `./setup.sh` first to generate secrets.)
+#   2. Start single-container realtime:
+#        docker compose -f docker-compose.realtime.yml up -d --build
+#
+# Horizontal scaling (optional Redis pub/sub for multiple realtime replicas):
+#   REDIS_URL=redis://redis:6379 \
+#     docker compose -f docker-compose.realtime.yml --profile scale up -d --build
+#
+# Check health:
+#   curl http://localhost:3000/system/health
+#   curl http://localhost:3001/health
+#   curl http://localhost:3001/ready
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-freebase}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-freebase_local_password}
+      POSTGRES_DB: ${POSTGRES_DB:-freebase}
+    volumes:
+      - freebase_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-freebase} -d ${POSTGRES_DB:-freebase}']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  freebase:
+    image: ${FREEBASE_IMAGE:-ghcr.io/freebase-fun/freebase:beta}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '${PORT:-3000}:3000'
+    volumes:
+      - freebase_storage:/app/storage
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      LOG_REQUESTS: ${LOG_REQUESTS:-true}
+      DATABASE_URL: postgres://${POSTGRES_USER:-freebase}:${POSTGRES_PASSWORD:-freebase_local_password}@postgres:5432/${POSTGRES_DB:-freebase}
+      DATABASE_SSL: 'false'
+      DATABASE_SCHEMA: ${DATABASE_SCHEMA:-public}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
+      STARTUP_MAX_RETRIES: ${STARTUP_MAX_RETRIES:-15}
+      STARTUP_RETRY_DELAY_MS: ${STARTUP_RETRY_DELAY_MS:-1000}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (32+ chars) in .env — run ./setup.sh}
+      CURSOR_SECRET: ${CURSOR_SECRET:?Set CURSOR_SECRET (32+ chars) in .env — run ./setup.sh}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      FREEBASE_PUBLIC_URL: ${FREEBASE_PUBLIC_URL:-http://localhost:3000}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_LOCAL_DIR: /app/storage
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-log}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@localhost}
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/system/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  realtime:
+    image: ${FREEBASE_REALTIME_IMAGE:-freebase-realtime:local}
+    build:
+      context: .
+      dockerfile: packages/realtime/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      freebase:
+        condition: service_healthy
+    ports:
+      - '${REALTIME_PORT:-3001}:3001'
+    volumes:
+      - realtime_data:/app/data
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      FREEBASE_URL: http://freebase:3000
+      REALTIME_ALLOWED_TARGETS: ${REALTIME_ALLOWED_TARGETS:-posts:body:text,docs:content:richtext,files:*:text}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      REALTIME_MAX_CONNECTIONS: ${REALTIME_MAX_CONNECTIONS:-1000}
+      REALTIME_MAX_USERS_PER_ROOM: ${REALTIME_MAX_USERS_PER_ROOM:-50}
+      REALTIME_MAX_DOCUMENT_BYTES: ${REALTIME_MAX_DOCUMENT_BYTES:-5242880}
+      REALTIME_SAVE_DEBOUNCE_MS: ${REALTIME_SAVE_DEBOUNCE_MS:-2000}
+      REALTIME_SAVE_MAX_WAIT_MS: ${REALTIME_SAVE_MAX_WAIT_MS:-10000}
+      REALTIME_AUTH_RECHECK_MS: ${REALTIME_AUTH_RECHECK_MS:-60000}
+      FREEBASE_CONFIG_TABLE: ${FREEBASE_CONFIG_TABLE:-}
+      FREEBASE_SERVICE_TOKEN: ${FREEBASE_SERVICE_TOKEN:-}
+      REALTIME_CONFIG_POLL_MS: ${REALTIME_CONFIG_POLL_MS:-30000}
+      REALTIME_STORAGE_DRIVER: ${REALTIME_STORAGE_DRIVER:-local}
+      REALTIME_STORAGE_DIR: /app/data
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PREFIX: ${S3_PREFIX:-realtime/}
+      REDIS_URL: ${REDIS_URL:-}
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3001/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # Optional: Redis pub/sub for multi-container realtime scaling (--profile scale)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    profiles: ['scale']
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  freebase_pgdata:
+  freebase_storage:
+  realtime_data:

@@ -5,6 +5,8 @@
     "baseUrl": ".",
     "paths": {
       "@freebase-fun/filters": ["./packages/filters/src/index.ts"],
+      "@freebase-fun/realtime": ["./packages/realtime/src/index.ts"],
+      "@freebase-fun/realtime-client": ["./packages/realtime-client/src/index.ts"],
       "freebase-mcp": ["./packages/mcp/src/index.ts"],
       "@freebase-fun/test-harness": ["./testing/postgres/src/index.ts"]
     }
@@ -13,6 +15,8 @@
     "vitest.config.ts",
     "packages/filters/src/**/*.ts",
     "packages/mcp/src/**/*.ts",
+    "packages/realtime/src/**/*.ts",
+    "packages/realtime-client/src/**/*.ts",
     "packages/server/src/**/*.ts",
     "testing/postgres/src/**/*.ts",
     "scripts/**/*.ts"

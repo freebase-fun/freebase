@@ -27,11 +27,13 @@ import { fetchSchema } from '../api/schema';
 import type { ManagedTableMetadata } from '../api/types';
 import { SchemaInspectorPane } from '../components/displays/SchemaInspectorPane';
 import { DataRowFormDrawer } from '../components/widgets/DataRowFormDrawer';
+import { FileDataItemInspector } from '../components/widgets/FileDataItemInspector';
 import { SchemaRelationshipModal } from '../components/inputs/SchemaRelationshipModal';
 import { ErdTableEditorModal } from '../components/widgets/ErdTableEditorModal';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
 import { DataExplorerWidget } from '../components/widgets/DataExplorerWidget';
 import { SchemaCanvasWidget } from '../components/widgets/SchemaCanvasWidget';
+import { UserDataItemInspector } from '../components/widgets/UserDataItemInspector';
 import { useAdminShellProps } from '../hooks/useAdminShellProps';
 
 export interface SchemaPageProps {
@@ -184,40 +186,6 @@ export function SchemaPage({
     selectedTableName,
     onSelectTable,
   ]);
-
-  // Visible tables on ERD canvas:
-  // all app tables + selected table (if system) + any system_* table referenced by a visible FK or relation
-  const visibleCanvasTables = useMemo<ManagedTableMetadata[]>(() => {
-    const baseSet = new Set<string>();
-    for (const t of allTables) {
-      if (!t.isSystem || t.name === selectedTableName) {
-        baseSet.add(t.name);
-      }
-    }
-
-    // Pull in any system_* table referenced by a visible table's FK or relation
-    const referencedNames = new Set<string>();
-    for (const t of allTables) {
-      if (!baseSet.has(t.name)) {
-        continue;
-      }
-      for (const fk of t.foreignKeys) {
-        referencedNames.add(fk.referencedTable);
-      }
-      for (const rel of t.relations) {
-        if (rel.kind === 'polymorphic') {
-          for (const allowed of rel.allowedTables) {
-            referencedNames.add(allowed);
-          }
-        } else if (rel.kind === 'many-to-many') {
-          referencedNames.add(rel.targetTable);
-          referencedNames.add(rel.junctionTable);
-        }
-      }
-    }
-
-    return allTables.filter((t) => baseSet.has(t.name) || referencedNames.has(t.name));
-  }, [allTables, selectedTableName]);
 
   const handleCanvasSelectTable = useCallback(
     (nextTable: string | undefined) => {
@@ -418,16 +386,73 @@ export function SchemaPage({
         inspectorPanels={
           isRowDrawerActive && overlayTable && rowDrawerState
             ? {
-                row: (
-                  <DataRowFormDrawer
-                    table={overlayTable}
-                    mode={rowDrawerState.mode}
-                    initialRow={
-                      rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
-                    }
-                    onClose={() => setRowDrawerState(null)}
-                  />
-                ),
+                row:
+                  overlayTable.name === 'system_files' ? (
+                    <FileDataItemInspector
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onDeleted={() => setRowDrawerState(null)}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ) : overlayTable.name === 'system_users' ? (
+                    <UserDataItemInspector
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onDeleted={() => setRowDrawerState(null)}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ) : (
+                    <DataRowFormDrawer
+                      table={overlayTable}
+                      mode={rowDrawerState.mode}
+                      initialRow={
+                        rowDrawerState.mode === 'edit' ? rowDrawerState.row : undefined
+                      }
+                      onClose={() => setRowDrawerState(null)}
+                      onSaved={(savedRow) => {
+                        if (savedRow) {
+                          setRowDrawerState({ mode: 'edit', row: savedRow });
+                        }
+                      }}
+                      onNavigateTable={(targetTable, targetFilter) => {
+                        setRowDrawerState(null);
+                        setDataOverlayState({
+                          tableName: targetTable,
+                          filter: targetFilter,
+                        });
+                      }}
+                    />
+                  ),
               }
             : selectedTable && inspectorNode
               ? { details: inspectorNode }
@@ -448,7 +473,7 @@ export function SchemaPage({
         }}
       >
         <SchemaCanvasWidget
-          visibleTables={visibleCanvasTables}
+          visibleTables={allTables}
           isLoading={schemaQuery.isLoading}
           loadError={loadErrorMessage}
           onRetry={() => void schemaQuery.refetch()}
@@ -458,6 +483,15 @@ export function SchemaPage({
           onOpenTableData={handleOpenTableDataOverlay}
           onOpenRelationshipModal={handleOpenRelationshipModal}
           onSchemaChanged={invalidateSchema}
+          onTableDeleted={(deleted) => {
+            if (selectedTableName === deleted) {
+              onSelectTable(undefined);
+              setInspectorOpen(false);
+            }
+            if (dataOverlayState?.tableName === deleted) {
+              handleCloseTableDataOverlay();
+            }
+          }}
         />
       </AdminAppShell>
 

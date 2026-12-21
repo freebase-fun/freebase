@@ -147,6 +147,7 @@ These plug into the existing access gate and post-write hooks without changing h
 - **Sign in users & mint API tokens:** [`auth.md`](auth.md)
 - **Configure roles and row rules:** [`permissions.md`](permissions.md)
 - **Stream live changes over WebSockets:** [`websockets.md`](websockets.md)
+- **Collaborate live on columns and files (Yjs rooms):** [`realtime.md`](realtime.md)
 - **Automate workflows and webhooks:** [`triggers.md`](triggers.md)
 - **Send emails from apps and bots:** [`email.md`](email.md)
 - **Connect AI agents safely over MCP:** [`ai-mcp.md`](ai-mcp.md)

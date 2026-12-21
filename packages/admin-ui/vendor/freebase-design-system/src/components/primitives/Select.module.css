@@ -82,7 +82,7 @@
 }
 
 .triggerSmall {
-  height: 30px;
+  height: 32px;
   padding: 0 8px;
   border-width: 1px;
   border-radius: var(--radius-sm);

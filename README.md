@@ -47,7 +47,9 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 ├── packages/
 │   ├── server/                # HTTP API, auth, access control, query & write engines, MCP, OpenAPI
 │   ├── mcp/                   # Standalone stdio MCP bridge for Cursor, Claude Desktop, and CLIs
-│   └── filters/               # Shared JSON filter parser and validator
+│   ├── filters/               # Shared JSON filter parser and validator
+│   ├── realtime/              # Optional collaborative rooms sidecar (Hocuspocus + Yjs)
+│   └── realtime-client/       # Browser & AI agent helper for live collaborative rooms
 ├── testing/
 │   └── postgres/              # Disposable real-Postgres container runner for tests
 ├── docs/
@@ -59,6 +61,7 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 │   ├── auth.md                # Users, sessions, passwordless, social & SSO sign-in, and API tokens
 │   ├── permissions.md         # Allow-only roles, policies, row/check filters, and masking
 │   ├── websockets.md          # Live WebSocket subscriptions, toggles, and policy filtering
+│   ├── realtime.md            # Collaborative editing rooms (Yjs + Hocuspocus sidecar & client)
 │   ├── triggers.md            # Data, auth, cron, and endpoint triggers + Lambda/Hatchet guides
 │   ├── email.md               # Outbound email queue, provider registry, MCP tool, and envelope logs
 │   ├── ai-mcp.md              # AI users, revocable API tokens, and MCP client setup
@@ -71,6 +74,7 @@ Client / Admin / AI → HTTP → Sign-in Check → Access Check → Query or Wri
 ├── .env.example               # Default environment settings
 ├── Dockerfile                 # Production container image
 ├── docker-compose.yml         # 3-mode Docker setup (bundled, external DB, SaaS demo)
+├── docker-compose.realtime.yml # Freebase + Realtime Collaborative Rooms side-by-side Compose setup
 ├── docker-compose.dev.yml     # Local source-dev Postgres (`pnpm db:up`)
 └── setup.sh                   # Interactive 60-second Docker setup wizard
 ```

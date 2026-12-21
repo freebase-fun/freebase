@@ -27,6 +27,8 @@ export default tseslint.config(
       'vitest.config.ts',
       'packages/filters/src/**/*.ts',
       'packages/mcp/src/**/*.ts',
+      'packages/realtime/src/**/*.ts',
+      'packages/realtime-client/src/**/*.ts',
       'packages/server/src/**/*.ts',
       'testing/postgres/src/**/*.ts',
       'scripts/**/*.ts',

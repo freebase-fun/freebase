@@ -29,6 +29,40 @@ AI Instructions:
 
 --- ## Backlog ## ---
 
+### Realtime Collaborative Rooms
+
+> goal: Let multiple humans and AI agents edit the same Freebase row or file live, as an optional sidecar.
+> spec: `docs/specs/realtime-rooms.md`
+
+- [x] Set up the realtime sidecar package (Hocuspocus + Yjs)
+  - room routing for database columns and files
+  - required config for Freebase URL and allowed targets
+- [x] Hook up Freebase auth and permissions
+  - verify human and AI tokens over Freebase's HTTP API
+  - enforce read-only vs. edit access automatically
+  - kick out suspended or revoked users live
+- [x] Build persistence and auto-save
+  - support text, JSON, and rich text formats
+  - save live merge history to local disk (default) or S3/MinIO
+  - auto-save readable content back to Freebase (user token first, optional service token fallback)
+  - flush all open rooms cleanly on shutdown
+- [x] Add dynamic room config and optional scaling
+  - toggle allowed rooms live via a Freebase table
+  - optional Redis support for running multiple containers
+- [x] Add production guardrails
+  - caps for users per room, total connections, and doc size
+  - origin checks, health endpoints, and clean logs
+- [x] Build the separate client helper package
+  - auto-refresh expiring tokens and reconnect silently
+  - simple helpers for human and AI cursors
+- [x] Dockerize and test end-to-end
+  - standalone Dockerfile plus side-by-side Docker Compose example
+  - integration tests for live merging, permissions, AI edits, and crash recovery
+- [x] Draft end-user docs (`docs/realtime.md`)
+  - setup, env vars, room setup, scaling, AI agents, and client examples
+  - link from README and architecture docs
+    **Definition of Done:** Two browsers and an AI agent can edit the same row or file live with cursors, governed by Freebase permissions, saved cleanly across restarts, and documented in `docs/realtime.md`.
+
 ### Local Dev Tooling (owner: Sam)
 
 > goal: Run the whole backend on your laptop with one command. No Docker. Same tooling runs the real Docker stack in CI.
@@ -58,8 +92,18 @@ AI Instructions:
   - [ ] "Request access" flow on invite-only login (emails an admin)
   - [ ] Full login card redesign polish
 - [ ] Content — table-style data browsing & editing
-- [ ] File management
-- [ ] Users
+  - [x] Collapse Files and Users modules into Data
+    - [x] Bring Files thumbnails, upload modal, drag-and-drop, bulk download, rich inspector, and full-screen preview into Data
+    - [x] Bring Users avatars, create user/AI agent modal, self-lockout guards, and rich inspector into Data
+    - [x] Remove standalone Files and Users modules, routes, and nav items
+    - [x] Verify build, lint, and push branch upstream
+  - [x] Unify all item forms onto one schema-driven Data Item component
+    - [x] Consolidate design rules into `freebase-design-system/DESIGN.md` and `freebase/.cursor/rules/design/RULE.md` (remove `form-fields/RULE.md`)
+    - [x] Add extension slots to the generic row inspector (field overrides, hero/header actions, extra cards, custom create/save/delete hooks)
+    - [x] Move `system_files` onto the unified inspector and drop `FileMetadataForm` / `CreateFileModal`
+    - [x] Move `system_users` onto the unified inspector and drop `UsersWorkspaceWidget` / `CreateUserModal`
+    - [x] Move `system_triggers` (Webhooks) onto the unified inspector and drop duplicate trigger forms
+    - [x] Verify build, lint, commit atomically, and push upstream
 - [ ] Roles and Policies
 - [ ] Webhooks
   - **Fix security + broken UI**
@@ -125,6 +169,7 @@ AI Instructions:
 
 > goal: Gut-check the big ideas before building — decide what gets a spec, what gets parked, and what gets cut.
 
+- [ ] **Non-admin Studio access** — let non-admin users sign into Studio and only see the tables, rows, and columns their roles allow
 - [ ] **Schema Manager Cleanup** — Split up `schema-manager.ts`
 - [ ] **Column validation & cell rules**
   - rules for what a column can hold (formats, ranges, choices)
@@ -186,5 +231,7 @@ AI Instructions:
   - [ ] Block direct schema and config edits in Prod so changes only ship through releases
   - [ ] View deploy history and roll back straight from the backend (not just Git revert)
   - [ ] Rename columns and add required fields on live Prod tables without losing data
-        **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
+    - [ ] Warn on column renames in Studio and fail fast on table locks (`lock_timeout`)
+    - [ ] Detect/confirm renames in releases so deploys never silently drop + recreate data
+          **Definition of Done:** Teams can run multi-replica Prod with PR previews, automated merge deploys, seeded data, and built-in rollbacks.
 - [ ] **Post-quantum encryption**
