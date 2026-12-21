@@ -1,277 +1,114 @@
-# Triggers & Automations
+# Triggers & Webhooks
 
-Catch database writes, auth events, cron schedules, and custom automation endpoints in Postgres — and hand off workflow steps to external tools (AWS Lambda, Hatchet, Mastra, Cloudflare Workers, or any HTTP service) with automatic retries and dynamic user or bot permissions.
+When something happens in Freebase, send it to any HTTP endpoint.
 
-No built-in workflow DSL, no custom Docker builds, and no Redis. Trigger rules and delivery logs live as plain rows in `system_triggers` and `system_jobs`.
+Slack, Discord, AWS Lambda, Hatchet, n8n, or your own API — with retries and real user permissions built in.
 
-```text
-Write / Auth / Cron / POST /system/automations/:idOrSlug
-  → Match Trigger & Filter/Mask Data Under Target User's Policy
-  → Save Job in Postgres (system_jobs)
-  → Deliver Signed Event + Fresh Short-Lived Token → External Workflow
+No workflow DSL, no extra containers, no Redis required.
+
+---
+
+## What You Can Build
+
+- **React to data changes**
+  - Fire when rows are created, updated, or deleted.
+  - Filter to specific row values or changed columns.
+- **React to auth events**
+  - Hook into logins, logouts, and password resets.
+- **Run on a schedule**
+  - Fire recurring jobs on a UTC cron schedule.
+  - Great for nightly cleanups, digests, and syncs.
+- **Expose custom endpoints**
+  - Turn any external workflow into a protected API route.
+  - Reply immediately (queued) or wait for the result.
+
+---
+
+## Quickstart: Create & Test a Webhook
+
+### In Admin Studio
+
+- Open **Webhooks** in the sidebar and click **+**.
+- Pick a starter preset (Slack, Discord, n8n, Hatchet, Lambda) or start blank.
+  - Presets live in `system_trigger_presets` (5 defaults seeded on first boot).
+  - Save any configured webhook as a reusable preset, or edit presets directly in **Tables**.
+  - Sync custom presets via [Dev → Prod release snapshots](./dev-to-prod.md).
+- Pick what fires it, paste your target URL, and add a signing secret.
+  - Use `$ENV.MY_WEBHOOK_URL` so Dev and Prod stay separate.
+- Click **Save**, then hit **Send Ping** to verify it works.
+
+### Via API
+
+Create a webhook:
+
+```bash
+curl -s -X POST http://localhost:3000/system/triggers \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Notify on new order",
+    "kind": "data",
+    "table_name": "orders",
+    "actions": ["create"],
+    "run_as": "actor",
+    "target_url": "https://api.example.com/webhooks/freebase",
+    "signing_secret": "whsec_replace_with_32_char_secret"
+  }'
 ```
 
----
+Send a safe test ping (checks URL and signature without running real workflows):
 
-## How It Works
-
-1. **One pipeline for four trigger sources:**
-   - **`data`:** Fires inside the same Postgres transaction when rows are created, updated (with optional changed-column checks), or deleted on a watched table and match an optional `@freebase-fun/filters` JSON filter.
-   - **`auth`:** Fires when a user signs in (`login`), ends a session (`logout`), or completes a password reset (`password_reset`).
-   - **`schedule`:** Fires on a standard 5-field UTC cron expression (`0 2 * * *`), coordinated in Postgres so restarts never double-fire a minute slot.
-   - **`endpoint`:** Exposes `POST /system/automations/:idOrSlug` (callable by UUID or custom `slug`), gated by policies, sign-in, or an incoming webhook secret, running in either `async` (`202` queued) or `sync` (`200` direct reply) mode.
-2. **Never-drop delivery in Postgres (`system_jobs`):** Async triggers write a job row in Postgres alongside the event and wake the background delivery worker right away. If the target URL is down or the server restarts mid-flight, Postgres retries with exponential backoff up to `max_attempts`, and admins can inspect or replay failed jobs over HTTP.
-3. **Dynamic permissions per run:** Each trigger chooses who the external workflow acts as — the caller who caused the event (`"actor"`), a dedicated bot/service account (`"user"`), or `"none"`.
-   - **Outbound masking:** On `data` events, both `record` and `previous_record` run through that user's live `read` rules and column masks before leaving the server. If that user isn't allowed to read the row, the trigger skips it.
-   - **Fresh callback token:** At delivery time, the worker mints a short-lived JWT (`token_ttl_seconds`, default `10 minutes`) for that user (never stored at rest in `system_jobs`), so the external workflow can call back into REST, `/system/batch`, `/system/files/upload`, or `/system/mcp` under live permissions.
-4. **Three-layer infinite loop protection:**
-   - **Self-reentry block:** Callback tokens carry signed ancestor trigger IDs (`trg_ids`). Writes made with a trigger's token never re-fire a trigger already in that chain.
-   - **Max chain depth:** Callback tokens track hop depth (`trg_depth`). Once a trigger chain reaches `TRIGGERS_MAX_CHAIN_DEPTH` (default `3`), further downstream triggers are suppressed.
-   - **Changed-column check (`watch_columns`):** On `update` triggers, setting `watch_columns` (such as `["status"]`) ignores edits where none of those columns changed between `previous_record` and `record`.
-
----
-
-## Database Schema (`system_triggers` & `system_jobs`)
-
-When `ENABLE_SYSTEM_TABLES=true` (default), the server bootstraps both tables and their indexes in `DATABASE_SCHEMA`:
-
-### 1. `system_triggers` (`/system/triggers`)
-
-```sql
-CREATE TABLE IF NOT EXISTS system_triggers (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name                text NOT NULL,
-  slug                text UNIQUE,
-  enabled             boolean NOT NULL DEFAULT true,
-  kind                text NOT NULL CHECK (kind IN ('data', 'auth', 'schedule', 'endpoint')),
-  table_name          text,
-  actions             text[],
-  filter              jsonb,
-  watch_columns       text[],
-  cron                text,
-  endpoint_auth       text NOT NULL DEFAULT 'policy' CHECK (endpoint_auth IN ('public', 'authenticated', 'policy', 'secret')),
-  endpoint_mode       text NOT NULL DEFAULT 'async' CHECK (endpoint_mode IN ('async', 'sync')),
-  webhook_secret_hash text,
-  run_as              text NOT NULL DEFAULT 'actor' CHECK (run_as IN ('actor', 'user', 'none')),
-  run_as_user_id      uuid REFERENCES system_users(id) ON DELETE SET NULL,
-  token_ttl_seconds   integer NOT NULL DEFAULT 600 CHECK (token_ttl_seconds >= 10 AND token_ttl_seconds <= 86400),
-  target_url          text NOT NULL,
-  signing_secret      text NOT NULL,
-  max_attempts        integer NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
-  timeout_ms          integer NOT NULL DEFAULT 10000 CHECK (timeout_ms >= 500 AND timeout_ms <= 30000),
-  last_scheduled_at   timestamptz,
-  created_at          timestamptz NOT NULL DEFAULT now(),
-  updated_at          timestamptz NOT NULL DEFAULT now()
-);
+```bash
+curl -s -X POST http://localhost:3000/system/triggers/<trigger_id>/ping \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"mode": "ping"}'
 ```
 
-- **Secret handling:**
-  - `signing_secret` and `webhook_secret_hash` are strictly write-only — never returned on reads, filterable, or included in OpenAPI response schemas.
-  - For `endpoint_auth: "secret"`, pass plaintext `"webhook_secret"` (`>= 8` bytes) on `POST /system/triggers` or `PATCH /system/triggers/:id`. The server stores only its SHA-256 hash in `webhook_secret_hash` and strips `webhook_secret` from responses.
-- **Validation per `kind`:**
-  - `kind: "data"` requires `table_name` (any writable user table or exposed `system_*` table except `system_jobs`) and non-empty `actions` from `["create", "update", "delete"]`. Optional `filter` is validated with `@freebase-fun/filters`, and optional `watch_columns` must exist on `table_name`.
-  - `kind: "auth"` requires non-empty `actions` from `["login", "logout", "password_reset"]`.
-  - `kind: "schedule"` requires a valid 5-field UTC `cron` expression (`minute hour day-of-month month day-of-week`) and `run_as` set to `"user"` (with `run_as_user_id`) or `"none"`.
-  - `kind: "endpoint"` validates optional `slug` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, `1–64` chars, non-UUID) and requires `webhook_secret` when `endpoint_auth` is `"secret"`.
-  - `run_as: "user"` always requires an active `run_as_user_id`.
-
-### 2. `system_jobs` (`/system/jobs`)
-
-```sql
-CREATE TABLE IF NOT EXISTS system_jobs (
-  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  trigger_id       uuid NOT NULL REFERENCES system_triggers(id) ON DELETE CASCADE,
-  status           text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'completed', 'failed')),
-  event_type       text NOT NULL,
-  actor_user_id    uuid REFERENCES system_users(id) ON DELETE SET NULL,
-  target_user_id   uuid REFERENCES system_users(id) ON DELETE SET NULL,
-  trigger_depth    integer NOT NULL DEFAULT 1,
-  trigger_chain    text[] NOT NULL DEFAULT '{}'::text[],
-  payload          jsonb NOT NULL,
-  response_body    jsonb,
-  attempts         integer NOT NULL DEFAULT 0,
-  max_attempts     integer NOT NULL DEFAULT 5,
-  next_run_at      timestamptz NOT NULL DEFAULT now(),
-  locked_at        timestamptz,
-  last_status_code integer,
-  last_error       text,
-  completed_at     timestamptz,
-  created_at       timestamptz NOT NULL DEFAULT now()
-);
-```
-
-- **Queue integrity guardrails:**
-  - `GET /system/jobs` and `GET /system/jobs/:id` support standard filtering, sorting, and pagination under normal `AccessGate` rules (admin-only by default).
-  - Direct `POST /system/jobs` and `PATCH /system/jobs*` return `400 BAD_REQUEST` (jobs are created only by triggers).
-  - `POST /system/jobs/:id/retry` resets a `"failed"` job back to `"pending"` (`attempts = 0`, `next_run_at = now()`, `last_error = null`) and wakes the worker immediately (`409 CONFLICT` if the job is not `"failed"`).
-  - `DELETE /system/jobs/:id` and `DELETE /system/jobs?filter=...` clean up finished jobs, returning `409 CONFLICT` if any targeted job currently has `status = 'running'`.
+In Dev, pass `{"mode": "sample"}` to test with a fake event. Blocked in Prod.
 
 ---
 
-## HTTP Routes
+## How-To Guides
 
-### 1. Manage Triggers: `/system/triggers`
+### Send Straight to Slack, Discord, or Any API
 
-Standard CRUD at `GET`, `POST`, `DELETE /system/triggers` and `GET`, `PATCH`, `DELETE /system/triggers/:id` (plus `PATCH /system/triggers?filter=...` to enable or pause matching triggers in bulk). Governed by `AccessGate` (`system_triggers` defaults to admin-only).
+Skip middleware. Shape the request right on the trigger.
 
-### 2. Invoke Custom Automation Endpoints: `POST /system/automations/:idOrSlug`
+- **Custom headers**
+  - Add API keys or auth headers on every delivery.
+  - Supports `$ENV.VAR_NAME` inline (like `"Bearer $ENV.PARTNER_API_KEY"`).
+  - Blocks reserved Freebase and HTTP headers.
+- **JSON payload templates**
+  - Send any JSON shape instead of the default envelope.
+  - Drop in row values with `{{data.record.column}}`.
+  - Standalone placeholders keep native types (numbers, booleans, arrays, objects).
+  - Inside text, they turn into strings cleanly.
+  - Row data is masked under the trigger's permissions first — blocked columns never leak.
 
-Looks up an enabled `kind = 'endpoint'` trigger by UUID `id` or `slug`. Disabled, missing, or unauthorized calls all return `404 NOT_FOUND`.
+Example — post new orders straight to Slack:
 
-#### Access Modes (`endpoint_auth`)
-
-- **`"policy"` (default):** Admins are allowed; non-admins must match a `system_policies` rule on `"table": "system_automations"`, `"action": "create"` whose `rowFilter` / `checkFilter` matches `{ id, slug, name }`:
-  ```json
-  {
-    "table": "system_automations",
-    "action": "create",
-    "columns": "*",
-    "rowFilter": { "slug": { "_equals": "refund-order" } }
+```json
+{
+  "name": "Notify Slack on new order",
+  "kind": "data",
+  "table_name": "orders",
+  "actions": ["create"],
+  "target_url": "$ENV.SLACK_WEBHOOK_URL",
+  "signing_secret": "$ENV.WEBHOOK_SECRET",
+  "payload_template": {
+    "text": "New order #{{data.record.id}} — ${{data.record.total}}"
   }
-  ```
-- **`"authenticated"`:** Any signed-in active user (`Bearer` JWT or `freebase_...` token).
-- **`"public"`:** Anonymous and signed-in callers alike.
-- **`"secret"`:** Caller must pass the trigger's secret in `X-Automation-Secret: <secret>` (or `Authorization: Bearer <secret>`), verified in constant time against `webhook_secret_hash`.
-
-#### Execution Modes (`endpoint_mode`)
-
-- **`"async"` (default):** Enqueues a `system_jobs` row (`event_type: "endpoint.invoke"`) containing `{ body, query }` and returns `202 Accepted` immediately:
-  ```json
-  {
-    "data": {
-      "job_id": "6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44",
-      "status": "pending"
-    }
-  }
-  ```
-- **`"sync"`:** Mints the callback token and sends the signed `POST` directly to `target_url` (capped at `min(timeout_ms, 10000)` ms without holding a Postgres connection open), records the finished `"completed"` or `"failed"` row in `system_jobs`, and returns `200 OK`:
-  ```json
-  {
-    "data": {
-      "job_id": "6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44",
-      "status": "completed",
-      "result": { "ok": true }
-    }
-  }
-  ```
-  - Non-`2xx` responses from `target_url` return `502 UPSTREAM_ERROR`; timeouts return `504 QUERY_TIMEOUT`.
-
-### 3. Inspect, Retry & Prune Jobs: `/system/jobs`
-
-- `GET /system/jobs` & `GET /system/jobs/:id` — Filter by `status`, `trigger_id`, `event_type`, or `created_at`.
-- `POST /system/jobs/:id/retry` — Replay a `"failed"` delivery right away.
-- `DELETE /system/jobs/:id` & `DELETE /system/jobs?filter=...` — Delete `"completed"`, `"failed"`, or `"pending"` jobs (blocks `"running"` jobs with `409 CONFLICT`).
-
----
-
-## Outbound Event Contract
-
-Every outbound `POST` to `target_url` sends a UTF-8 JSON body with these headers:
-
-| Header                     | Value                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Content-Type`             | `application/json`                                                                                                                                |
-| `X-Freebase-Event-Id`      | `<job_uuid>` (stable across retries for deduplication)                                                                                            |
-| `X-Freebase-Event`         | `data.create` \| `data.update` \| `data.delete` \| `auth.login` \| `auth.logout` \| `auth.password_reset` \| `schedule.tick` \| `endpoint.invoke` |
-| `X-Freebase-Timestamp`     | Unix timestamp in seconds (`1796070000`)                                                                                                          |
-| `X-Freebase-Signature`     | `t=<timestamp>,v1=<hex_hmac_sha256(timestamp + "." + rawBody)>`                                                                                   |
-| `X-Freebase-Signature-256` | `<hex_hmac_sha256(rawBody)>` (compatible out of the box with Hatchet Generic HMAC and GitHub-style verifiers)                                     |
-
-### JSON Envelope
-
-```typescript
-interface OutboundTriggerEnvelope {
-  id: string; // system_jobs.id (stable across retries)
-  event:
-    | 'data.create'
-    | 'data.update'
-    | 'data.delete'
-    | 'auth.login'
-    | 'auth.logout'
-    | 'auth.password_reset'
-    | 'schedule.tick'
-    | 'endpoint.invoke';
-  occurred_at: string; // ISO 8601 UTC timestamp
-  trigger: {
-    id: string;
-    name: string;
-    slug: string | null;
-    kind: 'data' | 'auth' | 'schedule' | 'endpoint';
-  };
-  actor: {
-    id: string | null;
-    kind: 'human' | 'ai' | null;
-  };
-  auth: {
-    freebase_url: string;
-    user_id: string;
-    token: string;
-    expires_at: string;
-  } | null;
-  data: Record<string, unknown>;
 }
 ```
 
-### Event `data` Shapes by Trigger Kind
-
-- **`data.create` / `data.update` / `data.delete`:**
-  ```json
-  {
-    "table": "tasks",
-    "action": "update",
-    "record": { "id": "42", "title": "Ship triggers", "status": "done" },
-    "previous_record": { "id": "42", "title": "Ship triggers", "status": "open" }
-  }
-  ```
-  (`previous_record` is populated on `update` and `null` on `create` and `delete`. On `delete`, `record` holds the deleted row filtered/masked under the target actor's `read` policy.)
-- **`auth.login` / `auth.logout` / `auth.password_reset`:**
-  ```json
-  {
-    "action": "login",
-    "user_id": "d290f1ee-6c54-4b01-90e6-d701748f0851"
-  }
-  ```
-- **`schedule.tick`:**
-  ```json
-  {
-    "cron": "0 2 * * *",
-    "scheduled_for": "2026-12-01T02:00:00.000Z"
-  }
-  ```
-- **`endpoint.invoke`:**
-  ```json
-  {
-    "body": { "order_id": "42" },
-    "query": {}
-  }
-  ```
-
 ---
 
-## Retries, Crash Recovery & Environment Variables
+### Run Serverless Code on Row Changes (AWS Lambda)
 
-- **Claiming jobs safely:** Background workers claim due jobs (`status = 'pending' AND next_run_at <= now()`) or stale crashed jobs (`status = 'running' AND locked_at <= now() - TRIGGERS_STALE_LOCK_MS`) using `FOR UPDATE SKIP LOCKED`, so even multiple server instances never double-deliver the same attempt.
-- **Retry backoff:** Any `2xx` response marks the job `"completed"`. Network errors, timeouts, or non-`2xx` statuses increment `attempts`; if `attempts < max_attempts`, `status` returns to `"pending"` with exponential backoff `min(300, 2^(attempts - 1) * 2)` seconds (`2s`, `4s`, `8s`, `16s`...); otherwise `status` becomes `"failed"`.
-- **Inactive target user cutoff:** If a trigger is configured to run as a user (`"actor"` or `"user"`) and that user has been suspended or deleted before delivery, the job fails immediately without calling `target_url`.
+Freebase sends a signed POST with a short-lived token. Your function verifies the signature and calls back under that user's live permissions.
 
-| Env Var                     | Default                   | Purpose                                                                                  |
-| --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `FREEBASE_PUBLIC_URL`       | `http://localhost:<PORT>` | Base URL sent in `auth.freebase_url` so external workflows know where to call back.      |
-| `TRIGGERS_WORKER_ENABLED`   | `true`                    | Starts the background Postgres delivery and cron loop on server boot.                    |
-| `TRIGGERS_POLL_INTERVAL_MS` | `1000`                    | Poll interval in milliseconds for due retries, stale locks, and cron ticks.              |
-| `TRIGGERS_CONCURRENCY`      | `5`                       | Maximum concurrent outbound HTTP deliveries per server process.                          |
-| `TRIGGERS_STALE_LOCK_MS`    | `60000`                   | Milliseconds before a `"running"` job from a crashed process is reclaimed.               |
-| `TRIGGERS_MAX_CHAIN_DEPTH`  | `3`                       | Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers. |
-
----
-
-## Hello World Guide 1 (Lightweight): AWS Lambda Function URL
-
-When a new row lands in `tasks`, AWS Lambda catches our signed `POST`, verifies `X-Freebase-Signature` with built-in `node:crypto` (zero npm installs), and writes `"Processed by Lambda"` back to that row's `notes` column using the 10-minute `auth.token` on the event.
-
-### 1. Deploy the Lambda Function URL handler (`index.mjs` / TypeScript)
-
-Create a Node 20+ Lambda with **Function URL** enabled (`Auth type: NONE` — your signing secret handles auth) and set `SIGNING_SECRET` in its environment variables:
+**Deploy a Node 20+ Lambda with a Function URL** (Auth type: NONE, set `SIGNING_SECRET` in env):
 
 ```typescript
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -309,9 +146,7 @@ export const handler = async (event: {
 };
 ```
 
-### 2. Register the `data` trigger
-
-Point `FREEBASE_PUBLIC_URL` at an address Lambda can reach (your public URL or a local tunnel during dev), then register the trigger:
+**Register the trigger** (point `FREEBASE_PUBLIC_URL` somewhere Lambda can reach):
 
 ```bash
 curl -s -X POST http://localhost:3000/system/triggers \
@@ -328,31 +163,22 @@ curl -s -X POST http://localhost:3000/system/triggers \
   }'
 ```
 
-### 3. Test it
-
-Create a task and read it back a moment later — `notes` is filled in automatically, and even if `actions` included `"update"`, loop protection prevents the callback `PATCH` from re-firing this trigger:
-
-```bash
-curl -s -X POST http://localhost:3000/tasks -H "Authorization: Bearer $USER_TOKEN" -H "Content-Type: application/json" -d '{"title":"Try Lambda trigger"}'
-```
+Create a task via `POST /tasks`. Lambda fills in `notes`, and loop protection stops it from re-triggering itself.
 
 ---
 
-## Hello World Guide 2 (Heavyweight): Hatchet
+### Run Durable Workflows (Hatchet, n8n, Zapier, Make)
 
-For multi-step or durable jobs that sleep, fan out, or wait on external APIs, Hatchet verifies `X-Freebase-Signature-256` natively — so you don't even have to run your own webhook HTTP server.
+Use a workflow runner when jobs need to sleep, fan out, or wait on slow APIs.
 
-### 1. Create a Generic Webhook in Hatchet
+**Hatchet setup:**
 
-In the Hatchet dashboard under **Webhooks → Create Webhook → Generic**:
-
-- **Event Key Expression:** `event` (matches `"endpoint.invoke"` on our JSON envelope)
-- **Auth Method:** HMAC · **Signature Header:** `X-Freebase-Signature-256` · **Algorithm:** `SHA256` · **Encoding:** `HEX`
-- **Signing Secret:** Same secret you pass as `signing_secret` on `/system/triggers`
-
-Copy the generated Hatchet webhook URL.
-
-### 2. Run the Hatchet worker (`hello-hatchet.ts`)
+- In Hatchet, create a **Generic Webhook**:
+  - Event Key Expression: `input.event`
+  - Idempotency Key: `input.id` (stops duplicate runs on retry)
+  - Auth: HMAC · Header `X-Freebase-Signature-256` · SHA256 · HEX
+  - Signing Secret: same secret as your trigger
+- Listen for `endpoint.invoke` in your worker:
 
 ```typescript
 import Hatchet from '@hatchet-dev/typescript-sdk';
@@ -386,48 +212,54 @@ export const helloHatchet = hatchet.task({
 });
 ```
 
-> **Tip for multi-day sleeps:** `input.auth.token` stays valid for `token_ttl_seconds` (default 10 minutes, max 24 hours). If a Hatchet workflow sleeps for days before writing back, give that workflow worker a revocable `freebase_...` bot token from `POST /system/api_tokens` for the late follow-up step.
-
-### 3. Create & call `POST /system/automations/hello-hatchet`
+- Register an endpoint trigger with slug `hello-hatchet`, then call it:
 
 ```bash
-# Register the custom automation endpoint
-curl -s -X POST http://localhost:3000/system/triggers \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Hello Hatchet",
-    "slug": "hello-hatchet",
-    "kind": "endpoint",
-    "endpoint_auth": "authenticated",
-    "endpoint_mode": "async",
-    "run_as": "actor",
-    "target_url": "https://<your-hatchet-host>/api/v1/stable/tenants/<tenant>/webhooks/<name>",
-    "signing_secret": "whsec_replace_with_32_char_secret"
-  }'
-
-# Fire it — queues immediately (202), sleeps 10s in Hatchet, then creates the task as the caller
 curl -s -X POST http://localhost:3000/system/automations/hello-hatchet \
   -H "Authorization: Bearer $USER_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"title":"Follow up after 10 seconds"}'
+  -d '{"title": "Follow up after 10 seconds"}'
 ```
 
-> **Using n8n, Zapier, or Make instead?**
-> Create an incoming **Webhook** node in n8n, Zapier, or Make and paste its URL into `target_url` on `/system/triggers`.
-> Every event arrives as plain JSON with `auth.freebase_url`, `auth.token`, and `data` ready to map in the visual builder.
-> Drop in an **HTTP Request** step with header `Authorization: Bearer {{ $json.auth.token }}` to read or write back to Freebase under that user's or bot's live permissions.
+- **Multi-day sleeps:** Callback tokens default to 10 minutes (max 24 hours). Use a revocable bot API token for workflows that sleep for days.
+- **n8n, Zapier, Make:** Paste their incoming webhook URL as your target URL. Use `Authorization: Bearer {{ $json.auth.token }}` to call back into Freebase.
 
 ---
 
-## Cleaning Up & Archiving Old `system_jobs` Rows
+### Expose a Custom Automation Endpoint
 
-Freebase doesn't hardcode a hidden retention cutoff on `system_jobs` because some teams want 24 hours of delivery history while others keep 90 days of audit logs. Instead, `system_jobs` is a normal policy-governed table you prune (and optionally archive) with a nightly `schedule` trigger.
+Create an endpoint trigger with a slug to get `POST /system/automations/<slug>`.
 
-Set up a `0 3 * * *` (`3:00 AM UTC`) cron trigger running as an ops bot (`run_as: "user"`) with `read` + `delete` on `system_jobs` and `create` on `system_files`:
+- **Access control:**
+  - Policy (default) — admins, or users with a create policy on `system_automations`.
+  - Authenticated — any signed-in user.
+  - Public — anyone.
+  - Secret — callers sending `X-Automation-Secret` (or Bearer secret).
+- **Response mode:**
+  - Async (default) — queues the job and replies `202` right away.
+  - Sync — calls your endpoint (up to 10s) and returns its response directly.
+
+---
+
+### Monitor Health, Replay Jobs, and Resume Paused Webhooks
+
+- **Health stats**
+  - View success rate, avg latency, failed count, and last fired time in Studio (24h, 7d, or 30d).
+- **Debug and replay**
+  - Open **Failed Deliveries** in Studio to see failures across all webhooks.
+  - Click any job for its attempt-by-attempt timeline.
+  - Replay failed or completed jobs without wiping past attempts.
+- **Auto-paused webhooks**
+  - Endpoints that fail repeatedly (default 10 times in a row) pause automatically.
+  - Fix the endpoint, then click **Resume** in Studio.
+
+---
+
+### Clean Up Old Delivery Jobs
+
+You control retention — keep 24 hours or 90 days. Add a nightly schedule trigger (`0 3 * * *`) running as an ops bot to archive and delete old jobs:
 
 ```typescript
-// Inside your nightly 0 3 * * * schedule handler:
 const cutoff = new Date(Date.now() - 7 * 86400_000).toISOString();
 const filter = encodeURIComponent(
   JSON.stringify({
@@ -439,21 +271,18 @@ const filter = encodeURIComponent(
 );
 const headers = { Authorization: `Bearer ${auth.token}` };
 
-// 1. Fetch finished jobs older than 7 days
 const { data: oldJobs } = await fetch(
   `${auth.freebase_url}/system/jobs?filter=${filter}&limit=1000`,
-  {
-    headers,
-  },
+  { headers },
 ).then((r) => r.json());
 
 if (oldJobs.length > 0) {
-  // 2. Optional: upload a .jsonl archive straight to S3 or local disk via /system/files/upload
-  const jsonl = oldJobs.map((job: unknown) => JSON.stringify(job)).join('\n');
   const form = new FormData();
   form.append(
     'file',
-    new Blob([jsonl], { type: 'application/x-ndjson' }),
+    new Blob([oldJobs.map((j: unknown) => JSON.stringify(j)).join('\n')], {
+      type: 'application/x-ndjson',
+    }),
     `jobs-${cutoff.slice(0, 10)}.jsonl`,
   );
   await fetch(`${auth.freebase_url}/system/files/upload`, {
@@ -462,10 +291,76 @@ if (oldJobs.length > 0) {
     body: form,
   });
 
-  // 3. Prune those finished rows from Postgres (running jobs are never touched)
   await fetch(`${auth.freebase_url}/system/jobs?filter=${filter}`, {
     method: 'DELETE',
     headers,
   });
 }
 ```
+
+---
+
+## How It Works
+
+- **Live permissions**
+  - Run as the caller, a dedicated bot user, or nobody.
+  - Row data is masked under that user's read rules before leaving Freebase.
+  - Callback tokens are minted fresh at delivery time — never saved in the DB.
+- **Loop protection**
+  - Callback tokens track which triggers already ran and stop self-loops.
+  - Chains stop at max depth (default 3 hops).
+  - Watch specific columns on updates so unrelated edits stay quiet.
+- **Safe, reliable delivery**
+  - Jobs queue in Postgres and retry with backoff + random jitter.
+  - Private and internal network URLs are blocked by default (SSRF protection).
+- **Dev → Prod ready**
+  - Point URLs, secrets, and headers at `$ENV.*` vars so releases stay portable.
+  - Auto-pause state stays local so deploys never un-pause a dead Prod endpoint.
+  - See [Dev-to-Prod Releases](./dev-to-prod.md).
+
+---
+
+## Outbound Webhook Contract
+
+Every outbound POST sends UTF-8 JSON and signs the final rendered body:
+
+| Header                     | Value                                                            |
+| -------------------------- | ---------------------------------------------------------------- |
+| `Content-Type`             | `application/json`                                               |
+| `X-Freebase-Event-Id`      | Job UUID (same across retries — use for dedup)                   |
+| `X-Freebase-Event`         | `data.*`, `auth.*`, `schedule.tick`, or `endpoint.invoke`        |
+| `X-Freebase-Timestamp`     | Unix timestamp in seconds                                        |
+| `X-Freebase-Signature`     | `t=<timestamp>,v1=<hex_hmac_sha256(timestamp + "." + rawBody)>`  |
+| `X-Freebase-Signature-256` | `<hex_hmac_sha256(rawBody)>` (works out of the box with Hatchet) |
+
+### Default JSON Envelope
+
+Sent whenever no payload template is set:
+
+```json
+{
+  "id": "6f9d2b14-4e81-4f9b-9a22-7c0e5a1d3b44",
+  "event": "data.update",
+  "occurred_at": "2026-12-16T12:00:00.000Z",
+  "trigger": { "id": "...", "name": "Notify on ship", "slug": null, "kind": "data" },
+  "actor": { "id": "...", "kind": "human" },
+  "auth": {
+    "freebase_url": "https://api.example.com",
+    "user_id": "...",
+    "token": "<short-lived JWT>",
+    "expires_at": "2026-12-16T12:10:00.000Z"
+  },
+  "data": { ... }
+}
+```
+
+**`data` by trigger kind:**
+
+- **Data:** `{ "table", "action", "record", "previous_record" }` (`previous_record` is `null` on create/delete).
+- **Auth:** `{ "action", "user_id" }`.
+- **Schedule:** `{ "cron", "scheduled_for" }`.
+- **Endpoint:** `{ "body", "query" }`.
+
+### Full API & Config Reference
+
+All endpoints, schemas, and `TRIGGERS_*` env vars live in [API Reference](./reference.md) and `/system/openapi.json`.

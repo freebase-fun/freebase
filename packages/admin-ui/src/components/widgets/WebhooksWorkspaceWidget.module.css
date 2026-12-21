@@ -1,4 +1,69 @@
-/* ── Config Workspace ── */
+/* ── Starter Template Hero (Create mode) ── */
+
+.presetHero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.presetHeroLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.presetHint {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.presetHelperNote {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.presetHelperLabel {
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+}
+
+.presetHelperCode {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+}
+
+/* ── Auto-paused Circuit Breaker Banner ── */
+
+.pausedBannerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.pausedBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.pausedMeta {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+/* ── Form Field Overrides ── */
 
 .checkboxGroup {
   display: flex;
@@ -12,51 +77,25 @@
   border: 1px solid var(--border-default);
 }
 
-/* ── Deliveries Toolbar & Table ── */
-
-.jobsToolbarRow {
+.secretRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
+  gap: var(--space-xs);
+  width: 100%;
 }
 
-.jobsToolbarControls {
+.secretInputWrap {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.jobsToolbarActions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  flex-shrink: 0;
-}
-
-.monoCell {
+.secretMasked {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  color: var(--fg-default);
-}
-
-.mutedCell {
-  font-size: var(--font-size-xs);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-
-.errorCell {
-  display: block;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-size-xs);
   color: var(--fg-muted);
 }
 
-/* ── Empty & Loading States ── */
+/* ── Empty & Notice States ── */
 
 .emptyState {
   display: grid;

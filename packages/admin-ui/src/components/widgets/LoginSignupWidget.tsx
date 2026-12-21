@@ -281,12 +281,7 @@ export function LoginSignupWidget({
             {busy ? 'Saving…' : 'Update password'}
           </Button>
 
-          <Button
-            type="button"
-            secondary
-            small
-            onClick={() => onSwitchMode('login')}
-          >
+          <Button type="button" secondary small onClick={() => onSwitchMode('login')}>
             ← Back to sign in
           </Button>
         </form>

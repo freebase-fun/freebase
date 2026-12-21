@@ -25,6 +25,56 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.formSections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-sm);
+  min-width: 0;
+}
+
+.fieldGroupToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-2xs) 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  cursor: pointer;
+  text-align: left;
+}
+
+.fieldGroupToggle:hover {
+  color: var(--fg-default);
+}
+
+.fieldGroupToggle:focus-visible {
+  outline: 2px solid var(--interactive-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.fieldGroupToggleStart {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--fg-muted);
+}
+
+.fieldGroupBody {
+  padding-top: var(--space-sm);
+}
+
 /* ── Top Control Bar ── */
 
 .topBar {

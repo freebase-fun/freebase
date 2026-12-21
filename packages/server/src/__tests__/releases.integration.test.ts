@@ -301,6 +301,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         triggersWorkerEnabled: true,
         triggersPollIntervalMs: 150,
         triggersStaleLockMs: 5000,
+        triggersAllowPrivateTargets: true,
         logRequests: false,
       },
     });
@@ -319,6 +320,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         storageDriver: 'local',
         storageLocalDir: prodStorageDir,
         triggersWorkerEnabled: false,
+        triggersAllowPrivateTargets: true,
         logRequests: false,
       },
     });
@@ -1457,6 +1459,355 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
       expect(readBody<ApiItemResponse<{ name: string }>>(itemRes).data.name).toBe(
         'Deployed over MCP',
       );
+    });
+
+    it('exports, plans, and applies direct webhook custom_headers and payload_template while preserving Prod paused_at circuit breaker state', async () => {
+      const envUrlKey = 'RELEASE_DIRECT_WEBHOOK_URL';
+      const envSecretKey = 'RELEASE_DIRECT_SIGNING_SECRET';
+      const envHeaderKey = 'RELEASE_DIRECT_HEADER_TOKEN';
+      const prevUrlVal = process.env[envUrlKey];
+      const prevSecretVal = process.env[envSecretKey];
+      const prevHeaderVal = process.env[envHeaderKey];
+      process.env[envUrlKey] = 'https://hooks.example.com/direct-release';
+      process.env[envSecretKey] = 'direct-release-signing-secret-32chars!';
+      process.env[envHeaderKey] = 'prod-direct-token-123';
+
+      try {
+        // Create a direct webhook trigger in Dev with custom_headers ($ENV + literal secret) & payload_template
+        const createTrigRes = await request(devServer.app)
+          .post('/system/triggers')
+          .set('Authorization', `Bearer ${devAdminToken}`)
+          .send({
+            name: 'Direct Release Hook',
+            slug: 'direct-release-hook',
+            kind: 'data',
+            table_name: 'posts',
+            actions: ['create'],
+            run_as: 'none',
+            target_url: `$ENV.${envUrlKey}`,
+            signing_secret: `$ENV.${envSecretKey}`,
+            custom_headers: {
+              Authorization: `Bearer $ENV.${envHeaderKey}`,
+              'X-Api-Key': 'literal-secret-should-warn',
+              'X-Env-Tag': 'release-v1',
+            },
+            payload_template: {
+              text: 'Post created: {{data.record.title}}',
+              postId: '{{data.record.id}}',
+            },
+          })
+          .expect(201);
+        expect(readBody<ApiItemResponse<{ slug: string }>>(createTrigRes).data.slug).toBe(
+          'direct-release-hook',
+        );
+
+        // Export Dev snapshot -> verify custom_headers & payload_template included, warning emitted, and no runtime circuit-breaker fields
+        const devExportRes = await request(devServer.app)
+          .get('/system/releases/snapshot')
+          .set('Authorization', `Bearer ${devAdminToken}`)
+          .expect(200);
+        const devExportBody = readBody<
+          ApiItemResponse<ReleaseSnapshotV1> & {
+            warnings?: Array<{ code: string; slug?: string }>;
+          }
+        >(devExportRes);
+        const devSnap = devExportBody.data;
+        const exportedTrig = devSnap.triggers.find(
+          (t) => t.slug === 'direct-release-hook',
+        );
+        expect(exportedTrig).toBeDefined();
+        expect(exportedTrig?.custom_headers).toEqual({
+          Authorization: `Bearer $ENV.${envHeaderKey}`,
+          'X-Api-Key': 'literal-secret-should-warn',
+          'X-Env-Tag': 'release-v1',
+        });
+        expect(exportedTrig?.payload_template).toEqual({
+          text: 'Post created: {{data.record.title}}',
+          postId: '{{data.record.id}}',
+        });
+        expect(exportedTrig).not.toHaveProperty('paused_at');
+        expect(exportedTrig).not.toHaveProperty('consecutive_failures');
+        expect(exportedTrig).not.toHaveProperty('disabled_reason');
+        expect(
+          devExportBody.warnings?.some(
+            (w) =>
+              w.code === 'LITERAL_TRIGGER_HEADER_SECRET' &&
+              w.slug === 'direct-release-hook',
+          ),
+        ).toBe(true);
+
+        // Build a Prod-compatible snapshot adding `direct-release-hook` onto current Prod snapshot
+        const prodSnapBefore = readBody<ApiItemResponse<ReleaseSnapshotV1>>(
+          await request(prodServer.app)
+            .get('/system/releases/snapshot')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .expect(200),
+        ).data;
+
+        if (!exportedTrig) {
+          throw new Error('Expected direct-release-hook trigger in exported snapshot');
+        }
+
+        const addDirectTrigSnap: ReleaseSnapshotV1 = {
+          ...prodSnapBefore,
+          triggers: [...prodSnapBefore.triggers, exportedTrig],
+        };
+
+        const plan1 = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: addDirectTrigSnap })
+            .expect(200),
+        ).data;
+        expect(plan1.hasChanges).toBe(true);
+        expect(plan1.missingEnvVars).toEqual([]);
+
+        await request(prodServer.app)
+          .post('/system/releases/apply')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .send({
+            snapshot: addDirectTrigSnap,
+            expectedPlanHash: plan1.planHash,
+          })
+          .expect(200);
+
+        // Simulate Prod circuit breaker auto-pausing `direct-release-hook`
+        const pausedTimestamp = '2026-12-16T08:00:00.000Z';
+        await sql`
+          UPDATE ${sql.id(PROD_SCHEMA, 'system_triggers')}
+          SET
+            consecutive_failures = 10,
+            paused_at = ${pausedTimestamp}::timestamptz,
+            disabled_reason = 'Auto-paused after 10 consecutive failures'
+          WHERE slug = 'direct-release-hook'
+        `.execute(prodServer.dbClient.db);
+
+        // Now ship an update to `payload_template` & `custom_headers` from Dev -> Prod
+        const updatedDirectTrigSnap: ReleaseSnapshotV1 = {
+          ...prodSnapBefore,
+          triggers: [
+            ...prodSnapBefore.triggers,
+            {
+              ...exportedTrig,
+              custom_headers: {
+                Authorization: `Bearer $ENV.${envHeaderKey}`,
+                'X-Env-Tag': 'release-v2',
+              },
+              payload_template: {
+                text: 'Updated template: {{data.record.title}}',
+              },
+            },
+          ],
+        };
+
+        const plan2 = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: updatedDirectTrigSnap })
+            .expect(200),
+        ).data;
+        expect(plan2.hasChanges).toBe(true);
+
+        await request(prodServer.app)
+          .post('/system/releases/apply')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .send({
+            snapshot: updatedDirectTrigSnap,
+            expectedPlanHash: plan2.planHash,
+          })
+          .expect(200);
+
+        // Verify Prod trigger has updated template/headers AND preserved paused_at/consecutive_failures/disabled_reason!
+        const prodRowRes = await sql<{
+          custom_headers: Record<string, string> | null;
+          payload_template: Record<string, unknown> | null;
+          consecutive_failures: number;
+          paused_at: Date | string | null;
+          disabled_reason: string | null;
+        }>`
+          SELECT custom_headers, payload_template, consecutive_failures, paused_at, disabled_reason
+          FROM ${sql.id(PROD_SCHEMA, 'system_triggers')}
+          WHERE slug = 'direct-release-hook'
+        `.execute(prodServer.dbClient.db);
+
+        const prodRow = prodRowRes.rows[0];
+        expect(prodRow?.custom_headers).toEqual({
+          Authorization: `Bearer $ENV.${envHeaderKey}`,
+          'X-Env-Tag': 'release-v2',
+        });
+        expect(prodRow?.payload_template).toEqual({
+          text: 'Updated template: {{data.record.title}}',
+        });
+        expect(prodRow?.consecutive_failures).toBe(10);
+        expect(prodRow?.paused_at).not.toBeNull();
+        expect(prodRow?.disabled_reason).toBe(
+          'Auto-paused after 10 consecutive failures',
+        );
+      } finally {
+        if (prevUrlVal === undefined) {
+          Reflect.deleteProperty(process.env, envUrlKey);
+        } else {
+          process.env[envUrlKey] = prevUrlVal;
+        }
+        if (prevSecretVal === undefined) {
+          Reflect.deleteProperty(process.env, envSecretKey);
+        } else {
+          process.env[envSecretKey] = prevSecretVal;
+        }
+        if (prevHeaderVal === undefined) {
+          Reflect.deleteProperty(process.env, envHeaderKey);
+        } else {
+          process.env[envHeaderKey] = prevHeaderVal;
+        }
+      }
+    });
+
+    it('exports, plans, and applies system_trigger_presets across Dev -> Prod releases', async () => {
+      // Export current Dev snapshot (should contain the 5 seeded default presets)
+      const devExportRes = await request(devServer.app)
+        .get('/system/releases/snapshot')
+        .set('Authorization', `Bearer ${devAdminToken}`)
+        .expect(200);
+      const devSnapBefore =
+        readBody<ApiItemResponse<ReleaseSnapshotV1>>(devExportRes).data;
+      expect(devSnapBefore.triggerPresets?.map((p) => p.slug)).toEqual([
+        'discord',
+        'hatchet',
+        'lambda',
+        'n8n',
+        'slack',
+      ]);
+
+      // Create a custom preset in Dev and edit one default preset in Dev
+      const createdPresetRes = await request(devServer.app)
+        .post('/system/trigger_presets')
+        .set('Authorization', `Bearer ${devAdminToken}`)
+        .send({
+          slug: 'pagerduty-alert',
+          name: 'PagerDuty Alert',
+          description: 'Escalate critical incidents',
+          kind: 'data',
+          default_trigger_name: 'Page On-Call',
+          target_url_placeholder: '$ENV.PAGERDUTY_URL',
+          custom_headers: { 'X-Routing-Key': '$ENV.PAGERDUTY_KEY' },
+          payload_template: { summary: 'Incident #{{data.record.id}}' },
+          helper_note: 'Set PAGERDUTY_KEY in .env',
+          sort_order: 60,
+        })
+        .expect(201);
+      const createdPresetId =
+        readBody<ApiItemResponse<{ id: string }>>(createdPresetRes).data.id;
+
+      // Export Dev snapshot again and build a Prod-targeted snapshot with the custom preset + edited Slack + removed Lambda
+      const devSnapAfter = readBody<ApiItemResponse<ReleaseSnapshotV1>>(
+        await request(devServer.app)
+          .get('/system/releases/snapshot')
+          .set('Authorization', `Bearer ${devAdminToken}`)
+          .expect(200),
+      ).data;
+      const exportedCustom = devSnapAfter.triggerPresets?.find(
+        (p) => p.slug === 'pagerduty-alert',
+      );
+      if (!exportedCustom) {
+        throw new Error('Expected exported pagerduty-alert preset');
+      }
+
+      const prodSnapBefore = readBody<ApiItemResponse<ReleaseSnapshotV1>>(
+        await request(prodServer.app)
+          .get('/system/releases/snapshot')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .expect(200),
+      ).data;
+
+      const desiredProdSnap: ReleaseSnapshotV1 = {
+        ...prodSnapBefore,
+        triggers: prodSnapBefore.triggers.filter((t) => t.slug !== 'direct-release-hook'),
+        triggerPresets: [
+          ...(prodSnapBefore.triggerPresets ?? [])
+            .filter((p) => p.slug !== 'lambda')
+            .map((p) => (p.slug === 'slack' ? { ...p, name: 'Slack Team Alerts' } : p)),
+          exportedCustom,
+        ],
+      };
+
+      try {
+        const plan = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: desiredProdSnap })
+            .expect(200),
+        ).data;
+
+        expect(plan.hasChanges).toBe(true);
+        expect(plan.hasDestructiveChanges).toBe(false);
+        expect(plan.changes).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'create',
+              target: 'pagerduty-alert',
+            }),
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'update',
+              target: 'slack',
+            }),
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'delete',
+              target: 'lambda',
+            }),
+          ]),
+        );
+
+        await request(prodServer.app)
+          .post('/system/releases/apply')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .send({
+            snapshot: desiredProdSnap,
+            expectedPlanHash: plan.planHash,
+          })
+          .expect(200);
+
+        // Verify Prod rows match
+        const prodPresets = readBody<
+          ApiListResponse<{ slug: string; name: string; sort_order: number }>
+        >(
+          await request(prodServer.app)
+            .get('/system/trigger_presets')
+            .query({ sort: 'slug' })
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .expect(200),
+        ).data;
+        expect(prodPresets.map((p) => p.slug)).toEqual([
+          'discord',
+          'hatchet',
+          'n8n',
+          'pagerduty-alert',
+          'slack',
+        ]);
+        expect(prodPresets.find((p) => p.slug === 'slack')?.name).toBe(
+          'Slack Team Alerts',
+        );
+
+        // Re-plan is a 0-change no-op
+        const noopPlan = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: desiredProdSnap })
+            .expect(200),
+        ).data;
+        expect(noopPlan.hasChanges).toBe(false);
+      } finally {
+        // Clean up Dev custom preset
+        await request(devServer.app)
+          .delete(`/system/trigger_presets/${createdPresetId}`)
+          .set('Authorization', `Bearer ${devAdminToken}`);
+      }
     });
   });
 });

@@ -87,14 +87,16 @@ Everything is keyed by names and slugs, never by database UUIDs, so the same fil
   - Roles, policies, and which policies belong to which roles.
   - Global and per-table WebSocket switches.
 - **Triggers**
-  - Trigger rules matched by slug.
-  - URLs, secrets, and bot user IDs stored as `$ENV` references.
+  - Trigger rules matched by slug, including `custom_headers` and `payload_template`.
+  - Starter webhook presets (`system_trigger_presets`) matched by slug.
+  - URLs, secrets, custom headers, and bot user IDs stored as `$ENV` references (validated on plan/apply, with warnings on literal secrets in `custom_headers`).
 
 ### Never Included
 
 - Real row data in your tables.
 - Users, bots, sessions, logins, password resets, and API tokens.
-- Uploaded files, email logs, and job history.
+- Uploaded files, email logs, job history, runtime webhook stats (`system_trigger_stats_hourly`), and attempt history (`system_job_attempts`).
+- Live trigger circuit-breaker state (`consecutive_failures`, `paused_at`, `disabled_reason`) — preserved in Prod when applying updates.
 - Read-only Postgres views.
 - Plaintext secrets.
 
@@ -109,7 +111,7 @@ Triggers talk to external URLs and carry secrets, so two simple rules keep them 
   - Existing triggers without a slug get one automatically on boot.
   - Snapshots match triggers across Dev and Prod by slug.
 - **Point sensitive fields at `.env` variables**
-  - Use `$ENV.VAR_NAME` for trigger URLs, signing secrets, webhook secrets, and bot user IDs.
+  - Use `$ENV.VAR_NAME` for trigger URLs, signing secrets, webhook secrets, `custom_headers`, and bot user IDs.
   - Plain values still work locally in Dev so you can move fast.
   - Snapshots never export plaintext secrets — they warn you to swap in `$ENV` first.
 

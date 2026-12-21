@@ -1,60 +1,94 @@
-import { DataTable, type DataColumn } from '@ds/components/displays/DataTable';
-import {
-  CollectionControls,
-  type CollectionSortField,
-  type CollectionSortRule,
-} from '@ds/components/inputs/CollectionControls';
-import {
-  matchesCollectionFilter,
-  sortCollection,
-} from '@ds/components/inputs/collectionQuery';
-import type {
-  FilterFieldDefinition,
-  FilterGroupValue,
-} from '@ds/components/inputs/FilterBuilder';
-import {
-  ViewModeToggle,
-  type ViewModeOption,
-} from '@ds/components/inputs/ViewModeToggle';
+/**
+ * Item Page Layout Contract (3-zone standard):
+ * 1. Top    — Controls (Send Ping, Save as preset, Resume, Edit/Save/Cancel/Delete) + notices / hero.
+ * 2. Middle — Schema-driven Item Form (DataRowFormDrawer on system_triggers).
+ * 3. Bottom — Additional Tooling (WebhookHealthStatsCard + WebhookDeliveriesCard via extraCards).
+ */
 import { Button } from '@ds/components/primitives/Button';
 import { Checkbox } from '@ds/components/primitives/Checkbox';
-import { Chip } from '@ds/components/primitives/Chip';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Reveal } from '@ds/components/primitives/Reveal';
-import type { SelectOption } from '@ds/components/primitives/Select';
+import { Select, type SelectOption } from '@ds/components/primitives/Select';
 import { Text } from '@ds/components/primitives/Text';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
-import type { RecordFieldDef } from '@ds/components/widgets/RecordFormWidget';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FREEBASE_BASE_URL } from '../../api/client';
 import { queryKeys } from '../../api/query-keys';
-import { createRecord } from '../../api/records';
-import { deleteJob, listJobs, retryJob } from '../../api/triggers';
+import {
+  createTrigger,
+  createTriggerPreset,
+  listTriggerPresets,
+  pingTrigger,
+  resumeTrigger,
+  updateTrigger,
+  type CreateTriggerInput,
+  type UpdateTriggerInput,
+} from '../../api/triggers';
 import type {
-  JobStatus,
+  EndpointAuthMode,
+  EndpointMode,
   ManagedTableMetadata,
+  PingTriggerMode,
+  PingTriggerResult,
   SystemJobRecord,
+  SystemTriggerPresetRecord,
   SystemTriggerRecord,
   SystemUserRecord,
   TriggerKind,
   TriggerRunAs,
 } from '../../api/types';
 import { useNotificationsStore } from '../../state/notifications-store';
+import {
+  formatTriggerDateTime,
+  generateHexSecret,
+  getJobStatusTone,
+  getTriggerKindIcon,
+  getTriggerKindLabel,
+} from '../../utils/webhook-formatters';
+import {
+  DirectWebhookEditor,
+  formatPayloadTemplateJson,
+  headerEntriesToRecord,
+  headersRecordToEntries,
+  parsePayloadTemplateJson,
+  sameHeadersRecord,
+  samePayloadTemplate,
+  validateCustomHeadersRecord,
+  validateHeaderEntries,
+  validatePayloadTemplateJson,
+  type HeaderEntry,
+} from '../inputs/DirectWebhookEditor';
+import { TriggerFilterEditor } from '../inputs/TriggerFilterEditor';
 import { DataRowFormDrawer, type DataRowFieldOverrideContext } from './DataRowFormDrawer';
-import { ItemDetailsWidget } from './ItemDetailsWidget';
+import {
+  ItemDetailsWidget,
+  type ItemDetailsExtraCard,
+  type ItemFieldDef,
+} from './ItemDetailsWidget';
+import { RelationPickerField, type RelationPickerRequest } from './RelationPickerField';
+import {
+  PingResultBanner,
+  SavePresetDialog,
+  SendPingDialog,
+} from './WebhookActionDialogs';
+import { WebhookDeliveriesCard } from './WebhookDeliveriesCard';
+import { WebhookHealthStatsCard } from './WebhookHealthStatsCard';
 import styles from './WebhooksWorkspaceWidget.module.css';
 
-type WorkspaceView = 'config' | 'jobs';
+export {
+  formatTriggerDateTime,
+  getJobStatusTone,
+  getTriggerKindIcon,
+  getTriggerKindLabel,
+};
 
-const NULL_SELECT_SENTINEL = '__freebase_null__';
-
-const VIEW_MODE_OPTIONS: readonly ViewModeOption<WorkspaceView>[] = [
-  { value: 'config', label: 'Config', icon: 'sliders' },
-  { value: 'jobs', label: 'Deliveries', icon: 'send' },
-];
+const CUSTOM_PRESET_SLUG = '__custom__';
+const DEFAULT_CRON = '0 2 * * *';
+const ENV_REF_PATTERN = /^\$ENV\.[A-Za-z_][A-Za-z0-9_]*$/;
 
 const KIND_OPTIONS: SelectOption[] = [
   { value: 'data', label: 'Data' },
@@ -87,96 +121,11 @@ const ENDPOINT_AUTH_OPTIONS: SelectOption[] = [
   { value: 'secret', label: 'Webhook Secret' },
 ];
 
-const JOB_FILTER_FIELDS: readonly FilterFieldDefinition[] = [
-  {
-    id: 'status',
-    label: 'Status',
-    type: 'enum',
-    operators: ['_eq', '_neq'],
-    choices: [
-      { label: 'Pending', value: 'pending' },
-      { label: 'Running', value: 'running' },
-      { label: 'Completed', value: 'completed' },
-      { label: 'Failed', value: 'failed' },
-    ],
-  },
-  {
-    id: 'event_type',
-    label: 'Event',
-    type: 'text',
-    operators: ['_icontains', '_eq'],
-  },
-  {
-    id: 'last_error',
-    label: 'Error',
-    type: 'text',
-    operators: ['_icontains', '_nempty', '_empty'],
-  },
-];
-
-const JOB_SORT_FIELDS: readonly CollectionSortField[] = [
-  { id: 'created_at', label: 'Created', kind: 'date' },
-  { id: 'status', label: 'Status', kind: 'alpha' },
-  { id: 'attempts', label: 'Attempts', kind: 'numeric' },
-];
-
-export function getTriggerKindIcon(kind: TriggerKind): string {
-  switch (kind) {
-    case 'data':
-      return 'table';
-    case 'auth':
-      return 'lock';
-    case 'schedule':
-      return 'clock';
-    case 'endpoint':
-      return 'globe';
-  }
-}
-
-export function getTriggerKindLabel(kind: TriggerKind): string {
-  switch (kind) {
-    case 'data':
-      return 'Data';
-    case 'auth':
-      return 'Auth';
-    case 'schedule':
-      return 'Schedule';
-    case 'endpoint':
-      return 'Endpoint';
-  }
-}
-
-export function getJobStatusTone(
-  status: JobStatus,
-): 'neutral' | 'info' | 'success' | 'warning' | 'danger' {
-  switch (status) {
-    case 'completed':
-      return 'success';
-    case 'failed':
-      return 'danger';
-    case 'running':
-      return 'info';
-    case 'pending':
-      return 'warning';
-  }
-}
-
-export function formatTriggerDateTime(iso: string | null | undefined): string {
-  if (!iso) {
-    return '—';
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+const EXCLUDED_TRIGGER_TABLES = new Set([
+  'system_jobs',
+  'system_job_attempts',
+  'system_trigger_stats_hourly',
+]);
 
 function isTriggerKind(value: unknown): value is TriggerKind {
   return (
@@ -186,6 +135,19 @@ function isTriggerKind(value: unknown): value is TriggerKind {
 
 function isTriggerRunAs(value: unknown): value is TriggerRunAs {
   return value === 'actor' || value === 'user' || value === 'none';
+}
+
+function isEndpointAuthMode(value: unknown): value is EndpointAuthMode {
+  return (
+    value === 'policy' ||
+    value === 'authenticated' ||
+    value === 'public' ||
+    value === 'secret'
+  );
+}
+
+function isEndpointMode(value: unknown): value is EndpointMode {
+  return value === 'async' || value === 'sync';
 }
 
 function parseWatchColumns(raw: string): string[] {
@@ -216,6 +178,39 @@ function parseStringArray(value: unknown): string[] {
   return [];
 }
 
+function formatFilterJson(filter: Record<string, unknown> | null | undefined): string {
+  if (!filter || Object.keys(filter).length === 0) {
+    return '';
+  }
+  try {
+    return JSON.stringify(filter, null, 2);
+  } catch {
+    return '';
+  }
+}
+
+function validateIntRange(
+  value: unknown,
+  min: number,
+  max: number,
+  label: string,
+  unit?: string,
+): string | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Number(value.trim())
+        : Number.NaN;
+  if (!Number.isInteger(num) || num < min || num > max) {
+    return `${label} must be an integer between ${min} and ${max}${unit ? ` ${unit}` : ''}.`;
+  }
+  return null;
+}
+
 function useRetainedMessage(message: string | null | undefined): string {
   const [retained, setRetained] = useState(message ?? '');
 
@@ -226,6 +221,13 @@ function useRetainedMessage(message: string | null | undefined): string {
   }, [message]);
 
   return message ?? retained;
+}
+
+interface PresetOption {
+  slug: string;
+  name: string;
+  description: string;
+  preset: SystemTriggerPresetRecord | null;
 }
 
 export interface WebhooksWorkspaceWidgetProps {
@@ -245,6 +247,10 @@ export interface WebhooksWorkspaceWidgetProps {
   onSelectJob: (job: SystemJobRecord) => void;
   onJobUpdated?: (job: SystemJobRecord) => void;
   onJobDeleted?: (deletedJobId: string) => void;
+  onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
+  onOpenRelationPicker?: (request: RelationPickerRequest) => void;
+  scrollToDeliveries?: boolean;
+  onScrolledToDeliveries?: () => void;
 }
 
 export function WebhooksWorkspaceWidget({
@@ -264,82 +270,18 @@ export function WebhooksWorkspaceWidget({
   onSelectJob,
   onJobUpdated,
   onJobDeleted,
+  onNavigateTable,
+  onOpenRelationPicker,
+  scrollToDeliveries = false,
+  onScrolledToDeliveries,
 }: WebhooksWorkspaceWidgetProps) {
   const queryClient = useQueryClient();
-
-  const [viewMode, setViewMode] = useState<WorkspaceView>('config');
-
-  // Tracked draft values for cross-field UI dependencies
-  const [draftKind, setDraftKind] = useState<TriggerKind>(
-    mode === 'edit' && trigger ? trigger.kind : 'data',
-  );
-  const [draftRunAs, setDraftRunAs] = useState<TriggerRunAs>(
-    mode === 'edit' && trigger ? trigger.run_as : 'actor',
-  );
-  const [watchColumnsText, setWatchColumnsText] = useState<string>(
-    mode === 'edit' && trigger ? (trigger.watch_columns ?? []).join(', ') : '',
-  );
-
-  // Deliveries state
-  const [jobSearch, setJobSearch] = useState('');
-  const [jobFilters, setJobFilters] = useState<FilterGroupValue | null>(null);
-  const [jobSort, setJobSort] = useState<CollectionSortRule | null>({
-    fieldId: 'created_at',
-    direction: 'desc',
-  });
-  const [selectedJobIds, setSelectedJobIds] = useState<Set<string>>(new Set());
-  const [jobsActionBusy, setJobsActionBusy] = useState(false);
-  const [jobActionError, setJobActionError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (mode === 'create') {
-      setViewMode('config');
-      setDraftKind('data');
-      setDraftRunAs('actor');
-      setWatchColumnsText('');
-    } else if (trigger) {
-      setDraftKind(trigger.kind);
-      setDraftRunAs(trigger.run_as);
-      setWatchColumnsText((trigger.watch_columns ?? []).join(', '));
-    }
-    setJobSearch('');
-    setJobFilters(null);
-    setSelectedJobIds(new Set());
-    setJobActionError(null);
-  }, [mode, trigger?.id, trigger]);
-
-  const jobsQuery = useQuery({
-    queryKey: queryKeys.jobs(trigger?.id),
-    queryFn: () => listJobs(trigger?.id),
-    enabled: mode === 'edit' && Boolean(trigger) && viewMode === 'jobs',
-  });
-
-  const allJobs = useMemo(() => jobsQuery.data ?? [], [jobsQuery.data]);
-
-  const filteredJobs = useMemo(() => {
-    const q = jobSearch.trim().toLowerCase();
-    const matched = allJobs.filter((job) => {
-      if (!matchesCollectionFilter(job, jobFilters)) {
-        return false;
-      }
-      if (q.length === 0) {
-        return true;
-      }
-      const inEvent = job.event_type.toLowerCase().includes(q);
-      const inError = (job.last_error ?? '').toLowerCase().includes(q);
-      const inId = job.id.toLowerCase().includes(q);
-      const inStatus =
-        job.last_status_code !== null && String(job.last_status_code).includes(q);
-      return inEvent || inError || inId || inStatus;
-    });
-    return sortCollection(matched, jobSort, (job, fieldId) => {
-      if (fieldId === 'created_at') return new Date(job.created_at).getTime();
-      return (job as unknown as Record<string, unknown>)[fieldId];
-    });
-  }, [allJobs, jobSearch, jobFilters, jobSort]);
+  const deliveriesCardRef = useRef<HTMLDivElement>(null);
 
   const writableTables = useMemo(() => {
-    const candidates = tables.filter((t) => !t.isView);
+    const candidates = tables.filter(
+      (t) => !t.isView && !EXCLUDED_TRIGGER_TABLES.has(t.name),
+    );
     const userTables = candidates
       .filter((t) => !t.isSystem)
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -349,85 +291,419 @@ export function WebhooksWorkspaceWidget({
     return [...userTables, ...systemTables];
   }, [tables]);
 
-  const retainedLoadError = useRetainedMessage(loadError);
-  const retainedJobsError = useRetainedMessage(
-    jobsQuery.error instanceof Error ? jobsQuery.error.message : null,
-  );
-  const retainedJobActionError = useRetainedMessage(jobActionError);
-
-  const selectedJobs = useMemo(
-    () => filteredJobs.filter((j) => selectedJobIds.has(j.id)),
-    [filteredJobs, selectedJobIds],
-  );
-  const retryableSelectedJobs = useMemo(
-    () => selectedJobs.filter((j) => j.status === 'failed'),
-    [selectedJobs],
-  );
-  const deletableSelectedJobs = useMemo(
-    () => selectedJobs.filter((j) => j.status !== 'running'),
-    [selectedJobs],
+  const usersTableMeta = useMemo(
+    () => tables.find((t) => t.name === 'system_users'),
+    [tables],
   );
 
-  const handleRetrySelectedJobs = async () => {
-    if (!trigger || jobsActionBusy || retryableSelectedJobs.length === 0) {
-      return;
+  const defaultWritableTableName = writableTables[0]?.name ?? '';
+
+  // Create-mode starter template preset state
+  const [selectedPresetSlug, setSelectedPresetSlug] = useState(CUSTOM_PRESET_SLUG);
+  const [createInitialRow, setCreateInitialRow] = useState<
+    Record<string, unknown> | undefined
+  >(() => ({
+    kind: 'data',
+    run_as: 'actor',
+    ...(defaultWritableTableName ? { table_name: defaultWritableTableName } : {}),
+    actions: ['create'],
+  }));
+
+  // Cross-field tracked state
+  const [draftKind, setDraftKind] = useState<TriggerKind>(
+    mode === 'edit' && trigger ? trigger.kind : 'data',
+  );
+  const [draftRunAs, setDraftRunAs] = useState<TriggerRunAs>(
+    mode === 'edit' && trigger ? trigger.run_as : 'actor',
+  );
+  const [draftRunAsUserId, setDraftRunAsUserId] = useState<string>(
+    mode === 'edit' && trigger ? (trigger.run_as_user_id ?? '') : '',
+  );
+  const [draftRunAsUserEnv, setDraftRunAsUserEnv] = useState<string>(
+    mode === 'edit' && trigger ? (trigger.run_as_user_env ?? '') : '',
+  );
+  const [draftTableName, setDraftTableName] = useState<string>(
+    mode === 'edit' && trigger ? (trigger.table_name ?? '') : defaultWritableTableName,
+  );
+  const [draftEndpointAuth, setDraftEndpointAuth] = useState<EndpointAuthMode>(
+    mode === 'edit' && trigger ? trigger.endpoint_auth : 'policy',
+  );
+  const [draftSlug, setDraftSlug] = useState<string>(
+    mode === 'edit' && trigger ? (trigger.slug ?? '') : '',
+  );
+  const [watchColumnsText, setWatchColumnsText] = useState<string>(
+    mode === 'edit' && trigger ? (trigger.watch_columns ?? []).join(', ') : '',
+  );
+  const [filterJsonText, setFilterJsonText] = useState<string>(
+    mode === 'edit' && trigger ? formatFilterJson(trigger.filter) : '',
+  );
+  const [customHeaders, setCustomHeaders] = useState<HeaderEntry[]>(
+    mode === 'edit' && trigger ? headersRecordToEntries(trigger.custom_headers) : [],
+  );
+  const [payloadTemplateJson, setPayloadTemplateJson] = useState<string>(
+    mode === 'edit' && trigger ? formatPayloadTemplateJson(trigger.payload_template) : '',
+  );
+
+  // Zone 1 action state (Ping, Save as Preset, Resume)
+  const [isResuming, setIsResuming] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [pingModalOpen, setPingModalOpen] = useState(false);
+  const [isPinging, setIsPinging] = useState(false);
+  const [pingError, setPingError] = useState<string | null>(null);
+  const [pingResult, setPingResult] = useState<PingTriggerResult | null>(null);
+  const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [savePresetError, setSavePresetError] = useState<string | null>(null);
+
+  const presetsQuery = useQuery({
+    queryKey: queryKeys.triggerPresets,
+    queryFn: listTriggerPresets,
+    enabled: mode === 'create',
+  });
+
+  const presetOptions = useMemo<PresetOption[]>(() => {
+    const dbPresets = [...(presetsQuery.data ?? [])].sort(
+      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+    );
+    return [
+      {
+        slug: CUSTOM_PRESET_SLUG,
+        name: 'Custom',
+        description: 'Start blank with the default envelope',
+        preset: null,
+      },
+      ...dbPresets.map((item) => ({
+        slug: item.slug,
+        name: item.name,
+        description: item.description || 'Saved preset',
+        preset: item,
+      })),
+    ];
+  }, [presetsQuery.data]);
+
+  const activePreset = useMemo(
+    () => presetOptions.find((p) => p.slug === selectedPresetSlug)?.preset ?? null,
+    [presetOptions, selectedPresetSlug],
+  );
+
+  const resetLocalDrafts = () => {
+    if (mode === 'create') {
+      setSelectedPresetSlug(CUSTOM_PRESET_SLUG);
+      setCreateInitialRow({
+        kind: 'data',
+        run_as: 'actor',
+        ...(defaultWritableTableName ? { table_name: defaultWritableTableName } : {}),
+        actions: ['create'],
+      });
+      setDraftKind('data');
+      setDraftRunAs('actor');
+      setDraftRunAsUserId('');
+      setDraftRunAsUserEnv('');
+      setDraftTableName(defaultWritableTableName);
+      setDraftEndpointAuth('policy');
+      setDraftSlug('');
+      setWatchColumnsText('');
+      setFilterJsonText('');
+      setCustomHeaders([]);
+      setPayloadTemplateJson('');
+    } else if (trigger) {
+      setDraftKind(trigger.kind);
+      setDraftRunAs(trigger.run_as);
+      setDraftRunAsUserId(trigger.run_as_user_id ?? '');
+      setDraftRunAsUserEnv(trigger.run_as_user_env ?? '');
+      setDraftTableName(trigger.table_name ?? '');
+      setDraftEndpointAuth(trigger.endpoint_auth);
+      setDraftSlug(trigger.slug ?? '');
+      setWatchColumnsText((trigger.watch_columns ?? []).join(', '));
+      setFilterJsonText(formatFilterJson(trigger.filter));
+      setCustomHeaders(headersRecordToEntries(trigger.custom_headers));
+      setPayloadTemplateJson(formatPayloadTemplateJson(trigger.payload_template));
     }
-    setJobsActionBusy(true);
-    setJobActionError(null);
-    try {
-      const updatedJobs = await Promise.all(
-        retryableSelectedJobs.map((job) => retryJob(job.id)),
+    setResumeError(null);
+  };
+
+  useEffect(() => {
+    resetLocalDrafts();
+    setPingModalOpen(false);
+    setPingError(null);
+    setPingResult(null);
+    setSavePresetModalOpen(false);
+    setSavePresetError(null);
+  }, [mode, trigger?.id, trigger]);
+
+  useEffect(() => {
+    if (mode === 'create' && !draftTableName && defaultWritableTableName) {
+      setDraftTableName(defaultWritableTableName);
+      setCreateInitialRow((prev) =>
+        prev && !prev.table_name
+          ? { ...prev, table_name: defaultWritableTableName }
+          : prev,
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
-      for (const updated of updatedJobs) {
-        onJobUpdated?.(updated);
-      }
-      setSelectedJobIds(new Set());
-      useNotificationsStore.getState().pushNotification({
-        id: 'job-retry',
-        variant: 'info',
-        message:
-          updatedJobs.length === 1
-            ? `Queued retry for job ${updatedJobs[0].id.slice(0, 8)}.`
-            : `Queued retries for ${updatedJobs.length} failed jobs.`,
-      });
-    } catch (err) {
-      setJobActionError(err instanceof Error ? err.message : 'Failed to retry job.');
-    } finally {
-      setJobsActionBusy(false);
     }
-  };
+  }, [mode, draftTableName, defaultWritableTableName]);
 
-  const handleDeleteSelectedJobs = async () => {
-    if (!trigger || jobsActionBusy || deletableSelectedJobs.length === 0) {
+  useEffect(() => {
+    if (scrollToDeliveries && mode === 'edit' && trigger) {
+      const raf = requestAnimationFrame(() => {
+        deliveriesCardRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        onScrolledToDeliveries?.();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [scrollToDeliveries, mode, trigger, onScrolledToDeliveries]);
+
+  const handleSelectPreset = (nextPresetSlug: string) => {
+    const selected = presetOptions.find((p) => p.slug === nextPresetSlug);
+    if (!selected) {
       return;
     }
-    setJobsActionBusy(true);
-    setJobActionError(null);
+    setSelectedPresetSlug(selected.slug);
+
+    if (!selected.preset) {
+      setDraftKind('data');
+      setDraftRunAs('actor');
+      setDraftTableName(defaultWritableTableName);
+      setDraftEndpointAuth('policy');
+      setDraftSlug('');
+      setWatchColumnsText('');
+      setFilterJsonText('');
+      setCustomHeaders([]);
+      setPayloadTemplateJson('');
+      setCreateInitialRow({
+        kind: 'data',
+        run_as: 'actor',
+        ...(defaultWritableTableName ? { table_name: defaultWritableTableName } : {}),
+        actions: ['create'],
+      });
+      return;
+    }
+
+    const dbPreset = selected.preset;
+    const nextRunAs: TriggerRunAs = dbPreset.kind === 'schedule' ? 'none' : 'actor';
+    const nextHeaders = headersRecordToEntries(dbPreset.custom_headers);
+    const nextTemplateJson = formatPayloadTemplateJson(dbPreset.payload_template);
+
+    setDraftKind(dbPreset.kind);
+    setDraftRunAs(nextRunAs);
+    setDraftTableName(dbPreset.kind === 'data' ? defaultWritableTableName : '');
+    setDraftEndpointAuth('policy');
+    setDraftSlug('');
+    setWatchColumnsText('');
+    setFilterJsonText('');
+    setCustomHeaders(nextHeaders);
+    setPayloadTemplateJson(nextTemplateJson);
+
+    setCreateInitialRow({
+      name: dbPreset.default_trigger_name ?? '',
+      kind: dbPreset.kind,
+      target_url: dbPreset.target_url_placeholder ?? '',
+      run_as: nextRunAs,
+      ...(dbPreset.kind === 'data'
+        ? {
+            ...(defaultWritableTableName ? { table_name: defaultWritableTableName } : {}),
+            actions: ['create'],
+          }
+        : dbPreset.kind === 'auth'
+          ? { actions: ['login'] }
+          : dbPreset.kind === 'schedule'
+            ? { cron: DEFAULT_CRON }
+            : { endpoint_auth: 'policy', endpoint_mode: 'async' }),
+      custom_headers: dbPreset.custom_headers ?? null,
+      payload_template: dbPreset.payload_template ?? null,
+    });
+  };
+
+  const tableOptions = useMemo<SelectOption[]>(() => {
+    const opts = writableTables.map((t) => ({ value: t.name, label: t.name }));
+    if (draftTableName && !opts.some((o) => o.value === draftTableName)) {
+      opts.unshift({ value: draftTableName, label: draftTableName });
+    }
+    return opts;
+  }, [writableTables, draftTableName]);
+
+  const selectedTable = useMemo(
+    () => writableTables.find((t) => t.name === draftTableName),
+    [writableTables, draftTableName],
+  );
+
+  const userOptions = useMemo<SelectOption[]>(() => {
+    const opts = users.map((u) => ({
+      value: u.id,
+      label: u.email ? `${u.email} (${u.kind})` : `${u.id.slice(0, 8)} (${u.kind})`,
+    }));
+    if (draftRunAsUserId && !opts.some((o) => o.value === draftRunAsUserId)) {
+      opts.unshift({ value: draftRunAsUserId, label: draftRunAsUserId });
+    }
+    return [{ value: '', label: 'Select user…' }, ...opts];
+  }, [users, draftRunAsUserId]);
+
+  const filterJsonError = useMemo<string | undefined>(() => {
+    if (draftKind !== 'data') {
+      return undefined;
+    }
+    const trimmed = filterJsonText.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
     try {
-      await Promise.all(deletableSelectedJobs.map((job) => deleteJob(job.id)));
-      await queryClient.invalidateQueries({ queryKey: queryKeys.jobs(trigger.id) });
-      for (const job of deletableSelectedJobs) {
-        onJobDeleted?.(job.id);
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return 'Filter JSON must be a JSON object.';
       }
-      setSelectedJobIds(new Set());
+      return undefined;
+    } catch {
+      return 'Invalid JSON syntax.';
+    }
+  }, [draftKind, filterJsonText]);
+
+  const headersError = useMemo(
+    () => validateHeaderEntries(customHeaders),
+    [customHeaders],
+  );
+
+  const payloadTemplateError = useMemo(
+    () => validatePayloadTemplateJson(payloadTemplateJson),
+    [payloadTemplateJson],
+  );
+
+  const extraDirty = useMemo(() => {
+    if (mode !== 'edit' || !trigger) {
+      return false;
+    }
+    if (
+      !sameHeadersRecord(headerEntriesToRecord(customHeaders), trigger.custom_headers)
+    ) {
+      return true;
+    }
+    if (!samePayloadTemplate(payloadTemplateJson, trigger.payload_template)) {
+      return true;
+    }
+    if (draftRunAs === 'user') {
+      if (draftRunAsUserId !== (trigger.run_as_user_id ?? '')) return true;
+      if (draftRunAsUserEnv.trim() !== (trigger.run_as_user_env ?? '')) return true;
+    }
+    if (draftKind === 'data') {
+      if (filterJsonText.trim() !== formatFilterJson(trigger.filter).trim()) {
+        return true;
+      }
+    }
+    return false;
+  }, [
+    mode,
+    trigger,
+    customHeaders,
+    payloadTemplateJson,
+    draftRunAs,
+    draftRunAsUserId,
+    draftRunAsUserEnv,
+    draftKind,
+    filterJsonText,
+  ]);
+
+  const retainedLoadError = useRetainedMessage(loadError);
+  const retainedResumeError = useRetainedMessage(resumeError);
+
+  const handleResumeTrigger = async () => {
+    if (!trigger || isResuming) {
+      return;
+    }
+    setIsResuming(true);
+    setResumeError(null);
+    try {
+      const updated = await resumeTrigger(trigger.id);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.triggers }),
+        queryClient.invalidateQueries({ queryKey: ['system-triggers-stats'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['system-trigger-stat', trigger.id],
+        }),
+      ]);
       useNotificationsStore.getState().pushNotification({
-        id: 'job-delete',
+        id: 'trigger-resume',
         variant: 'info',
-        message:
-          deletableSelectedJobs.length === 1
-            ? `Deleted job ${deletableSelectedJobs[0].id.slice(0, 8)}.`
-            : `Deleted ${deletableSelectedJobs.length} jobs.`,
+        message: `Resumed webhook "${updated.name}".`,
       });
     } catch (err) {
-      setJobActionError(err instanceof Error ? err.message : 'Failed to delete job.');
+      setResumeError(err instanceof Error ? err.message : 'Failed to resume webhook.');
     } finally {
-      setJobsActionBusy(false);
+      setIsResuming(false);
     }
   };
 
-  // Empty / loading / error states when table metadata or selected trigger is unavailable
-  if (!triggersTable || (mode === 'edit' && !trigger)) {
+  const handleSendPing = async (pingMode: PingTriggerMode) => {
+    if (!trigger || isPinging) {
+      return;
+    }
+    setIsPinging(true);
+    setPingError(null);
+    try {
+      const result = await pingTrigger(trigger.id, pingMode);
+      setPingResult(result);
+      setPingModalOpen(false);
+      useNotificationsStore.getState().pushNotification({
+        id: 'trigger-ping',
+        variant: result.ok ? 'info' : 'warning',
+        message: result.ok
+          ? `Ping succeeded (${result.status_code ?? 'OK'} in ${result.duration_ms} ms).`
+          : `Ping failed${result.status_code !== null ? ` (HTTP ${result.status_code})` : ''}.`,
+      });
+    } catch (err) {
+      setPingError(err instanceof Error ? err.message : 'Failed to send ping.');
+    } finally {
+      setIsPinging(false);
+    }
+  };
+
+  const handleSaveAsPreset = async (input: {
+    name: string;
+    slug: string;
+    description: string;
+  }) => {
+    if (!trigger || isSavingPreset) {
+      return;
+    }
+    if (headersError) {
+      setSavePresetError(headersError);
+      return;
+    }
+    if (payloadTemplateError) {
+      setSavePresetError(payloadTemplateError);
+      return;
+    }
+    setIsSavingPreset(true);
+    setSavePresetError(null);
+    try {
+      const trimmedUrl = trigger.target_url.trim();
+      const created = await createTriggerPreset({
+        slug: input.slug,
+        name: input.name,
+        description: input.description,
+        kind: trigger.kind,
+        default_trigger_name: trigger.name,
+        target_url_placeholder: trimmedUrl.startsWith('$ENV.') ? trimmedUrl : null,
+        custom_headers: headerEntriesToRecord(customHeaders),
+        payload_template: parsePayloadTemplateJson(payloadTemplateJson),
+        sort_order: 100,
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.triggerPresets });
+      useNotificationsStore.getState().pushNotification({
+        id: `trigger-preset-created-${created.id}`,
+        variant: 'info',
+        message: `Saved preset "${created.name}".`,
+      });
+      setSavePresetModalOpen(false);
+    } catch (err) {
+      setSavePresetError(err instanceof Error ? err.message : 'Failed to save preset.');
+    } finally {
+      setIsSavingPreset(false);
+    }
+  };
+
+  // Empty / loading / missing metadata state
+  if ((mode === 'edit' && !trigger) || !triggersTable) {
     return (
       <ItemDetailsWidget
         itemKey="webhooks-empty"
@@ -479,28 +755,56 @@ export function WebhooksWorkspaceWidget({
     );
   }
 
-  const activeKind: TriggerKind = mode === 'edit' && trigger ? trigger.kind : draftKind;
+  const runAsOptions: SelectOption[] =
+    draftKind === 'schedule'
+      ? [
+          { value: 'user', label: 'User' },
+          { value: 'none', label: 'None' },
+        ]
+      : [
+          { value: 'actor', label: 'Actor' },
+          { value: 'user', label: 'User' },
+          { value: 'none', label: 'None' },
+        ];
+
+  const hasDirectWebhookConfig =
+    customHeaders.some((h) => h.key.trim().length > 0 || h.value.trim().length > 0) ||
+    payloadTemplateJson.trim().length > 0;
+  const hasFilterConfig =
+    filterJsonText.trim().length > 0 || watchColumnsText.trim().length > 0;
 
   const fieldOverrides: Record<
     string,
-    (ctx: DataRowFieldOverrideContext) => RecordFieldDef
+    (ctx: DataRowFieldOverrideContext) => ItemFieldDef
   > = {
+    id: (ctx) => ({
+      ...ctx.defaultField,
+      group: 'System',
+      groupOrder: 40,
+      width: 'full',
+    }),
+
+    enabled: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+    }),
+
     kind: (ctx) => {
-      if (ctx.mode === 'edit') {
+      if (mode === 'edit') {
         return {
           ...ctx.defaultField,
-          type: 'badge',
-          value: getTriggerKindLabel(activeKind),
-          badgeTone: 'neutral',
+          type: 'text',
+          value: getTriggerKindLabel(draftKind),
           readOnly: true,
+          width: 'half',
         };
       }
-      const currentKind = isTriggerKind(ctx.value) ? ctx.value : draftKind;
       return {
         ...ctx.defaultField,
         type: 'select',
-        value: currentKind,
+        value: draftKind,
         options: KIND_OPTIONS,
+        width: 'half',
         onChange: (next) => {
           if (isTriggerKind(next)) {
             setDraftKind(next);
@@ -514,57 +818,52 @@ export function WebhooksWorkspaceWidget({
     },
 
     table_name: (ctx) => {
-      const currentVal = typeof ctx.value === 'string' ? ctx.value : '';
-      const opts: SelectOption[] = [
-        { value: NULL_SELECT_SENTINEL, label: 'None (unset)' },
-        ...writableTables.map((t) => ({ value: t.name, label: t.name })),
-      ];
-      if (currentVal && !opts.some((o) => o.value === currentVal)) {
-        opts.splice(1, 0, { value: currentVal, label: currentVal });
+      if (draftKind !== 'data') {
+        return { ...ctx.defaultField, hidden: true };
       }
       return {
         ...ctx.defaultField,
         type: 'select',
-        value: !ctx.isEditing && !currentVal ? '' : currentVal || NULL_SELECT_SENTINEL,
-        options: opts,
+        value: draftTableName,
+        options: tableOptions,
+        width: 'full',
         onChange: (next) => {
-          const val = String(next);
-          ctx.setValue(val === NULL_SELECT_SENTINEL ? null : val);
+          const val = typeof next === 'string' ? next : '';
+          setDraftTableName(val);
+          ctx.setValue(val || null);
         },
       };
     },
 
     actions: (ctx) => {
-      if (activeKind !== 'data' && activeKind !== 'auth') {
-        return {
-          ...ctx.defaultField,
-          type: 'text',
-          value: '—',
-          readOnly: true,
-        };
+      if (draftKind !== 'data' && draftKind !== 'auth') {
+        return { ...ctx.defaultField, hidden: true };
       }
-      const selectedActions = parseStringArray(ctx.value);
       const actionOptions =
-        activeKind === 'data' ? DATA_ACTION_OPTIONS : AUTH_EVENT_OPTIONS;
+        draftKind === 'data' ? DATA_ACTION_OPTIONS : AUTH_EVENT_OPTIONS;
+      const currentActions = parseStringArray(ctx.value);
+
       return {
         ...ctx.defaultField,
+        label: draftKind === 'auth' ? 'auth_events' : 'actions',
         type: 'custom',
-        value: selectedActions,
+        value: currentActions,
+        width: 'full',
         render: (isReadOnly) => (
           <div className={styles.checkboxGroup}>
             {actionOptions.map((opt) => (
               <Checkbox
                 key={opt.value}
                 label={opt.label}
-                checked={selectedActions.includes(opt.value)}
+                checked={currentActions.includes(opt.value)}
                 disabled={Boolean(isReadOnly) || ctx.isSaving}
                 onChange={(checked) => {
                   const next = checked
-                    ? selectedActions.includes(opt.value)
-                      ? selectedActions
-                      : [...selectedActions, opt.value]
-                    : selectedActions.filter((item) => item !== opt.value);
-                  ctx.setValue(next.length > 0 ? next : null);
+                    ? currentActions.includes(opt.value)
+                      ? currentActions
+                      : [...currentActions, opt.value]
+                    : currentActions.filter((item) => item !== opt.value);
+                  ctx.setValue(next);
                 }}
               />
             ))}
@@ -573,170 +872,803 @@ export function WebhooksWorkspaceWidget({
       };
     },
 
-    run_as: (ctx) => {
-      const currentRunAs = isTriggerRunAs(ctx.value) ? ctx.value : draftRunAs;
-      const runAsOptions: SelectOption[] =
-        activeKind === 'schedule'
-          ? [
-              { value: 'user', label: 'User' },
-              { value: 'none', label: 'None' },
-            ]
-          : [
-              { value: 'actor', label: 'Actor' },
-              { value: 'user', label: 'User' },
-              { value: 'none', label: 'None' },
-            ];
+    watch_columns: (ctx) => {
+      if (draftKind !== 'data') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      return {
+        ...ctx.defaultField,
+        type: 'text',
+        value: watchColumnsText,
+        group: 'Filtering',
+        groupOrder: 20,
+        groupDefaultOpen: hasFilterConfig,
+        placeholder: 'status, assignee_id (leave blank to watch all columns)',
+        onChange: (next) => {
+          const raw = typeof next === 'string' ? next : '';
+          setWatchColumnsText(raw);
+          const cols = parseWatchColumns(raw);
+          ctx.setValue(cols.length > 0 ? cols : null);
+        },
+      };
+    },
+
+    filter: (ctx) => {
+      if (draftKind !== 'data') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      return {
+        ...ctx.defaultField,
+        type: 'custom',
+        value: filterJsonText,
+        group: 'Filtering',
+        groupOrder: 20,
+        groupDefaultOpen: hasFilterConfig,
+        error: filterJsonError ?? ctx.defaultField.error,
+        render: (isReadOnly) => (
+          <TriggerFilterEditor
+            table={selectedTable}
+            valueJson={filterJsonText}
+            readOnly={Boolean(isReadOnly)}
+            disabled={ctx.isSaving}
+            error={filterJsonError}
+            onChangeJson={(next) => {
+              setFilterJsonText(next);
+              ctx.setValue(next.trim().length > 0 ? next : null);
+            }}
+          />
+        ),
+      };
+    },
+
+    cron: (ctx) => {
+      if (draftKind !== 'schedule') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      return {
+        ...ctx.defaultField,
+        mono: true,
+        placeholder: DEFAULT_CRON,
+      };
+    },
+
+    slug: (ctx) => {
+      if (draftKind !== 'endpoint') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      return {
+        ...ctx.defaultField,
+        mono: true,
+        width: 'half',
+        placeholder: 'my-automation-slug',
+        onChange: (next) => {
+          const raw = typeof next === 'string' ? next : '';
+          setDraftSlug(raw);
+          ctx.setValue(raw.trim().length > 0 ? raw : null);
+        },
+      };
+    },
+
+    endpoint_mode: (ctx) => {
+      if (draftKind !== 'endpoint') {
+        return { ...ctx.defaultField, hidden: true };
+      }
       return {
         ...ctx.defaultField,
         type: 'select',
-        value: currentRunAs,
-        options: runAsOptions,
+        width: 'half',
+        options: ENDPOINT_MODE_OPTIONS,
         onChange: (next) => {
-          if (isTriggerRunAs(next)) {
-            setDraftRunAs(next);
+          if (isEndpointMode(next)) {
             ctx.setValue(next);
           }
         },
       };
     },
 
-    run_as_user_id: (ctx) => {
-      if (draftRunAs !== 'user') {
-        return {
-          ...ctx.defaultField,
-          type: 'text',
-          value: '—',
-          readOnly: true,
-        };
-      }
-      const currentVal = typeof ctx.value === 'string' ? ctx.value : '';
-      const opts: SelectOption[] = [
-        { value: NULL_SELECT_SENTINEL, label: 'Select user…' },
-        ...users.map((u) => ({
-          value: u.id,
-          label: u.email ? `${u.email} (${u.kind})` : `${u.id.slice(0, 8)} (${u.kind})`,
-        })),
-      ];
-      if (currentVal && !opts.some((o) => o.value === currentVal)) {
-        opts.splice(1, 0, { value: currentVal, label: currentVal });
+    endpoint_auth: (ctx) => {
+      if (draftKind !== 'endpoint') {
+        return { ...ctx.defaultField, hidden: true };
       }
       return {
         ...ctx.defaultField,
         type: 'select',
-        value: !ctx.isEditing && !currentVal ? '' : currentVal || NULL_SELECT_SENTINEL,
-        options: opts,
+        width: 'half',
+        value: draftEndpointAuth,
+        options: ENDPOINT_AUTH_OPTIONS,
         onChange: (next) => {
-          const val = String(next);
-          ctx.setValue(val === NULL_SELECT_SENTINEL ? null : val);
+          if (isEndpointAuthMode(next)) {
+            setDraftEndpointAuth(next);
+            ctx.setValue(next);
+          }
         },
       };
     },
 
-    watch_columns: (ctx) => ({
+    run_as: (ctx) => ({
       ...ctx.defaultField,
-      type: 'text',
-      value: ctx.isEditing ? watchColumnsText : parseStringArray(ctx.value).join(', '),
-      placeholder: 'status, assignee_id (leave blank to watch all columns)',
+      type: 'select',
+      value: draftRunAs,
+      options: runAsOptions,
+      width: 'half',
+      group: 'Permissions & Retries',
+      groupOrder: 30,
       onChange: (next) => {
-        const raw = typeof next === 'string' ? next : '';
-        setWatchColumnsText(raw);
-        const parsed = parseWatchColumns(raw);
-        ctx.setValue(parsed.length > 0 ? parsed : null);
+        if (isTriggerRunAs(next)) {
+          setDraftRunAs(next);
+          ctx.setValue(next);
+        }
       },
     }),
 
-    endpoint_mode: (ctx) => ({
+    run_as_user_id: (ctx) => {
+      if (draftRunAs !== 'user') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      if (usersTableMeta) {
+        const currentVal = draftRunAsUserId.length > 0 ? draftRunAsUserId : null;
+        return {
+          ...ctx.defaultField,
+          type: 'custom',
+          value: currentVal,
+          width: 'half',
+          group: 'Permissions & Retries',
+          render: (isReadOnly) => (
+            <RelationPickerField
+              value={currentVal}
+              fieldLabel="run_as_user_id"
+              referencedTable={usersTableMeta}
+              referencedColumn="id"
+              nullable
+              readOnly={Boolean(isReadOnly)}
+              disabled={ctx.isSaving}
+              onNavigateTable={onNavigateTable}
+              onRequestOpenPicker={onOpenRelationPicker}
+              onChange={(nextVal) => {
+                const nextId = nextVal ?? '';
+                setDraftRunAsUserId(nextId);
+                ctx.setValue(nextVal);
+                if (nextId.length > 0) {
+                  setDraftRunAsUserEnv('');
+                }
+              }}
+            />
+          ),
+        };
+      }
+      return {
+        ...ctx.defaultField,
+        type: 'select',
+        value: draftRunAsUserId,
+        options: userOptions,
+        width: 'half',
+        group: 'Permissions & Retries',
+        onChange: (next) => {
+          const nextId = typeof next === 'string' ? next : '';
+          setDraftRunAsUserId(nextId);
+          ctx.setValue(nextId || null);
+          if (nextId.length > 0) {
+            setDraftRunAsUserEnv('');
+          }
+        },
+      };
+    },
+
+    run_as_user_env: (ctx) => {
+      if (draftRunAs !== 'user') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      const trimmed = draftRunAsUserEnv.trim();
+      const envError =
+        trimmed.length > 0 && !ENV_REF_PATTERN.test(trimmed)
+          ? 'Must match $ENV.VAR_NAME.'
+          : undefined;
+      return {
+        ...ctx.defaultField,
+        type: 'text',
+        value: draftRunAsUserEnv,
+        mono: true,
+        width: 'half',
+        group: 'Permissions & Retries',
+        placeholder: '$ENV.BOT_USER_ID',
+        error: envError ?? ctx.defaultField.error,
+        onChange: (next) => {
+          const nextEnv = typeof next === 'string' ? next : '';
+          setDraftRunAsUserEnv(nextEnv);
+          ctx.setValue(nextEnv.trim().length > 0 ? nextEnv : null);
+          if (nextEnv.trim().length > 0) {
+            setDraftRunAsUserId('');
+          }
+        },
+      };
+    },
+
+    max_attempts: (ctx) => ({
       ...ctx.defaultField,
-      type: 'select',
-      value: typeof ctx.value === 'string' && ctx.value.length > 0 ? ctx.value : 'async',
-      options: ENDPOINT_MODE_OPTIONS,
-      onChange: (next) => ctx.setValue(String(next)),
+      width: 'half',
+      group: 'Permissions & Retries',
+      error: validateIntRange(ctx.value, 1, 20, 'Max attempts') ?? ctx.defaultField.error,
     }),
 
-    endpoint_auth: (ctx) => ({
+    timeout_ms: (ctx) => ({
       ...ctx.defaultField,
-      type: 'select',
-      value: typeof ctx.value === 'string' && ctx.value.length > 0 ? ctx.value : 'policy',
-      options: ENDPOINT_AUTH_OPTIONS,
-      onChange: (next) => ctx.setValue(String(next)),
+      width: 'half',
+      group: 'Permissions & Retries',
+      error:
+        validateIntRange(ctx.value, 500, 30000, 'Timeout', 'ms') ??
+        ctx.defaultField.error,
     }),
+
+    token_ttl_seconds: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'Permissions & Retries',
+      error:
+        validateIntRange(ctx.value, 10, 86400, 'Token TTL', 'seconds') ??
+        ctx.defaultField.error,
+    }),
+
+    custom_headers: (ctx) => ({
+      ...ctx.defaultField,
+      type: 'custom',
+      value: customHeaders,
+      group: 'Direct Webhook',
+      groupOrder: 10,
+      groupDefaultOpen: hasDirectWebhookConfig,
+      render: (isReadOnly) => (
+        <DirectWebhookEditor
+          sectionMode="headers"
+          headers={customHeaders}
+          onChangeHeaders={(next) => {
+            setCustomHeaders(next);
+            ctx.setValue(headerEntriesToRecord(next));
+          }}
+          payloadTemplateJson={payloadTemplateJson}
+          onChangePayloadTemplateJson={setPayloadTemplateJson}
+          kind={draftKind}
+          table={selectedTable}
+          readOnly={Boolean(isReadOnly)}
+          disabled={ctx.isSaving}
+          headersError={headersError}
+        />
+      ),
+    }),
+
+    payload_template: (ctx) => ({
+      ...ctx.defaultField,
+      type: 'custom',
+      value: payloadTemplateJson,
+      group: 'Direct Webhook',
+      groupDefaultOpen: hasDirectWebhookConfig,
+      render: (isReadOnly) => (
+        <DirectWebhookEditor
+          sectionMode="payload"
+          headers={customHeaders}
+          onChangeHeaders={setCustomHeaders}
+          payloadTemplateJson={payloadTemplateJson}
+          onChangePayloadTemplateJson={(next) => {
+            setPayloadTemplateJson(next);
+            ctx.setValue(next.trim().length > 0 ? next : null);
+          }}
+          kind={draftKind}
+          table={selectedTable}
+          readOnly={Boolean(isReadOnly)}
+          disabled={ctx.isSaving}
+          payloadTemplateError={payloadTemplateError}
+        />
+      ),
+    }),
+
+    consecutive_failures: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'System',
+    }),
+
+    paused_at: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'System',
+    }),
+
+    disabled_reason: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'full',
+      group: 'System',
+    }),
+
+    last_scheduled_at: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'System',
+    }),
+
+    created_at: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'System',
+    }),
+
+    updated_at: (ctx) => ({
+      ...ctx.defaultField,
+      width: 'half',
+      group: 'System',
+    }),
+
+    __virtual_signing_secret: (ctx) => {
+      const currentVal = typeof ctx.value === 'string' ? ctx.value : '';
+      return {
+        ...ctx.defaultField,
+        label: mode === 'create' ? 'signing_secret' : 'rotate signing_secret',
+        type: 'custom',
+        render: (isReadOnly) =>
+          isReadOnly ? (
+            <span className={styles.secretMasked}>•••••••• (write-only)</span>
+          ) : (
+            <div className={styles.secretRow}>
+              <div className={styles.secretInputWrap}>
+                <Input
+                  type={mode === 'create' ? 'text' : 'password'}
+                  value={currentVal}
+                  placeholder={
+                    mode === 'create'
+                      ? '32-char hex secret or $ENV.SIGNING_SECRET'
+                      : 'Leave blank to keep current signing secret'
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={ctx.isSaving}
+                  onChange={(e) => ctx.setValue(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                kind="info"
+                outlined
+                small
+                disabled={ctx.isSaving}
+                onClick={() => ctx.setValue(generateHexSecret(16))}
+              >
+                Generate
+              </Button>
+            </div>
+          ),
+      };
+    },
+
+    __virtual_webhook_secret: (ctx) => {
+      if (draftKind !== 'endpoint' || draftEndpointAuth !== 'secret') {
+        return { ...ctx.defaultField, hidden: true };
+      }
+      const currentVal = typeof ctx.value === 'string' ? ctx.value : '';
+      return {
+        ...ctx.defaultField,
+        label: mode === 'create' ? 'webhook_secret' : 'rotate webhook_secret',
+        type: 'custom',
+        width: 'half',
+        render: (isReadOnly) =>
+          isReadOnly ? (
+            <span className={styles.secretMasked}>•••••••• (write-only)</span>
+          ) : (
+            <div className={styles.secretRow}>
+              <div className={styles.secretInputWrap}>
+                <Input
+                  type={mode === 'create' ? 'text' : 'password'}
+                  value={currentVal}
+                  placeholder={
+                    mode === 'create'
+                      ? 'Incoming secret (8+ chars) or $ENV.WEBHOOK_SECRET'
+                      : 'Leave blank to keep current webhook secret'
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={ctx.isSaving}
+                  onChange={(e) => ctx.setValue(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                kind="info"
+                outlined
+                small
+                disabled={ctx.isSaving}
+                onClick={() => ctx.setValue(generateHexSecret(16))}
+              >
+                Generate
+              </Button>
+            </div>
+          ),
+      };
+    },
   };
 
-  const extraFields: RecordFieldDef[] | undefined =
-    mode === 'edit' && trigger?.kind === 'endpoint'
+  const extraFields: ItemFieldDef[] | undefined =
+    mode === 'edit' && trigger && draftKind === 'endpoint'
       ? [
           {
             name: 'endpoint_url',
-            label: 'Endpoint URL',
+            label: 'endpoint_url',
             type: 'text',
-            value: `${FREEBASE_BASE_URL}/system/automations/${trigger.slug || trigger.id}`,
+            value: `${FREEBASE_BASE_URL}/system/automations/${draftSlug.trim() || trigger.id}`,
             readOnly: true,
             mono: true,
             copyable: true,
-            width: 'full',
+            meta: 'computed',
           },
         ]
       : undefined;
 
-  const jobColumns: DataColumn<SystemJobRecord>[] = [
-    {
-      key: 'status',
-      label: 'Status',
-      width: '110px',
-      render: (job) => (
-        <Chip label={job.status} tone={getJobStatusTone(job.status)} small outlined />
-      ),
-    },
-    {
-      key: 'event_type',
-      label: 'Event',
-      render: (job) => <span className={styles.monoCell}>{job.event_type}</span>,
-    },
-    {
-      key: 'attempts',
-      label: 'Attempts',
-      width: '96px',
-      render: (job) => (
-        <span className={styles.monoCell}>
-          {job.attempts} / {job.max_attempts}
-        </span>
-      ),
-    },
-    {
-      key: 'last_status_code',
-      label: 'HTTP',
-      width: '80px',
-      render: (job) => (
-        <span className={styles.monoCell}>{job.last_status_code ?? '—'}</span>
-      ),
-    },
-    {
-      key: 'last_error',
-      label: 'Error',
-      render: (job) => (
-        <span className={styles.errorCell} title={job.last_error ?? undefined}>
-          {job.last_error ?? '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'created_at',
-      label: 'Created',
-      width: '160px',
-      render: (job) => (
-        <span className={styles.mutedCell}>{formatTriggerDateTime(job.created_at)}</span>
-      ),
-    },
-  ];
+  const validateTriggerJson = (parsed: Record<string, unknown>): string | null => {
+    if (
+      parsed.name !== undefined &&
+      (typeof parsed.name !== 'string' || parsed.name.trim().length === 0)
+    ) {
+      return '"name" must be a non-empty string.';
+    }
+    if (
+      parsed.target_url !== undefined &&
+      (typeof parsed.target_url !== 'string' || parsed.target_url.trim().length === 0)
+    ) {
+      return '"target_url" must be a non-empty string.';
+    }
+    if (parsed.enabled !== undefined && typeof parsed.enabled !== 'boolean') {
+      return '"enabled" must be a boolean.';
+    }
+    const attemptsErr = validateIntRange(parsed.max_attempts, 1, 20, 'max_attempts');
+    if (attemptsErr) return attemptsErr;
+    const timeoutErr = validateIntRange(
+      parsed.timeout_ms,
+      500,
+      30000,
+      'timeout_ms',
+      'ms',
+    );
+    if (timeoutErr) return timeoutErr;
+    const ttlErr = validateIntRange(
+      parsed.token_ttl_seconds,
+      10,
+      86400,
+      'token_ttl_seconds',
+      'seconds',
+    );
+    if (ttlErr) return ttlErr;
+    if (
+      typeof parsed.run_as_user_env === 'string' &&
+      parsed.run_as_user_env.trim().length > 0 &&
+      !ENV_REF_PATTERN.test(parsed.run_as_user_env.trim())
+    ) {
+      return '"run_as_user_env" must match $ENV.VAR_NAME.';
+    }
+    if (parsed.custom_headers !== undefined && parsed.custom_headers !== null) {
+      if (
+        typeof parsed.custom_headers !== 'object' ||
+        Array.isArray(parsed.custom_headers)
+      ) {
+        return '"custom_headers" must be a JSON object or null.';
+      }
+      const headerErr = validateCustomHeadersRecord(
+        parsed.custom_headers as Record<string, unknown>,
+      );
+      if (headerErr) {
+        return headerErr;
+      }
+    }
+    if (parsed.payload_template !== undefined && parsed.payload_template !== null) {
+      if (
+        typeof parsed.payload_template !== 'object' ||
+        Array.isArray(parsed.payload_template)
+      ) {
+        return '"payload_template" must be a JSON object or null.';
+      }
+    }
+    return null;
+  };
 
-  const isJobsView = mode === 'edit' && viewMode === 'jobs';
+  const handleCustomSubmit = async (
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> => {
+    const effectiveKind: TriggerKind =
+      mode === 'edit' && trigger
+        ? trigger.kind
+        : isTriggerKind(payload.kind)
+          ? payload.kind
+          : draftKind;
 
+    const effectiveName =
+      typeof payload.name === 'string'
+        ? payload.name.trim()
+        : mode === 'edit' && trigger
+          ? trigger.name
+          : '';
+    if (effectiveName.length === 0) {
+      throw new Error('Trigger name is required.');
+    }
+
+    const effectiveTargetUrl =
+      typeof payload.target_url === 'string'
+        ? payload.target_url.trim()
+        : mode === 'edit' && trigger
+          ? trigger.target_url
+          : '';
+    if (effectiveTargetUrl.length === 0) {
+      throw new Error('Target URL is required.');
+    }
+
+    const attemptsErr = validateIntRange(payload.max_attempts, 1, 20, 'Max attempts');
+    if (attemptsErr) throw new Error(attemptsErr);
+    const timeoutErr = validateIntRange(payload.timeout_ms, 500, 30000, 'Timeout', 'ms');
+    if (timeoutErr) throw new Error(timeoutErr);
+    const ttlErr = validateIntRange(
+      payload.token_ttl_seconds,
+      10,
+      86400,
+      'Token TTL',
+      'seconds',
+    );
+    if (ttlErr) throw new Error(ttlErr);
+
+    if (headersError) throw new Error(headersError);
+    if (payloadTemplateError) throw new Error(payloadTemplateError);
+    if (filterJsonError) throw new Error(filterJsonError);
+
+    const effectiveRunAs: TriggerRunAs =
+      effectiveKind === 'schedule' && draftRunAs === 'actor' ? 'none' : draftRunAs;
+
+    const trimmedRunAsEnv = draftRunAsUserEnv.trim();
+    if (effectiveRunAs === 'user') {
+      if (!draftRunAsUserId && trimmedRunAsEnv.length === 0) {
+        throw new Error(
+          'Select a user or enter a $ENV.VAR_NAME reference when Run As is set to user.',
+        );
+      }
+      if (trimmedRunAsEnv.length > 0 && !ENV_REF_PATTERN.test(trimmedRunAsEnv)) {
+        throw new Error('Run As User Env must match $ENV.VAR_NAME.');
+      }
+    }
+
+    const useRunAsEnv = effectiveRunAs === 'user' && trimmedRunAsEnv.length > 0;
+    const parsedHeaders = headerEntriesToRecord(customHeaders);
+    const parsedTemplate = parsePayloadTemplateJson(payloadTemplateJson);
+    const trimmedFilter = filterJsonText.trim();
+    const parsedFilter =
+      effectiveKind === 'data' && trimmedFilter.length > 0
+        ? (JSON.parse(trimmedFilter) as Record<string, unknown>)
+        : null;
+    const parsedWatchCols = parseWatchColumns(watchColumnsText);
+
+    if (mode === 'create') {
+      const signingSecret =
+        typeof payload.signing_secret === 'string' ? payload.signing_secret.trim() : '';
+      if (signingSecret.length < 8) {
+        throw new Error('Signing secret is required and must be at least 8 characters.');
+      }
+
+      const createPayload: CreateTriggerInput = {
+        name: effectiveName,
+        kind: effectiveKind,
+        target_url: effectiveTargetUrl,
+        signing_secret: signingSecret,
+        enabled: typeof payload.enabled === 'boolean' ? payload.enabled : true,
+        run_as: effectiveRunAs,
+        run_as_user_id:
+          effectiveRunAs === 'user' && !useRunAsEnv ? draftRunAsUserId : null,
+        run_as_user_env: useRunAsEnv ? trimmedRunAsEnv : null,
+        ...(typeof payload.max_attempts === 'number'
+          ? { max_attempts: payload.max_attempts }
+          : {}),
+        ...(typeof payload.timeout_ms === 'number'
+          ? { timeout_ms: payload.timeout_ms }
+          : {}),
+        ...(typeof payload.token_ttl_seconds === 'number'
+          ? { token_ttl_seconds: payload.token_ttl_seconds }
+          : {}),
+        ...(parsedHeaders ? { custom_headers: parsedHeaders } : {}),
+        ...(parsedTemplate ? { payload_template: parsedTemplate } : {}),
+      };
+
+      if (effectiveKind === 'data') {
+        const effectiveTable =
+          typeof payload.table_name === 'string' ? payload.table_name : draftTableName;
+        const effectiveActions = parseStringArray(payload.actions);
+        if (!effectiveTable) {
+          throw new Error('Select a target table.');
+        }
+        if (effectiveActions.length === 0) {
+          throw new Error('Select at least one data action.');
+        }
+        createPayload.table_name = effectiveTable;
+        createPayload.actions = effectiveActions;
+        if (parsedWatchCols.length > 0) {
+          createPayload.watch_columns = parsedWatchCols;
+        }
+        if (parsedFilter) {
+          createPayload.filter = parsedFilter;
+        }
+      } else if (effectiveKind === 'auth') {
+        const effectiveActions = parseStringArray(payload.actions);
+        if (effectiveActions.length === 0) {
+          throw new Error('Select at least one auth event.');
+        }
+        createPayload.actions = effectiveActions;
+      } else if (effectiveKind === 'schedule') {
+        const effectiveCron = typeof payload.cron === 'string' ? payload.cron.trim() : '';
+        if (effectiveCron.length === 0) {
+          throw new Error('Cron expression is required.');
+        }
+        createPayload.cron = effectiveCron;
+      } else {
+        const effectiveSlug = typeof payload.slug === 'string' ? payload.slug.trim() : '';
+        const effectiveMode = isEndpointMode(payload.endpoint_mode)
+          ? payload.endpoint_mode
+          : 'async';
+        createPayload.slug = effectiveSlug.length > 0 ? effectiveSlug : null;
+        createPayload.endpoint_mode = effectiveMode;
+        createPayload.endpoint_auth = draftEndpointAuth;
+        if (draftEndpointAuth === 'secret') {
+          const webhookSec =
+            typeof payload.webhook_secret === 'string'
+              ? payload.webhook_secret.trim()
+              : '';
+          if (webhookSec.length < 8) {
+            throw new Error(
+              'Webhook secret is required (min 8 chars) when Endpoint Auth is "secret".',
+            );
+          }
+          createPayload.webhook_secret = webhookSec;
+        }
+      }
+
+      return createTrigger(createPayload);
+    }
+
+    if (!trigger) {
+      throw new Error('No trigger selected.');
+    }
+
+    const patch: UpdateTriggerInput = {
+      ...(typeof payload.name === 'string' ? { name: payload.name.trim() } : {}),
+      ...(typeof payload.enabled === 'boolean' ? { enabled: payload.enabled } : {}),
+      ...(typeof payload.target_url === 'string'
+        ? { target_url: payload.target_url.trim() }
+        : {}),
+      ...(typeof payload.max_attempts === 'number'
+        ? { max_attempts: payload.max_attempts }
+        : {}),
+      ...(typeof payload.timeout_ms === 'number'
+        ? { timeout_ms: payload.timeout_ms }
+        : {}),
+      ...(typeof payload.token_ttl_seconds === 'number'
+        ? { token_ttl_seconds: payload.token_ttl_seconds }
+        : {}),
+      run_as: effectiveRunAs,
+      run_as_user_id: effectiveRunAs === 'user' && !useRunAsEnv ? draftRunAsUserId : null,
+      run_as_user_env: useRunAsEnv ? trimmedRunAsEnv : null,
+      custom_headers: parsedHeaders,
+      payload_template: parsedTemplate,
+    };
+
+    if (typeof payload.signing_secret === 'string' && payload.signing_secret.trim()) {
+      patch.signing_secret = payload.signing_secret.trim();
+    }
+
+    if (effectiveKind === 'data') {
+      const effectiveTable =
+        typeof payload.table_name === 'string'
+          ? payload.table_name
+          : (trigger.table_name ?? '');
+      const effectiveActions =
+        payload.actions !== undefined
+          ? parseStringArray(payload.actions)
+          : (trigger.actions ?? []);
+      if (!effectiveTable) {
+        throw new Error('Select a target table.');
+      }
+      if (effectiveActions.length === 0) {
+        throw new Error('Select at least one data action.');
+      }
+      patch.table_name = effectiveTable;
+      patch.actions = effectiveActions;
+      patch.watch_columns = parsedWatchCols.length > 0 ? parsedWatchCols : null;
+      patch.filter = parsedFilter;
+    } else if (effectiveKind === 'auth') {
+      const effectiveActions =
+        payload.actions !== undefined
+          ? parseStringArray(payload.actions)
+          : (trigger.actions ?? []);
+      if (effectiveActions.length === 0) {
+        throw new Error('Select at least one auth event.');
+      }
+      patch.actions = effectiveActions;
+    } else if (effectiveKind === 'schedule') {
+      const effectiveCron =
+        typeof payload.cron === 'string' ? payload.cron.trim() : (trigger.cron ?? '');
+      if (effectiveCron.length === 0) {
+        throw new Error('Cron expression is required.');
+      }
+      patch.cron = effectiveCron;
+    } else {
+      if (payload.slug !== undefined) {
+        const trimmedSlug = typeof payload.slug === 'string' ? payload.slug.trim() : '';
+        patch.slug = trimmedSlug.length > 0 ? trimmedSlug : null;
+      }
+      if (isEndpointMode(payload.endpoint_mode)) {
+        patch.endpoint_mode = payload.endpoint_mode;
+      }
+      patch.endpoint_auth = draftEndpointAuth;
+      if (
+        draftEndpointAuth === 'secret' &&
+        typeof payload.webhook_secret === 'string' &&
+        payload.webhook_secret.trim()
+      ) {
+        patch.webhook_secret = payload.webhook_secret.trim();
+      }
+    }
+
+    return updateTrigger(trigger.id, patch);
+  };
+
+  // Zone 1 Hero: Starter Template on create, Ping result banner on edit
+  const heroContent =
+    mode === 'create' ? (
+      <div className={styles.presetHero}>
+        <span className={styles.presetHeroLabel}>Starter Template</span>
+        <Select
+          value={selectedPresetSlug}
+          options={presetOptions.map((item) => ({
+            value: item.slug,
+            label: item.name,
+          }))}
+          ariaLabel="Starter template"
+          onChange={handleSelectPreset}
+        />
+        {activePreset?.description ? (
+          <span className={styles.presetHint}>{activePreset.description}</span>
+        ) : null}
+        {activePreset?.helper_note ? (
+          <div className={styles.presetHelperNote}>
+            <span className={styles.presetHelperLabel}>{activePreset.name} setup:</span>{' '}
+            <code className={styles.presetHelperCode}>{activePreset.helper_note}</code>
+          </div>
+        ) : null}
+      </div>
+    ) : pingResult ? (
+      <PingResultBanner result={pingResult} onDismiss={() => setPingResult(null)} />
+    ) : undefined;
+
+  // Zone 1 Notices: Auto-paused circuit breaker warning + load / resume errors
   const hasNotices = Boolean(
-    loadError || (isJobsView && (jobsQuery.isError || jobActionError)),
+    loadError || resumeError || (mode === 'edit' && trigger?.paused_at),
   );
-
   const extraNotices = hasNotices ? (
     <>
+      {mode === 'edit' && trigger?.paused_at ? (
+        <Notice type="warning" title="Webhook auto-paused">
+          <div className={styles.pausedBannerRow}>
+            <div className={styles.pausedBannerCopy}>
+              <p className={styles.noticeText}>
+                {trigger.disabled_reason ?? 'Auto-paused after consecutive failures'}
+              </p>
+              <span className={styles.pausedMeta}>
+                {trigger.consecutive_failures}{' '}
+                {trigger.consecutive_failures === 1
+                  ? 'consecutive failure'
+                  : 'consecutive failures'}{' '}
+                · Paused {formatTriggerDateTime(trigger.paused_at)}
+              </span>
+            </div>
+            <Button
+              type="button"
+              kind="primary"
+              small
+              disabled={isResuming}
+              onClick={() => void handleResumeTrigger()}
+            >
+              {isResuming ? 'Resuming…' : 'Resume Webhook'}
+            </Button>
+          </div>
+        </Notice>
+      ) : null}
+
       <Reveal open={Boolean(loadError)} duration={400}>
         <Notice type="danger" title="Failed to refresh triggers">
           <div className={styles.noticeRow}>
@@ -750,240 +1682,167 @@ export function WebhooksWorkspaceWidget({
         </Notice>
       </Reveal>
 
-      <Reveal open={isJobsView && jobsQuery.isError} duration={400}>
-        <Notice type="danger" title="Failed to load delivery jobs">
-          <div className={styles.noticeRow}>
-            <p className={styles.noticeText}>{retainedJobsError}</p>
-            <Button
-              type="button"
-              kind="primary"
-              small
-              onClick={() => void jobsQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Notice>
-      </Reveal>
-
-      <Reveal open={isJobsView && Boolean(jobActionError)} duration={400}>
-        <Notice type="danger" title="Job action failed">
-          <p className={styles.noticeText}>{retainedJobActionError}</p>
+      <Reveal open={Boolean(resumeError)} duration={400}>
+        <Notice type="danger" title="Could not resume webhook">
+          <p className={styles.noticeText}>{retainedResumeError}</p>
         </Notice>
       </Reveal>
     </>
   ) : undefined;
 
-  const jobsToolbar = isJobsView ? (
-    <div className={styles.jobsToolbarRow}>
-      <div className={styles.jobsToolbarControls}>
-        <CollectionControls
-          search={{
-            value: jobSearch,
-            onChange: setJobSearch,
-            placeholder: 'Search jobs by event or error…',
-            label: 'Search delivery jobs',
-          }}
-          filter={{
-            value: jobFilters,
-            fields: JOB_FILTER_FIELDS,
-            onChange: setJobFilters,
-          }}
-          sort={{
-            value: jobSort,
-            fields: JOB_SORT_FIELDS,
-            onChange: setJobSort,
-            label: 'Sort jobs',
-          }}
-        />
-      </div>
-      <div className={styles.jobsToolbarActions}>
-        <Tooltip
-          content={
-            retryableSelectedJobs.length > 0
-              ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-              : 'Select failed jobs to retry'
-          }
-          side="bottom"
-        >
+  // Zone 1 Extra Actions: Resume (when auto-paused), Save as preset, Send ping
+  const extraActions =
+    mode === 'edit' && trigger ? (
+      <>
+        {trigger.paused_at ? (
+          <Tooltip content="Resume webhook" side="bottom">
+            <IconButton
+              icon={isResuming ? 'loader' : 'play'}
+              size="sm"
+              variant="ghost"
+              disabled={isResuming}
+              label="Resume webhook"
+              onClick={() => void handleResumeTrigger()}
+            />
+          </Tooltip>
+        ) : null}
+        <Tooltip content="Save as preset" side="bottom">
           <IconButton
-            icon={jobsActionBusy ? 'loader' : 'rotate-cw'}
+            icon="bookmark"
             size="sm"
             variant="ghost"
-            disabled={retryableSelectedJobs.length === 0 || jobsActionBusy}
-            label={
-              retryableSelectedJobs.length > 0
-                ? `Retry ${retryableSelectedJobs.length} failed ${retryableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-                : 'Select failed jobs to retry'
-            }
-            onClick={() => void handleRetrySelectedJobs()}
+            disabled={isSavingPreset}
+            label="Save as preset"
+            onClick={() => {
+              setSavePresetError(null);
+              setSavePresetModalOpen(true);
+            }}
           />
         </Tooltip>
-        <Tooltip
-          content={
-            deletableSelectedJobs.length > 0
-              ? `Delete ${deletableSelectedJobs.length} selected ${deletableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-              : 'Select non-running jobs to delete'
-          }
-          side="bottom"
-        >
+        <Tooltip content="Send ping" side="bottom">
           <IconButton
-            icon="trash-2"
+            icon="send"
             size="sm"
             variant="ghost"
-            disabled={deletableSelectedJobs.length === 0 || jobsActionBusy}
-            label={
-              deletableSelectedJobs.length > 0
-                ? `Delete ${deletableSelectedJobs.length} selected ${deletableSelectedJobs.length === 1 ? 'job' : 'jobs'}`
-                : 'Select non-running jobs to delete'
-            }
-            onClick={() => void handleDeleteSelectedJobs()}
+            disabled={isPinging}
+            label="Send ping"
+            onClick={() => {
+              setPingError(null);
+              setPingModalOpen(true);
+            }}
           />
         </Tooltip>
-      </div>
-    </div>
-  ) : undefined;
+      </>
+    ) : undefined;
 
-  const jobsBody = isJobsView ? (
-    <>
-      {jobsToolbar}
-      {jobsQuery.isPending ? (
-        <div className={styles.emptyState}>
-          <div className={styles.emptyBody}>
-            <Icon name="loader" size={20} color="var(--fg-muted)" />
-            <Text preset="body-sm" color="muted">
-              Loading delivery jobs…
-            </Text>
-          </div>
-        </div>
-      ) : (
-        <DataTable<SystemJobRecord>
-          selectable
-          selectedKeys={selectedJobIds}
-          onSelectChange={setSelectedJobIds}
-          columns={jobColumns}
-          rows={filteredJobs}
-          rowKey={(job) => job.id}
-          activeRowKey={selectedJobId}
-          onRowClick={onSelectJob}
-          emptyState={
-            <div className={styles.emptyBody}>
-              <Text preset="label-base">
-                {allJobs.length === 0
-                  ? 'No deliveries yet'
-                  : 'No deliveries match the current filter'}
-              </Text>
-              <Text preset="body-sm" color="muted">
-                {allJobs.length === 0
-                  ? 'When this trigger fires, delivery attempts and responses will appear here.'
-                  : 'Try clearing the search query or selecting a different status.'}
-              </Text>
-            </div>
-          }
-        />
-      )}
-    </>
-  ) : undefined;
+  // Zone 3 Extra Cards: Health Stats + Delivery History
+  const extraCards: ItemDetailsExtraCard[] | undefined =
+    mode === 'edit' && trigger
+      ? [
+          {
+            id: 'webhook-health-stats',
+            title: 'Health Stats',
+            content: <WebhookHealthStatsCard triggerId={trigger.id} />,
+          },
+          {
+            id: 'webhook-delivery-history',
+            title: 'Delivery History',
+            content: (
+              <div ref={deliveriesCardRef}>
+                <WebhookDeliveriesCard
+                  triggerId={trigger.id}
+                  selectedJobId={selectedJobId}
+                  onSelectJob={onSelectJob}
+                  onJobUpdated={onJobUpdated}
+                  onJobDeleted={onJobDeleted}
+                />
+              </div>
+            ),
+          },
+        ]
+      : undefined;
 
   return (
-    <DataRowFormDrawer
-      table={triggersTable}
-      mode={mode}
-      initialRow={mode === 'edit' && trigger ? trigger : undefined}
-      onClose={() => onClose?.()}
-      onSaved={(savedRow) => {
-        const savedName =
-          typeof savedRow?.name === 'string' && savedRow.name.length > 0
-            ? savedRow.name
-            : trigger?.name;
-        useNotificationsStore.getState().pushNotification({
-          id: mode === 'create' ? 'trigger-create' : 'trigger-save',
-          variant: 'info',
-          message:
-            mode === 'create'
-              ? savedName
-                ? `Created trigger "${savedName}".`
-                : 'Created trigger.'
-              : savedName
-                ? `Saved trigger "${savedName}".`
-                : 'Saved trigger.',
-        });
-        onSaved?.(savedRow);
-      }}
-      onDeleted={(deletedId) => {
-        useNotificationsStore.getState().pushNotification({
-          id: 'trigger-delete',
-          variant: 'info',
-          message: trigger ? `Deleted trigger "${trigger.name}".` : 'Deleted trigger.',
-        });
-        onTriggerDeleted(deletedId);
-      }}
-      onDiscardExtra={() => {
-        if (mode === 'edit' && trigger) {
-          setDraftKind(trigger.kind);
-          setDraftRunAs(trigger.run_as);
-          setWatchColumnsText((trigger.watch_columns ?? []).join(', '));
-        } else {
-          setDraftKind('data');
-          setDraftRunAs('actor');
-          setWatchColumnsText('');
+    <>
+      <DataRowFormDrawer
+        table={triggersTable}
+        mode={mode}
+        initialRow={mode === 'edit' && trigger ? trigger : createInitialRow}
+        onClose={() => onClose?.()}
+        onSaved={(savedRow) => {
+          const savedName =
+            typeof savedRow?.name === 'string' && savedRow.name.length > 0
+              ? savedRow.name
+              : trigger?.name;
+          useNotificationsStore.getState().pushNotification({
+            id: mode === 'create' ? 'trigger-create' : 'trigger-save',
+            variant: 'info',
+            message:
+              mode === 'create'
+                ? savedName
+                  ? `Created trigger "${savedName}".`
+                  : 'Created trigger.'
+                : savedName
+                  ? `Saved trigger "${savedName}".`
+                  : 'Saved trigger.',
+          });
+          onSaved?.(savedRow);
+        }}
+        onDeleted={(deletedId) => {
+          useNotificationsStore.getState().pushNotification({
+            id: 'trigger-delete',
+            variant: 'info',
+            message: trigger ? `Deleted trigger "${trigger.name}".` : 'Deleted trigger.',
+          });
+          onTriggerDeleted(deletedId);
+        }}
+        onDiscardExtra={resetLocalDrafts}
+        onCustomSubmit={handleCustomSubmit}
+        onValidateJson={validateTriggerJson}
+        hero={heroContent}
+        extraActions={extraActions}
+        extraNotices={extraNotices}
+        extraCards={extraCards}
+        fieldOverrides={fieldOverrides}
+        extraFields={extraFields}
+        extraDirty={extraDirty}
+        saveDisabled={Boolean(filterJsonError || headersError || payloadTemplateError)}
+        extraInvalidateKeys={[queryKeys.triggers]}
+        closeOnSave={false}
+        onNavigateTable={onNavigateTable}
+        onOpenRelationPicker={onOpenRelationPicker}
+        deleteTitle="Delete trigger?"
+        deleteDescription={
+          trigger
+            ? `Permanently delete "${trigger.name}"? Pending and historical delivery jobs for this trigger will also be removed.`
+            : undefined
         }
-      }}
-      onCustomSubmit={
-        mode === 'create'
-          ? async (payload) => {
-              const nextPayload: Record<string, unknown> = {
-                ...payload,
-                kind:
-                  typeof payload.kind === 'string' && payload.kind.length > 0
-                    ? payload.kind
-                    : draftKind,
-              };
-              if (
-                nextPayload.kind === 'schedule' &&
-                (nextPayload.run_as === undefined || nextPayload.run_as === 'actor')
-              ) {
-                nextPayload.run_as = draftRunAs === 'user' ? 'user' : 'none';
-              }
-              return createRecord(triggersTable.routePath, nextPayload);
-            }
-          : undefined
-      }
-      topBarExtra={
-        mode === 'edit' ? (
-          <ViewModeToggle
-            options={VIEW_MODE_OPTIONS}
-            value={viewMode}
-            ariaLabel="Trigger workspace view"
-            onChange={setViewMode}
+        deleteConfirmLabel="Delete trigger"
+      />
+
+      {mode === 'edit' && trigger ? (
+        <>
+          <SendPingDialog
+            open={pingModalOpen}
+            onOpenChange={setPingModalOpen}
+            triggerName={trigger.name}
+            targetUrl={trigger.target_url}
+            isPinging={isPinging}
+            pingError={pingError}
+            onSend={handleSendPing}
           />
-        ) : undefined
-      }
-      extraActions={
-        mode === 'edit' ? (
-          <IconButton
-            icon={jobsQuery.isFetching ? 'loader' : 'rotate-cw'}
-            size="sm"
-            variant="ghost"
-            disabled={viewMode !== 'jobs' || jobsQuery.isFetching}
-            label="Refresh delivery jobs"
-            onClick={() => void jobsQuery.refetch()}
+
+          <SavePresetDialog
+            open={savePresetModalOpen}
+            onOpenChange={setSavePresetModalOpen}
+            defaultName={trigger.name}
+            isSaving={isSavingPreset}
+            error={savePresetError}
+            onClearError={() => setSavePresetError(null)}
+            onSave={handleSaveAsPreset}
           />
-        ) : undefined
-      }
-      extraNotices={extraNotices}
-      customBody={jobsBody}
-      fieldOverrides={fieldOverrides}
-      extraFields={extraFields}
-      extraInvalidateKeys={[queryKeys.triggers]}
-      closeOnSave={false}
-      deleteTitle="Delete trigger?"
-      deleteDescription={
-        trigger
-          ? `Permanently delete "${trigger.name}"? Pending and historical delivery jobs for this trigger will also be removed.`
-          : undefined
-      }
-      deleteConfirmLabel="Delete trigger"
-    />
+        </>
+      ) : null}
+    </>
   );
 }

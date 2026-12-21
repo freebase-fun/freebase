@@ -334,6 +334,7 @@ describe('WebSockets Milestone — system_settings, system_tables & ws://<host>/
       'system_policies',
       'system_role_policies',
       'system_roles',
+      'system_trigger_presets',
       'system_triggers',
       'system_user_policies',
       'system_user_roles',

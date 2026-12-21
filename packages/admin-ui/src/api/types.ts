@@ -350,6 +350,37 @@ export type TriggerRunAs = 'actor' | 'user' | 'none';
 export type EndpointAuthMode = 'public' | 'authenticated' | 'policy' | 'secret';
 export type EndpointMode = 'async' | 'sync';
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed';
+export type TriggerStatsWindow = '24h' | '7d' | '30d';
+export type PingTriggerMode = 'ping' | 'sample';
+
+export interface TriggerHealthStats {
+  trigger_id: string;
+  last_fired_at: string | null;
+  success_count: number;
+  failed_count: number;
+  success_rate: number | null;
+  avg_duration_ms: number | null;
+}
+
+export interface JobAttemptRecord {
+  id: string;
+  job_id: string;
+  attempt_number: number;
+  status_code: number | null;
+  duration_ms: number;
+  error: string | null;
+  response_body: unknown;
+  started_at: string;
+  finished_at: string;
+}
+
+export interface PingTriggerResult {
+  ok: boolean;
+  status_code: number | null;
+  duration_ms: number;
+  response_body: unknown;
+  error?: string | null;
+}
 
 export interface SystemTriggerRecord extends Record<string, unknown> {
   id: string;
@@ -366,11 +397,33 @@ export interface SystemTriggerRecord extends Record<string, unknown> {
   endpoint_mode: EndpointMode;
   run_as: TriggerRunAs;
   run_as_user_id: string | null;
+  run_as_user_env: string | null;
   token_ttl_seconds: number;
   target_url: string;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
+  consecutive_failures: number;
+  paused_at: string | null;
+  disabled_reason: string | null;
   last_scheduled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SystemTriggerPresetRecord extends Record<string, unknown> {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  kind: TriggerKind;
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }

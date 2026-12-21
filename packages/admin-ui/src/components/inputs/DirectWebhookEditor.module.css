@@ -1,0 +1,147 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  width: 100%;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.blockHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.blockTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
+.hint {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  color: var(--fg-muted);
+}
+
+.headerRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.headerRowWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.headerInput {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  padding-top: var(--space-2xs);
+}
+
+.chipsSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.chipsLabel {
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}
+
+.chipsList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.monoTextarea {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.warningText {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-warning);
+}
+
+.errorText {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-danger);
+}
+
+.readOnlyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+}
+
+.readOnlyRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.readOnlyKey {
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-default);
+  flex-shrink: 0;
+}
+
+.readOnlyValue {
+  color: var(--fg-muted);
+  word-break: break-all;
+}
+
+.readOnlyPre {
+  margin: 0;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--fg-default);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.emptyReadOnly {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-normal);
+  font-size: var(--font-size-xs);
+  color: var(--fg-muted);
+}

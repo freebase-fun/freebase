@@ -7,6 +7,7 @@ import {
   isExtensibleSystemTable,
   type PolicyRuleDefinition,
 } from '../system-access/system-tables.js';
+import { hasInlineEnvRef } from '../triggers/trigger-env.js';
 import type {
   EndpointAuthMode,
   EndpointExecutionMode,
@@ -28,6 +29,7 @@ import {
   type SnapshotSystemTableExtension,
   type SnapshotTable,
   type SnapshotTrigger,
+  type SnapshotTriggerPreset,
 } from './release-types.js';
 
 export interface ExportReleaseSnapshotResult {
@@ -134,8 +136,23 @@ interface RawSystemTriggerRow {
   token_ttl_seconds: number;
   target_url: string;
   signing_secret: string;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
+}
+
+interface RawSystemTriggerPresetRow {
+  slug: string;
+  name: string;
+  description: string;
+  kind: TriggerKind;
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
 }
 
 /**
@@ -569,6 +586,8 @@ export async function exportReleaseSnapshot(
     );
     const hasWebhookSecretEnv = triggerColNames.has('webhook_secret_env');
     const hasRunAsUserEnv = triggerColNames.has('run_as_user_env');
+    const hasCustomHeaders = triggerColNames.has('custom_headers');
+    const hasPayloadTemplate = triggerColNames.has('payload_template');
 
     const webhookSecretEnvSelect = hasWebhookSecretEnv
       ? sql`webhook_secret_env`
@@ -576,6 +595,12 @@ export async function exportReleaseSnapshot(
     const runAsUserEnvSelect = hasRunAsUserEnv
       ? sql`run_as_user_env`
       : sql`NULL::text AS run_as_user_env`;
+    const customHeadersSelect = hasCustomHeaders
+      ? sql`custom_headers`
+      : sql`NULL::jsonb AS custom_headers`;
+    const payloadTemplateSelect = hasPayloadTemplate
+      ? sql`payload_template`
+      : sql`NULL::jsonb AS payload_template`;
 
     const triggersRes = await sql<RawSystemTriggerRow>`
       SELECT
@@ -598,6 +623,8 @@ export async function exportReleaseSnapshot(
         token_ttl_seconds,
         target_url,
         signing_secret,
+        ${customHeadersSelect},
+        ${payloadTemplateSelect},
         max_attempts,
         timeout_ms
       FROM ${sql.id(schemaName, 'system_triggers')}
@@ -648,6 +675,37 @@ export async function exportReleaseSnapshot(
         });
       }
 
+      const customHeaders =
+        row.custom_headers &&
+        typeof row.custom_headers === 'object' &&
+        !Array.isArray(row.custom_headers)
+          ? row.custom_headers
+          : undefined;
+      if (customHeaders) {
+        for (const [headerName, headerValue] of Object.entries(customHeaders)) {
+          if (
+            typeof headerValue === 'string' &&
+            headerValue.trim().length > 0 &&
+            !hasInlineEnvRef(headerValue) &&
+            isSecretLookingHeaderName(headerName)
+          ) {
+            warnings.push({
+              code: 'LITERAL_TRIGGER_HEADER_SECRET',
+              slug,
+              target: headerName,
+              message: `Trigger "${slug}" has custom_headers entry "${headerName}" with a literal value that looks like a secret. Use $ENV.<VAR_NAME> for portable deploys.`,
+            });
+          }
+        }
+      }
+
+      const payloadTemplate =
+        row.payload_template &&
+        typeof row.payload_template === 'object' &&
+        !Array.isArray(row.payload_template)
+          ? row.payload_template
+          : undefined;
+
       triggers.push({
         slug,
         name: row.name,
@@ -666,8 +724,59 @@ export async function exportReleaseSnapshot(
         target_url: row.target_url,
         ...(signingSecret ? { signing_secret: signingSecret } : {}),
         ...(webhookSecret ? { webhook_secret: webhookSecret } : {}),
+        ...(customHeaders ? { custom_headers: customHeaders } : {}),
+        ...(payloadTemplate ? { payload_template: payloadTemplate } : {}),
         max_attempts: row.max_attempts,
         timeout_ms: row.timeout_ms,
+      });
+    }
+  }
+
+  // 11. Trigger presets (`system_trigger_presets`)
+  let triggerPresets: SnapshotTriggerPreset[] | undefined;
+  if (presentTables.has('system_trigger_presets')) {
+    triggerPresets = [];
+    const presetsRes = await sql<RawSystemTriggerPresetRow>`
+      SELECT
+        slug,
+        name,
+        description,
+        kind,
+        default_trigger_name,
+        target_url_placeholder,
+        custom_headers,
+        payload_template,
+        helper_note,
+        sort_order
+      FROM ${sql.id(schemaName, 'system_trigger_presets')}
+      ORDER BY slug ASC
+    `.execute(db);
+
+    for (const row of presetsRes.rows) {
+      const customHeaders =
+        row.custom_headers &&
+        typeof row.custom_headers === 'object' &&
+        !Array.isArray(row.custom_headers)
+          ? row.custom_headers
+          : undefined;
+      const payloadTemplate =
+        row.payload_template &&
+        typeof row.payload_template === 'object' &&
+        !Array.isArray(row.payload_template)
+          ? row.payload_template
+          : undefined;
+
+      triggerPresets.push({
+        slug: row.slug,
+        name: row.name,
+        description: row.description,
+        kind: row.kind,
+        default_trigger_name: row.default_trigger_name ?? null,
+        target_url_placeholder: row.target_url_placeholder ?? null,
+        ...(customHeaders ? { custom_headers: customHeaders } : {}),
+        ...(payloadTemplate ? { payload_template: payloadTemplate } : {}),
+        helper_note: row.helper_note ?? null,
+        sort_order: row.sort_order,
       });
     }
   }
@@ -686,6 +795,7 @@ export async function exportReleaseSnapshot(
     },
     ...(Object.keys(tableUiConfigs).length > 0 ? { tableUiConfigs } : {}),
     triggers,
+    ...(triggerPresets !== undefined ? { triggerPresets } : {}),
   });
 
   return {
@@ -792,4 +902,11 @@ export function normalizeSchemaQualifiedExpression(
 
 function normalizeColumnDefault(rawDefault: string, schemaName: string): string {
   return normalizeSchemaQualifiedExpression(rawDefault, schemaName);
+}
+
+const SECRET_LOOKING_HEADER_PATTERN =
+  /(auth|token|secret|key|password|credential|cookie)/i;
+
+function isSecretLookingHeaderName(headerName: string): boolean {
+  return SECRET_LOOKING_HEADER_PATTERN.test(headerName);
 }

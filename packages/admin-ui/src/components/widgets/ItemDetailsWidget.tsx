@@ -4,6 +4,7 @@ import {
 } from '@ds/components/inputs/ViewModeToggle';
 import { ConfirmDialog } from '@ds/components/primitives/ConfirmDialog';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Reveal } from '@ds/components/primitives/Reveal';
 import { Text } from '@ds/components/primitives/Text';
 import { Textarea } from '@ds/components/primitives/Textarea';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
@@ -21,7 +22,16 @@ const VIEW_OPTIONS: readonly ViewModeOption<ItemDetailsView>[] = [
   { value: 'json', label: 'Raw JSON', icon: 'code' },
 ];
 
-export type ItemFieldDef = RecordFieldDef;
+export type ItemFieldDef = RecordFieldDef & {
+  /** Omit this field from Form view while keeping it in Raw JSON. */
+  hidden?: boolean;
+  /** Optional collapsible section name; ungrouped fields render first. */
+  group?: string;
+  /** Optional sort priority for collapsible groups (lower renders first). */
+  groupOrder?: number;
+  /** Whether the field's group starts expanded. */
+  groupDefaultOpen?: boolean;
+};
 
 export interface ItemDetailsExtraCard {
   id: string;
@@ -147,6 +157,52 @@ export function ItemDetailsWidget({
   const [view, setView] = useState<ItemDetailsView>('form');
   const [isEditing, setIsEditing] = useState(initialEditing);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  const { primaryFields, fieldGroups } = useMemo(() => {
+    const visible = (fields ?? []).filter((f) => !f.hidden);
+    const primary: ItemFieldDef[] = [];
+    const groupMap = new Map<
+      string,
+      {
+        name: string;
+        order: number;
+        defaultOpen: boolean;
+        hasError: boolean;
+        fields: ItemFieldDef[];
+      }
+    >();
+
+    for (const field of visible) {
+      if (!field.group) {
+        primary.push(field);
+        continue;
+      }
+      let entry = groupMap.get(field.group);
+      if (!entry) {
+        entry = {
+          name: field.group,
+          order: field.groupOrder ?? 100,
+          defaultOpen: Boolean(field.groupDefaultOpen),
+          hasError: Boolean(field.error),
+          fields: [],
+        };
+        groupMap.set(field.group, entry);
+      } else {
+        if (field.groupOrder !== undefined && field.groupOrder < entry.order) {
+          entry.order = field.groupOrder;
+        }
+        if (field.groupDefaultOpen) entry.defaultOpen = true;
+        if (field.error) entry.hasError = true;
+      }
+      entry.fields.push(field);
+    }
+
+    return {
+      primaryFields: primary,
+      fieldGroups: Array.from(groupMap.values()).sort((a, b) => a.order - b.order),
+    };
+  }, [fields]);
 
   const formattedRawJson = useMemo(
     () => (rawJson ? JSON.stringify(rawJson, null, 2) : '{}'),
@@ -158,7 +214,22 @@ export function ItemDetailsWidget({
     setView('form');
     setIsEditing(initialEditing);
     setDeleteDialogOpen(false);
+    setOpenGroups({});
   }, [itemKey, initialEditing]);
+
+  useEffect(() => {
+    setOpenGroups((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const group of fieldGroups) {
+        if ((group.defaultOpen || group.hasError) && !(group.name in next)) {
+          next[group.name] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [fieldGroups]);
 
   useEffect(() => {
     if (!isEditing) {
@@ -413,12 +484,57 @@ export function ItemDetailsWidget({
                   </pre>
                 )}
               </div>
-            ) : fields && fields.length > 0 ? (
-              <RecordFormWidget
-                fields={fields}
-                readOnly={!isEditing}
-                disabled={isSaving}
-              />
+            ) : primaryFields.length > 0 || fieldGroups.length > 0 ? (
+              <div className={styles.formSections}>
+                {primaryFields.length > 0 ? (
+                  <RecordFormWidget
+                    fields={primaryFields}
+                    readOnly={!isEditing}
+                    disabled={isSaving}
+                  />
+                ) : null}
+                {fieldGroups.map((group) => {
+                  const isOpen = openGroups[group.name] ?? group.defaultOpen;
+                  const toggleGroup = () =>
+                    setOpenGroups((prev) => ({
+                      ...prev,
+                      [group.name]: !isOpen,
+                    }));
+                  return (
+                    <div key={group.name} className={styles.fieldGroup}>
+                      <div className={styles.fieldGroupToggle} onClick={toggleGroup}>
+                        <span className={styles.fieldGroupToggleStart}>
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <IconButton
+                              icon={isOpen ? 'chevron-down' : 'chevron-right'}
+                              size="sm"
+                              variant="ghost"
+                              label={
+                                isOpen ? `Collapse ${group.name}` : `Expand ${group.name}`
+                              }
+                              onClick={toggleGroup}
+                            />
+                          </span>
+                          <Text preset="label-sm">{group.name}</Text>
+                        </span>
+                        <Text preset="caption" color="muted">
+                          {group.fields.length}{' '}
+                          {group.fields.length === 1 ? 'field' : 'fields'}
+                        </Text>
+                      </div>
+                      <Reveal open={isOpen} duration={200}>
+                        <div className={styles.fieldGroupBody}>
+                          <RecordFormWidget
+                            fields={group.fields}
+                            readOnly={!isEditing}
+                            disabled={isSaving}
+                          />
+                        </div>
+                      </Reveal>
+                    </div>
+                  );
+                })}
+              </div>
             ) : null}
           </section>
         ) : null}

@@ -283,9 +283,7 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
       <InputBoolean
         checked={globalEnabled}
         disabled={settingsQuery.isPending || updateSettingsMutation.isPending}
-        label={
-          settingsQuery.isPending ? 'Loading…' : globalEnabled ? 'Online' : 'Paused'
-        }
+        label={settingsQuery.isPending ? 'Loading…' : globalEnabled ? 'Online' : 'Paused'}
         onChange={(next) => {
           updateSettingsMutation.mutate(next);
         }}
@@ -348,8 +346,10 @@ export function SettingsWorkspaceWidget({ section }: SettingsWorkspaceWidgetProp
   );
 
   if (section === 'health') {
-    const refreshedAt = lastRefresh?.refreshed_at ?? schemaQuery.data?.refreshedAt ?? null;
-    const tableCount = lastRefresh?.table_count ?? schemaQuery.data?.tables.length ?? null;
+    const refreshedAt =
+      lastRefresh?.refreshed_at ?? schemaQuery.data?.refreshedAt ?? null;
+    const tableCount =
+      lastRefresh?.table_count ?? schemaQuery.data?.tables.length ?? null;
     const warnings: SchemaWarning[] =
       lastRefresh?.warnings ?? schemaQuery.data?.warnings ?? [];
 

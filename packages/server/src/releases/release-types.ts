@@ -16,6 +16,10 @@ import {
   type PolicyRuleDefinition,
 } from '../system-access/system-tables.js';
 import { isValidCronExpression } from '../triggers/cron-parser.js';
+import {
+  validateCustomHeaders,
+  validatePayloadTemplate,
+} from '../triggers/payload-template.js';
 import { isConcealedTriggerColumn } from '../triggers/row-policy-projector.js';
 import {
   ENV_REF_PATTERN,
@@ -239,8 +243,23 @@ export interface SnapshotTrigger {
   target_url: string;
   signing_secret?: string | null;
   webhook_secret?: string | null;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
+}
+
+export interface SnapshotTriggerPreset {
+  slug: string;
+  name: string;
+  description: string;
+  kind: TriggerKind;
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
 }
 
 export interface ReleaseSnapshotV1 {
@@ -255,6 +274,7 @@ export interface ReleaseSnapshotV1 {
   realtime: SnapshotRealtimeConfig;
   tableUiConfigs?: Record<string, TableUiConfig>;
   triggers: SnapshotTrigger[];
+  triggerPresets?: SnapshotTriggerPreset[];
 }
 
 export interface ReleaseWarning {
@@ -277,7 +297,8 @@ export type ReleaseChangeKind =
   | 'role'
   | 'realtime'
   | 'table_ui_config'
-  | 'trigger';
+  | 'trigger'
+  | 'trigger_preset';
 
 export type ReleaseChangeAction = 'create' | 'update' | 'delete';
 
@@ -353,6 +374,7 @@ export function validateReleaseSnapshot(input: unknown): ReleaseSnapshotV1 {
   const realtime = validateRealtime(input.realtime);
   const tableUiConfigs = validateTableUiConfigs(input.tableUiConfigs);
   const triggers = validateTriggers(input.triggers, tables);
+  const triggerPresets = validateTriggerPresets(input.triggerPresets);
 
   return {
     version: 1,
@@ -366,6 +388,7 @@ export function validateReleaseSnapshot(input: unknown): ReleaseSnapshotV1 {
     realtime,
     ...(tableUiConfigs !== undefined ? { tableUiConfigs } : {}),
     triggers,
+    ...(triggerPresets !== undefined ? { triggerPresets } : {}),
   };
 }
 
@@ -473,6 +496,13 @@ export function canonicalizeSnapshot(snapshot: ReleaseSnapshotV1): ReleaseSnapsh
     .map(canonicalizeTrigger)
     .sort((a, b) => compareLex(a.slug, b.slug));
 
+  const triggerPresets =
+    snapshot.triggerPresets !== undefined
+      ? [...snapshot.triggerPresets]
+          .map(canonicalizeTriggerPreset)
+          .sort((a, b) => compareLex(a.slug, b.slug))
+      : undefined;
+
   return {
     version: 1,
     enums,
@@ -487,6 +517,7 @@ export function canonicalizeSnapshot(snapshot: ReleaseSnapshotV1): ReleaseSnapsh
     },
     ...(tableUiConfigs !== undefined ? { tableUiConfigs } : {}),
     triggers,
+    ...(triggerPresets !== undefined ? { triggerPresets } : {}),
   };
 }
 
@@ -602,6 +633,32 @@ function canonicalizeTrigger(t: SnapshotTrigger): SnapshotTrigger {
   }
   if (t.webhook_secret) {
     out.webhook_secret = t.webhook_secret;
+  }
+  if (t.custom_headers !== undefined && t.custom_headers !== null) {
+    out.custom_headers = sortJsonDeep(t.custom_headers);
+  }
+  if (t.payload_template !== undefined && t.payload_template !== null) {
+    out.payload_template = sortJsonDeep(t.payload_template);
+  }
+  return out;
+}
+
+function canonicalizeTriggerPreset(p: SnapshotTriggerPreset): SnapshotTriggerPreset {
+  const out: SnapshotTriggerPreset = {
+    slug: p.slug,
+    name: p.name,
+    description: p.description,
+    kind: p.kind,
+    default_trigger_name: p.default_trigger_name ?? null,
+    target_url_placeholder: p.target_url_placeholder ?? null,
+    helper_note: p.helper_note ?? null,
+    sort_order: p.sort_order,
+  };
+  if (p.custom_headers !== undefined && p.custom_headers !== null) {
+    out.custom_headers = sortJsonDeep(p.custom_headers);
+  }
+  if (p.payload_template !== undefined && p.payload_template !== null) {
+    out.payload_template = sortJsonDeep(p.payload_template);
   }
   return out;
 }
@@ -1335,7 +1392,12 @@ function validateTriggers(
         );
       }
       const lowerTable = tableName.toLowerCase();
-      if (INTERNAL_SYSTEM_TABLES.has(lowerTable) || lowerTable === 'system_jobs') {
+      if (
+        INTERNAL_SYSTEM_TABLES.has(lowerTable) ||
+        lowerTable === 'system_jobs' ||
+        lowerTable === 'system_job_attempts' ||
+        lowerTable === 'system_trigger_stats_hourly'
+      ) {
         throw invalidSnapshot(
           `Data trigger "${item.slug}" cannot target internal table "${tableName}"`,
           { slug: item.slug, table: tableName },
@@ -1516,6 +1578,32 @@ function validateTriggers(
       );
     }
 
+    let customHeaders: Record<string, string> | null | undefined;
+    if (item.custom_headers !== undefined && item.custom_headers !== null) {
+      try {
+        customHeaders = validateCustomHeaders(item.custom_headers);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid custom_headers object';
+        throw invalidSnapshot(`triggers[${i}].custom_headers: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
+    let payloadTemplate: Record<string, unknown> | null | undefined;
+    if (item.payload_template !== undefined && item.payload_template !== null) {
+      try {
+        payloadTemplate = validatePayloadTemplate(item.payload_template);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid payload_template object';
+        throw invalidSnapshot(`triggers[${i}].payload_template: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
     result.push({
       slug: item.slug,
       name: item.name,
@@ -1534,8 +1622,155 @@ function validateTriggers(
       target_url: item.target_url,
       ...(signingSecret !== undefined ? { signing_secret: signingSecret } : {}),
       ...(webhookSecret !== undefined ? { webhook_secret: webhookSecret } : {}),
+      ...(customHeaders !== undefined && customHeaders !== null
+        ? { custom_headers: customHeaders }
+        : {}),
+      ...(payloadTemplate !== undefined && payloadTemplate !== null
+        ? { payload_template: payloadTemplate }
+        : {}),
       max_attempts: item.max_attempts,
       timeout_ms: item.timeout_ms,
+    });
+  }
+
+  return result;
+}
+
+function validateTriggerPresets(raw: unknown): SnapshotTriggerPreset[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw)) {
+    throw invalidSnapshot('triggerPresets must be an array');
+  }
+
+  const seenSlugs = new Set<string>();
+  const result: SnapshotTriggerPreset[] = [];
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const item: unknown = raw[i];
+    if (!isPlainObject(item)) {
+      throw invalidSnapshot(`triggerPresets[${i}] must be an object`);
+    }
+
+    if (
+      typeof item.slug !== 'string' ||
+      item.slug.length === 0 ||
+      item.slug.length > 64 ||
+      !TRIGGER_SLUG_PATTERN.test(item.slug) ||
+      UUID_PATTERN.test(item.slug)
+    ) {
+      throw invalidSnapshot(
+        `triggerPresets[${i}].slug must match /^[a-z0-9]+(?:-[a-z0-9]+)*$/, be <= 64 chars, and not be a UUID`,
+        { slug: item.slug },
+      );
+    }
+    if (seenSlugs.has(item.slug)) {
+      throw invalidSnapshot(`Duplicate trigger preset slug "${item.slug}"`);
+    }
+    seenSlugs.add(item.slug);
+
+    if (typeof item.name !== 'string' || item.name.trim().length === 0) {
+      throw invalidSnapshot(`triggerPresets[${i}].name must be a non-empty string`);
+    }
+
+    let description = '';
+    if (item.description !== undefined && item.description !== null) {
+      if (typeof item.description !== 'string') {
+        throw invalidSnapshot(`triggerPresets[${i}].description must be a string`);
+      }
+      description = item.description;
+    }
+
+    if (!TRIGGER_KINDS.has(item.kind as TriggerKind)) {
+      throw invalidSnapshot(
+        `triggerPresets[${i}].kind "${String(item.kind)}" is invalid`,
+      );
+    }
+    const kind = item.kind as TriggerKind;
+
+    let defaultTriggerName: string | null = null;
+    if (item.default_trigger_name !== undefined && item.default_trigger_name !== null) {
+      if (typeof item.default_trigger_name !== 'string') {
+        throw invalidSnapshot(
+          `triggerPresets[${i}].default_trigger_name must be a string or null`,
+        );
+      }
+      defaultTriggerName = item.default_trigger_name;
+    }
+
+    let targetUrlPlaceholder: string | null = null;
+    if (
+      item.target_url_placeholder !== undefined &&
+      item.target_url_placeholder !== null
+    ) {
+      if (typeof item.target_url_placeholder !== 'string') {
+        throw invalidSnapshot(
+          `triggerPresets[${i}].target_url_placeholder must be a string or null`,
+        );
+      }
+      targetUrlPlaceholder = item.target_url_placeholder;
+    }
+
+    let customHeaders: Record<string, string> | null | undefined;
+    if (item.custom_headers !== undefined && item.custom_headers !== null) {
+      try {
+        customHeaders = validateCustomHeaders(item.custom_headers);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid custom_headers object';
+        throw invalidSnapshot(`triggerPresets[${i}].custom_headers: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
+    let payloadTemplate: Record<string, unknown> | null | undefined;
+    if (item.payload_template !== undefined && item.payload_template !== null) {
+      try {
+        payloadTemplate = validatePayloadTemplate(item.payload_template);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Invalid payload_template object';
+        throw invalidSnapshot(`triggerPresets[${i}].payload_template: ${message}`, {
+          slug: item.slug,
+        });
+      }
+    }
+
+    let helperNote: string | null = null;
+    if (item.helper_note !== undefined && item.helper_note !== null) {
+      if (typeof item.helper_note !== 'string') {
+        throw invalidSnapshot(
+          `triggerPresets[${i}].helper_note must be a string or null`,
+        );
+      }
+      helperNote = item.helper_note;
+    }
+
+    let sortOrder = 0;
+    if (item.sort_order !== undefined) {
+      if (typeof item.sort_order !== 'number' || !Number.isInteger(item.sort_order)) {
+        throw invalidSnapshot(`triggerPresets[${i}].sort_order must be an integer`);
+      }
+      sortOrder = item.sort_order;
+    }
+
+    result.push({
+      slug: item.slug,
+      name: item.name,
+      description,
+      kind,
+      default_trigger_name: defaultTriggerName,
+      target_url_placeholder: targetUrlPlaceholder,
+      ...(customHeaders !== undefined && customHeaders !== null
+        ? { custom_headers: customHeaders }
+        : {}),
+      ...(payloadTemplate !== undefined && payloadTemplate !== null
+        ? { payload_template: payloadTemplate }
+        : {}),
+      helper_note: helperNote,
+      sort_order: sortOrder,
     });
   }
 

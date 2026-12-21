@@ -361,6 +361,15 @@ const webhooksRoute = createRoute({
               search: nextTriggerId ? { triggerId: nextTriggerId } : {},
             });
           }}
+          onNavigateTable={(targetTable, targetFilter) => {
+            void navigate({
+              to: '/data',
+              search: {
+                table: targetTable,
+                ...(targetFilter ? { filter: targetFilter } : {}),
+              },
+            });
+          }}
         />
       </RequireAuth>
     );

@@ -24,9 +24,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { listUsers } from '../api/access';
 import { queryKeys } from '../api/query-keys';
 import { fetchSchema } from '../api/schema';
-import { listTriggers, retryJob } from '../api/triggers';
-import type { SystemJobRecord, SystemTriggerRecord, TriggerKind } from '../api/types';
+import {
+  getTriggerStats,
+  listJobAttempts,
+  listJobs,
+  listTriggers,
+  retryJob,
+} from '../api/triggers';
+import type {
+  SystemJobRecord,
+  SystemTriggerRecord,
+  TriggerHealthStats,
+  TriggerKind,
+} from '../api/types';
+import { JobAttemptHistory } from '../components/displays/JobAttemptHistory';
 import { AdminAppShell } from '../components/shells/AdminAppShell';
+import { FailedDeliveriesWidget } from '../components/widgets/FailedDeliveriesWidget';
 import { ItemDetailsWidget } from '../components/widgets/ItemDetailsWidget';
 import {
   TriggersBrowserWidget,
@@ -43,9 +56,10 @@ import { useNotificationsStore } from '../state/notifications-store';
 export interface WebhooksPageProps {
   triggerId?: string;
   onSelectTrigger: (triggerId: string | undefined) => void;
+  onNavigateTable?: (targetTable: string, targetFilter?: string) => void;
 }
 
-type TriggerCategory = 'all' | TriggerKind | 'paused';
+type TriggerCategory = 'all' | TriggerKind | 'paused' | 'failed-deliveries';
 
 const CATEGORY_LABELS: Record<TriggerCategory, string> = {
   all: 'All triggers',
@@ -54,6 +68,7 @@ const CATEGORY_LABELS: Record<TriggerCategory, string> = {
   schedule: 'Schedule',
   endpoint: 'Endpoint',
   paused: 'Paused',
+  'failed-deliveries': 'Failed Deliveries',
 };
 
 const TRIGGERS_VIEW_MODE_STORAGE_KEY = 'freebase:triggers:view-mode';
@@ -79,9 +94,10 @@ function matchesCategory(
 ): boolean {
   switch (category) {
     case 'all':
+    case 'failed-deliveries':
       return true;
     case 'paused':
-      return !trigger.enabled;
+      return !trigger.enabled || Boolean(trigger.paused_at);
     default:
       return trigger.kind === category;
   }
@@ -128,8 +144,8 @@ const TRIGGER_SORT_FIELDS: readonly CollectionSortField[] = [
   { id: 'enabled', label: 'Enabled', kind: 'alpha' },
 ];
 
-function formatJsonBlock(value: Record<string, unknown> | null): string {
-  if (!value) {
+function formatJsonBlock(value: unknown): string {
+  if (value === null || value === undefined) {
     return '—';
   }
   try {
@@ -139,7 +155,11 @@ function formatJsonBlock(value: Record<string, unknown> | null): string {
   }
 }
 
-export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) {
+export function WebhooksPage({
+  triggerId,
+  onSelectTrigger,
+  onNavigateTable,
+}: WebhooksPageProps) {
   const shellProps = useAdminShellProps('webhooks');
   const queryClient = useQueryClient();
 
@@ -150,6 +170,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const [viewMode, setViewMode] = useState<TriggersViewMode>(loadTriggersViewMode);
   const [creatingTrigger, setCreatingTrigger] = useState(false);
   const [selectedJob, setSelectedJob] = useState<SystemJobRecord | null>(null);
+  const [scrollToDeliveries, setScrollToDeliveries] = useState(false);
   const [retryingJob, setRetryingJob] = useState(false);
 
   const handleViewModeChange = (nextMode: TriggersViewMode) => {
@@ -164,6 +185,30 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   const triggersQuery = useQuery({
     queryKey: queryKeys.triggers,
     queryFn: listTriggers,
+  });
+
+  const triggerStatsQuery = useQuery({
+    queryKey: queryKeys.triggerStats('24h'),
+    queryFn: () => getTriggerStats('24h'),
+    retry: false,
+  });
+
+  const failedCountQuery = useQuery({
+    queryKey: queryKeys.failedJobs({ summary: true }),
+    queryFn: () => listJobs({ status: 'failed', limit: 1, count: true }),
+    retry: false,
+  });
+
+  const jobAttemptsQuery = useQuery({
+    queryKey: queryKeys.jobAttempts(selectedJob?.id ?? ''),
+    queryFn: () => {
+      if (!selectedJob) {
+        throw new Error('No job selected');
+      }
+      return listJobAttempts(selectedJob.id);
+    },
+    enabled: Boolean(selectedJob),
+    retry: false,
   });
 
   const schemaQuery = useQuery({
@@ -184,6 +229,16 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   );
   const allUsers = useMemo(() => usersQuery.data?.data ?? [], [usersQuery.data]);
 
+  const statsByTriggerId = useMemo<ReadonlyMap<string, TriggerHealthStats>>(() => {
+    const map = new Map<string, TriggerHealthStats>();
+    for (const stat of triggerStatsQuery.data ?? []) {
+      map.set(stat.trigger_id, stat);
+    }
+    return map;
+  }, [triggerStatsQuery.data]);
+
+  const failedDeliveriesBadge = failedCountQuery.data?.total;
+
   const triggerStats = useMemo(() => {
     let data = 0;
     let auth = 0;
@@ -195,7 +250,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
       else if (t.kind === 'auth') auth += 1;
       else if (t.kind === 'schedule') schedule += 1;
       else endpoint += 1;
-      if (!t.enabled) paused += 1;
+      if (!t.enabled || Boolean(t.paused_at)) paused += 1;
     }
     return {
       all: allTriggers.length,
@@ -289,8 +344,16 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
         active: activeCategory === 'paused',
         onClick: () => setActiveCategory('paused'),
       },
+      {
+        id: 'failed-deliveries',
+        label: 'Failed Deliveries',
+        icon: <Icon name="alert-triangle" size={14} />,
+        badge: failedDeliveriesBadge,
+        active: activeCategory === 'failed-deliveries',
+        onClick: () => setActiveCategory('failed-deliveries'),
+      },
     ],
-    [triggerStats, activeCategory],
+    [triggerStats, activeCategory, failedDeliveriesBadge],
   );
 
   const handleTriggerDeletedFromOverlay = () => {
@@ -306,26 +369,46 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
   };
 
   const handleInspectorRetry = async () => {
-    if (!selectedJob || retryingJob) {
+    if (
+      !selectedJob ||
+      retryingJob ||
+      (selectedJob.status !== 'failed' && selectedJob.status !== 'completed')
+    ) {
       return;
     }
+    const isReplay = selectedJob.status === 'completed';
     setRetryingJob(true);
     try {
       const updated = await retryJob(selectedJob.id);
       setSelectedJob(updated);
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.jobs(selectedTrigger?.id),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.jobs(selectedJob.trigger_id),
+        }),
+        queryClient.invalidateQueries({ queryKey: ['system-jobs-failed'] }),
+        queryClient.invalidateQueries({ queryKey: ['system-triggers-stats'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['system-trigger-stat', selectedJob.trigger_id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.jobAttempts(selectedJob.id),
+        }),
+      ]);
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry',
         variant: 'info',
-        message: `Queued retry for job ${selectedJob.id.slice(0, 8)}.`,
+        message: isReplay
+          ? `Queued replay for job ${selectedJob.id.slice(0, 8)}.`
+          : `Queued retry for job ${selectedJob.id.slice(0, 8)}.`,
       });
     } catch (err) {
       useNotificationsStore.getState().pushNotification({
         id: 'job-retry-error',
         variant: 'warning',
-        message: err instanceof Error ? `Retry failed: ${err.message}` : 'Retry failed.',
+        message:
+          err instanceof Error
+            ? `${isReplay ? 'Replay' : 'Retry'} failed: ${err.message}`
+            : `${isReplay ? 'Replay' : 'Retry'} failed.`,
       });
     } finally {
       setRetryingJob(false);
@@ -457,6 +540,7 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
               label="New trigger"
               onClick={() => {
                 setSelectedJob(null);
+                setScrollToDeliveries(false);
                 onSelectTrigger(undefined);
                 setCreatingTrigger(true);
               }}
@@ -486,11 +570,12 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
             ? `Delivery ${selectedJob.id.slice(0, 8)}`
             : (selectedTrigger?.name ?? 'Details')
       }
-      inspectorOpen={Boolean(selectedTrigger) || creatingTrigger}
+      inspectorOpen={Boolean(selectedTrigger || selectedJob || creatingTrigger)}
       onInspectorOpenChange={(open) => {
         if (!open) {
           setCreatingTrigger(false);
           setSelectedJob(null);
+          setScrollToDeliveries(false);
           onSelectTrigger(undefined);
         }
       }}
@@ -526,36 +611,74 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                   onTriggerDeleted={handleTriggerDeletedFromOverlay}
                   selectedJobId={undefined}
                   onSelectJob={(job) => setSelectedJob(job)}
+                  onNavigateTable={onNavigateTable}
                 />
               ),
             }
-          : selectedTrigger
+          : selectedJob || selectedTrigger
             ? {
                 details: selectedJob ? (
                   <ItemDetailsWidget
                     itemKey={`job:${selectedJob.id}`}
                     canEdit={false}
                     topBarExtra={
-                      <IconButton
-                        icon="arrow-left"
-                        size="sm"
-                        variant="ghost"
-                        label="Back to trigger"
-                        onClick={() => setSelectedJob(null)}
-                      />
+                      selectedTrigger ? (
+                        <IconButton
+                          icon="arrow-left"
+                          size="sm"
+                          variant="ghost"
+                          label="Back to trigger"
+                          onClick={() => {
+                            setSelectedJob(null);
+                            setScrollToDeliveries(true);
+                          }}
+                        />
+                      ) : undefined
                     }
-                    extraActions={
-                      <IconButton
-                        icon={retryingJob ? 'loader' : 'rotate-cw'}
-                        size="sm"
-                        variant="ghost"
-                        disabled={selectedJob.status !== 'failed' || retryingJob}
-                        label={retryingJob ? 'Retrying…' : 'Retry job'}
-                        onClick={() => void handleInspectorRetry()}
-                      />
-                    }
+                    extraActions={(() => {
+                      const isReplay = selectedJob.status === 'completed';
+                      const canRetryOrReplay =
+                        selectedJob.status === 'failed' || isReplay;
+                      const actionLabel = retryingJob
+                        ? isReplay
+                          ? 'Replaying…'
+                          : 'Retrying…'
+                        : isReplay
+                          ? 'Replay job'
+                          : 'Retry job';
+                      return (
+                        <IconButton
+                          icon={retryingJob ? 'loader' : 'rotate-cw'}
+                          size="sm"
+                          variant="ghost"
+                          disabled={!canRetryOrReplay || retryingJob}
+                          label={actionLabel}
+                          onClick={() => void handleInspectorRetry()}
+                        />
+                      );
+                    })()}
                     fields={jobInspectorFields}
                     rawJson={selectedJob}
+                    extraCards={[
+                      {
+                        id: 'attempt-history',
+                        title: 'Attempt History',
+                        subtitle: jobAttemptsQuery.isPending
+                          ? 'Loading…'
+                          : `${(jobAttemptsQuery.data ?? []).length} ${(jobAttemptsQuery.data ?? []).length === 1 ? 'attempt' : 'attempts'}`,
+                        content: (
+                          <JobAttemptHistory
+                            attempts={jobAttemptsQuery.data ?? []}
+                            isLoading={jobAttemptsQuery.isPending}
+                            errorMessage={
+                              jobAttemptsQuery.error instanceof Error
+                                ? jobAttemptsQuery.error.message
+                                : null
+                            }
+                          />
+                        ),
+                      },
+                    ]}
                   />
                 ) : (
                   <WebhooksWorkspaceWidget
@@ -564,16 +687,18 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                     triggersTable={triggersTable}
                     tables={allTables}
                     users={allUsers}
-                    isLoading={triggersQuery.isLoading}
+                    isLoading={triggersQuery.isLoading || schemaQuery.isLoading}
                     loadError={triggersErrorMessage}
                     onRetryLoad={() => void triggersQuery.refetch()}
                     onCreateTriggerClick={() => {
                       setSelectedJob(null);
+                      setScrollToDeliveries(false);
                       onSelectTrigger(undefined);
                       setCreatingTrigger(true);
                     }}
                     onClose={() => {
                       setSelectedJob(null);
+                      setScrollToDeliveries(false);
                       onSelectTrigger(undefined);
                     }}
                     onTriggerDeleted={handleTriggerDeletedFromOverlay}
@@ -587,31 +712,57 @@ export function WebhooksPage({ triggerId, onSelectTrigger }: WebhooksPageProps) 
                     onJobDeleted={(deletedId) => {
                       setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
                     }}
+                    onNavigateTable={onNavigateTable}
+                    scrollToDeliveries={scrollToDeliveries}
+                    onScrolledToDeliveries={() => setScrollToDeliveries(false)}
                   />
                 ),
               }
             : undefined
       }
     >
-      <TriggersBrowserWidget
-        triggers={filteredTriggers}
-        totalTriggersCount={allTriggers.length}
-        categoryLabel={CATEGORY_LABELS[activeCategory]}
-        activeTriggerId={selectedTrigger?.id}
-        isLoading={triggersQuery.isPending}
-        viewMode={viewMode}
-        hasActiveFilters={hasActiveFilters}
-        onClearFilters={() => {
-          setActiveCategory('all');
-          setSearch('');
-          setTriggerFilters(null);
-        }}
-        onSelectTrigger={(nextId) => {
-          setCreatingTrigger(false);
-          onSelectTrigger(nextId);
-        }}
-        onDeletedTrigger={handleTriggerDeletedFromBrowser}
-      />
+      {activeCategory === 'failed-deliveries' ? (
+        <FailedDeliveriesWidget
+          triggers={allTriggers}
+          activeJobId={selectedJob?.id}
+          onSelectJob={(job) => {
+            setCreatingTrigger(false);
+            setScrollToDeliveries(false);
+            if (triggerId) {
+              onSelectTrigger(undefined);
+            }
+            setSelectedJob(job);
+          }}
+          onJobUpdated={(updated) => {
+            setSelectedJob((prev) => (prev?.id === updated.id ? updated : prev));
+          }}
+          onJobDeleted={(deletedId) => {
+            setSelectedJob((prev) => (prev?.id === deletedId ? null : prev));
+          }}
+        />
+      ) : (
+        <TriggersBrowserWidget
+          triggers={filteredTriggers}
+          statsByTriggerId={statsByTriggerId}
+          totalTriggersCount={allTriggers.length}
+          categoryLabel={CATEGORY_LABELS[activeCategory]}
+          activeTriggerId={selectedTrigger?.id}
+          isLoading={triggersQuery.isPending}
+          viewMode={viewMode}
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={() => {
+            setActiveCategory('all');
+            setSearch('');
+            setTriggerFilters(null);
+          }}
+          onSelectTrigger={(nextId) => {
+            setCreatingTrigger(false);
+            setScrollToDeliveries(false);
+            onSelectTrigger(nextId);
+          }}
+          onDeletedTrigger={handleTriggerDeletedFromBrowser}
+        />
+      )}
     </AdminAppShell>
   );
 }

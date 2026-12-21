@@ -62,7 +62,8 @@ export function ImagePickerField({
   );
 
   const selectedFile = useMemo(
-    () => (value ? (filesQuery.data?.data ?? []).find((f) => f.id === value) ?? null : null),
+    () =>
+      value ? ((filesQuery.data?.data ?? []).find((f) => f.id === value) ?? null) : null,
     [filesQuery.data, value],
   );
 
@@ -307,9 +308,7 @@ export function ImagePickerField({
                     role="button"
                     tabIndex={0}
                     aria-pressed={isSelected}
-                    className={
-                      isSelected ? styles.imageCardSelected : styles.imageCard
-                    }
+                    className={isSelected ? styles.imageCardSelected : styles.imageCard}
                     onClick={selectImage}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
