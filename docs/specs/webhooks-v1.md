@@ -70,6 +70,23 @@ ALTER TABLE system_triggers
 
 - Keeping `paused_at` separate from `enabled` ensures Dev → Prod releases never accidentally un-pause a dead endpoint in Prod.
 
+### Baseline Core Tables & Guardrails (`system_triggers` & `system_jobs`)
+
+For reference, the full bootstrapped definitions and invariants for the two core tables:
+
+- **`system_triggers`:** Stores `id`, `name`, `slug` (unique), `enabled`, `kind` (`data` | `auth` | `schedule` | `endpoint`), `table_name`, `actions`, `filter`, `watch_columns`, `cron`, `endpoint_auth` (`public` | `authenticated` | `policy` | `secret`), `endpoint_mode` (`async` | `sync`), `webhook_secret_hash`, `run_as` (`actor` | `user` | `none`), `run_as_user_id`, `run_as_user_env`, `token_ttl_seconds` (`10–86400`, default `600`), `target_url`, `signing_secret`, `custom_headers`, `payload_template`, `max_attempts` (`1–20`, default `5`), `timeout_ms` (`500–30000`, default `10000`), `consecutive_failures`, `paused_at`, `disabled_reason`, `last_scheduled_at`, `created_at`, `updated_at`.
+  - **Secret handling:** `signing_secret` and `webhook_secret_hash` are write-only (never returned on reads, filterable, or in OpenAPI response schemas). Plaintext `webhook_secret` (`>= 8` bytes) is SHA-256 hashed into `webhook_secret_hash` and stripped from responses.
+  - **Validation per `kind`:**
+    - `data`: requires writable `table_name` (excluding `system_jobs`, `system_job_attempts`, `system_trigger_stats_hourly`), non-empty `actions` (`create` | `update` | `delete`), optional `@freebase-fun/filters` `filter`, and existing `watch_columns`.
+    - `auth`: requires non-empty `actions` (`login` | `logout` | `password_reset`).
+    - `schedule`: requires valid 5-field UTC `cron` and `run_as` of `user` (with active `run_as_user_id` or `run_as_user_env`) or `none`.
+    - `endpoint`: validates optional `slug` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, `1–64` chars, non-UUID) and requires `webhook_secret` when `endpoint_auth = "secret"`.
+- **`system_jobs`:** Stores `id`, `trigger_id` (`ON DELETE CASCADE`), `status` (`pending` | `running` | `completed` | `failed`), `event_type`, `actor_user_id`, `target_user_id`, `trigger_depth`, `trigger_chain`, `payload`, `response_body`, `attempts`, `max_attempts`, `next_run_at`, `locked_at`, `last_status_code`, `last_error`, `completed_at`, `created_at`.
+  - **Queue integrity:** Direct `POST` and `PATCH` on `/system/jobs` return `400 BAD_REQUEST`. `DELETE` blocks `running` jobs with `409 CONFLICT`.
+  - **Worker claiming:** Background workers claim due jobs (`status = 'pending' AND next_run_at <= now()`) and stale crashed jobs (`status = 'running' AND locked_at <= now() - TRIGGERS_STALE_LOCK_MS`) using `FOR UPDATE SKIP LOCKED` (multi-server safe).
+  - **Inactive user cutoff:** If `run_as` targets a suspended or deleted user at delivery time, the job fails immediately without calling `target_url`.
+  - **Sync endpoint limits:** `endpoint_mode: "sync"` caps request timeout at `min(timeout_ms, 10000)` ms without holding a Postgres connection open, returning `502 UPSTREAM_ERROR` on non-2xx and `504 QUERY_TIMEOUT` on timeout.
+
 ---
 
 ## 2. API Contract
