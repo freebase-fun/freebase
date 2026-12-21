@@ -151,6 +151,10 @@ AI Instructions:
     - optionally pull related rows into the payload (like an order + its line items)
     - expose them as a normal array in fill-in-the-blank templates
     - enforce `run_as` read policies on every linked row before sending
+  - **Data-driven webhook presets**
+    - store starter presets as data instead of hardcoding Slack, Discord, and Hatchet in UI code
+    - let teams create, save, and reuse their own presets for any destination
+    - sync custom presets cleanly in Dev-to-Prod releases
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
 - [ ] **Activity log**
