@@ -25,6 +25,7 @@ import {
   type TriggerHealthStats,
   type WebSocketServerMessage,
 } from '../index.js';
+import { bootstrapSystemTables } from '../system-access/system-tables.js';
 
 interface ApiItemResponse<T = Record<string, unknown>> {
   data: T;
@@ -4756,6 +4757,137 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         await rm(cbStorageDir, { recursive: true, force: true });
         await sql`DROP SCHEMA IF EXISTS cb_test CASCADE`.execute(server.dbClient.db);
       }
+    });
+  });
+
+  describe('system_trigger_presets (data-driven starter presets)', () => {
+    it('seeds the 5 starter presets on first boot and does not overwrite existing rows on re-bootstrap', async () => {
+      const listRes = await request(server.app)
+        .get('/system/trigger_presets')
+        .query({ sort: 'sort_order,name' })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+
+      const seeded = readBody<
+        ApiListResponse<{
+          id: string;
+          slug: string;
+          name: string;
+          description: string;
+          kind: string;
+          default_trigger_name: string | null;
+          target_url_placeholder: string | null;
+          custom_headers: Record<string, string> | null;
+          payload_template: Record<string, unknown> | null;
+          helper_note: string | null;
+          sort_order: number;
+        }>
+      >(listRes).data;
+
+      expect(seeded.map((p) => p.slug)).toEqual([
+        'slack',
+        'discord',
+        'n8n',
+        'hatchet',
+        'lambda',
+      ]);
+      expect(seeded.find((p) => p.slug === 'slack')?.payload_template).toEqual({
+        text: 'New {{data.table}} event ({{data.action}}): #{{data.record.id}}',
+      });
+      expect(seeded.find((p) => p.slug === 'hatchet')?.kind).toBe('endpoint');
+
+      // Modify one seeded preset and re-run bootstrapSystemTables
+      const slackPreset = seeded.find((p) => p.slug === 'slack');
+      if (!slackPreset) {
+        throw new Error('Expected seeded slack preset');
+      }
+      await request(server.app)
+        .patch(`/system/trigger_presets/${slackPreset.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ name: 'Slack Custom' })
+        .expect(200);
+
+      await bootstrapSystemTables(server.dbClient, server.config);
+
+      const afterRebootstrap = readBody<ApiItemResponse<{ name: string }>>(
+        await request(server.app)
+          .get(`/system/trigger_presets/${slackPreset.id}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .expect(200),
+      ).data;
+      expect(afterRebootstrap.name).toBe('Slack Custom');
+
+      // Restore original name so later tests see clean state
+      await request(server.app)
+        .patch(`/system/trigger_presets/${slackPreset.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ name: 'Slack' })
+        .expect(200);
+    });
+
+    it('supports admin CRUD on /system/trigger_presets and conceals the route from non-admins', async () => {
+      // Anonymous and non-admin callers receive 404 (AccessGate privacy)
+      await request(server.app).get('/system/trigger_presets').expect(404);
+      await request(server.app)
+        .get('/system/trigger_presets')
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .expect(404);
+
+      // Admin create
+      const createRes = await request(server.app)
+        .post('/system/trigger_presets')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          slug: 'linear-triage',
+          name: 'Linear Triage',
+          description: 'Forward high-priority bugs to Linear',
+          kind: 'data',
+          default_trigger_name: 'Sync to Linear',
+          target_url_placeholder: '$ENV.LINEAR_WEBHOOK_URL',
+          custom_headers: { Authorization: 'Bearer $ENV.LINEAR_API_KEY' },
+          payload_template: { title: '{{data.record.title}}' },
+          helper_note: 'Requires LINEAR_API_KEY in .env',
+          sort_order: 60,
+        })
+        .expect(201);
+
+      const created = readBody<
+        ApiItemResponse<{
+          id: string;
+          slug: string;
+          name: string;
+          custom_headers: Record<string, string> | null;
+          payload_template: Record<string, unknown> | null;
+          sort_order: number;
+        }>
+      >(createRes).data;
+      expect(created.slug).toBe('linear-triage');
+      expect(created.custom_headers).toEqual({
+        Authorization: 'Bearer $ENV.LINEAR_API_KEY',
+      });
+      expect(created.payload_template).toEqual({ title: '{{data.record.title}}' });
+
+      // Admin update
+      const patchRes = await request(server.app)
+        .patch(`/system/trigger_presets/${created.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ name: 'Linear Triage v2', sort_order: 65 })
+        .expect(200);
+      const patched =
+        readBody<ApiItemResponse<{ name: string; sort_order: number }>>(patchRes).data;
+      expect(patched.name).toBe('Linear Triage v2');
+      expect(patched.sort_order).toBe(65);
+
+      // Admin delete
+      await request(server.app)
+        .delete(`/system/trigger_presets/${created.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+
+      await request(server.app)
+        .get(`/system/trigger_presets/${created.id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(404);
     });
   });
 });

@@ -986,6 +986,52 @@ async function applyConfigSyncStep(
       }
     }
   }
+
+  // 5h. system_trigger_presets (upsert by slug)
+  if (
+    presentSystemTables.has('system_trigger_presets') &&
+    desired.triggerPresets !== undefined
+  ) {
+    for (const preset of desired.triggerPresets) {
+      await sql`
+        INSERT INTO ${sql.id(schemaName, 'system_trigger_presets')} (
+          slug,
+          name,
+          description,
+          kind,
+          default_trigger_name,
+          target_url_placeholder,
+          custom_headers,
+          payload_template,
+          helper_note,
+          sort_order
+        )
+        VALUES (
+          ${preset.slug},
+          ${preset.name},
+          ${preset.description},
+          ${preset.kind},
+          ${preset.default_trigger_name},
+          ${preset.target_url_placeholder},
+          ${preset.custom_headers !== undefined && preset.custom_headers !== null ? JSON.stringify(preset.custom_headers) : null}::jsonb,
+          ${preset.payload_template !== undefined && preset.payload_template !== null ? JSON.stringify(preset.payload_template) : null}::jsonb,
+          ${preset.helper_note},
+          ${preset.sort_order}
+        )
+        ON CONFLICT (slug) DO UPDATE SET
+          name = EXCLUDED.name,
+          description = EXCLUDED.description,
+          kind = EXCLUDED.kind,
+          default_trigger_name = EXCLUDED.default_trigger_name,
+          target_url_placeholder = EXCLUDED.target_url_placeholder,
+          custom_headers = EXCLUDED.custom_headers,
+          payload_template = EXCLUDED.payload_template,
+          helper_note = EXCLUDED.helper_note,
+          sort_order = EXCLUDED.sort_order,
+          updated_at = now()
+      `.execute(trx);
+    }
+  }
 }
 
 async function insertTrigger(
@@ -1159,6 +1205,22 @@ async function applyDropsStep(
         await sql`
           DELETE FROM ${sql.id(schemaName, 'system_triggers')}
           WHERE slug = ${currentTrigger.slug}
+        `.execute(trx);
+      }
+    }
+  }
+
+  // 6a-2. Removed trigger presets (non-destructive)
+  if (
+    presentSystemTables.has('system_trigger_presets') &&
+    desired.triggerPresets !== undefined
+  ) {
+    const desiredPresetSlugs = new Set(desired.triggerPresets.map((p) => p.slug));
+    for (const currentPreset of current.triggerPresets ?? []) {
+      if (!desiredPresetSlugs.has(currentPreset.slug)) {
+        await sql`
+          DELETE FROM ${sql.id(schemaName, 'system_trigger_presets')}
+          WHERE slug = ${currentPreset.slug}
         `.execute(trx);
       }
     }

@@ -29,6 +29,7 @@ import {
   type SnapshotSystemTableExtension,
   type SnapshotTable,
   type SnapshotTrigger,
+  type SnapshotTriggerPreset,
 } from './release-types.js';
 
 export interface ExportReleaseSnapshotResult {
@@ -139,6 +140,19 @@ interface RawSystemTriggerRow {
   payload_template?: Record<string, unknown> | null;
   max_attempts: number;
   timeout_ms: number;
+}
+
+interface RawSystemTriggerPresetRow {
+  slug: string;
+  name: string;
+  description: string;
+  kind: TriggerKind;
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
 }
 
 /**
@@ -718,6 +732,55 @@ export async function exportReleaseSnapshot(
     }
   }
 
+  // 11. Trigger presets (`system_trigger_presets`)
+  let triggerPresets: SnapshotTriggerPreset[] | undefined;
+  if (presentTables.has('system_trigger_presets')) {
+    triggerPresets = [];
+    const presetsRes = await sql<RawSystemTriggerPresetRow>`
+      SELECT
+        slug,
+        name,
+        description,
+        kind,
+        default_trigger_name,
+        target_url_placeholder,
+        custom_headers,
+        payload_template,
+        helper_note,
+        sort_order
+      FROM ${sql.id(schemaName, 'system_trigger_presets')}
+      ORDER BY slug ASC
+    `.execute(db);
+
+    for (const row of presetsRes.rows) {
+      const customHeaders =
+        row.custom_headers &&
+        typeof row.custom_headers === 'object' &&
+        !Array.isArray(row.custom_headers)
+          ? row.custom_headers
+          : undefined;
+      const payloadTemplate =
+        row.payload_template &&
+        typeof row.payload_template === 'object' &&
+        !Array.isArray(row.payload_template)
+          ? row.payload_template
+          : undefined;
+
+      triggerPresets.push({
+        slug: row.slug,
+        name: row.name,
+        description: row.description,
+        kind: row.kind,
+        default_trigger_name: row.default_trigger_name ?? null,
+        target_url_placeholder: row.target_url_placeholder ?? null,
+        ...(customHeaders ? { custom_headers: customHeaders } : {}),
+        ...(payloadTemplate ? { payload_template: payloadTemplate } : {}),
+        helper_note: row.helper_note ?? null,
+        sort_order: row.sort_order,
+      });
+    }
+  }
+
   const canonical = canonicalizeSnapshot({
     version: 1,
     enums,
@@ -732,6 +795,7 @@ export async function exportReleaseSnapshot(
     },
     ...(Object.keys(tableUiConfigs).length > 0 ? { tableUiConfigs } : {}),
     triggers,
+    ...(triggerPresets !== undefined ? { triggerPresets } : {}),
   });
 
   return {

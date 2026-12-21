@@ -88,6 +88,7 @@ Everything is keyed by names and slugs, never by database UUIDs, so the same fil
   - Global and per-table WebSocket switches.
 - **Triggers**
   - Trigger rules matched by slug, including `custom_headers` and `payload_template`.
+  - Starter webhook presets (`system_trigger_presets`) matched by slug.
   - URLs, secrets, custom headers, and bot user IDs stored as `$ENV` references (validated on plan/apply, with warnings on literal secrets in `custom_headers`).
 
 ### Never Included

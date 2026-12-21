@@ -9,6 +9,7 @@ import type {
   PingTriggerResult,
   SingleResponse,
   SystemJobRecord,
+  SystemTriggerPresetRecord,
   SystemTriggerRecord,
   TriggerHealthStats,
   TriggerKind,
@@ -44,6 +45,40 @@ export interface CreateTriggerInput {
 export type UpdateTriggerInput = Partial<CreateTriggerInput> & {
   paused_at?: null;
 };
+
+export interface CreateTriggerPresetInput {
+  slug: string;
+  name: string;
+  description?: string;
+  kind: TriggerKind;
+  default_trigger_name?: string | null;
+  target_url_placeholder?: string | null;
+  custom_headers?: Record<string, string> | null;
+  payload_template?: Record<string, unknown> | null;
+  helper_note?: string | null;
+  sort_order?: number;
+}
+
+export async function listTriggerPresets(): Promise<SystemTriggerPresetRecord[]> {
+  const res = await listRecords<SystemTriggerPresetRecord>('/system/trigger_presets', {
+    sort: 'sort_order,name',
+    limit: 200,
+  });
+  return res.data;
+}
+
+export async function createTriggerPreset(
+  input: CreateTriggerPresetInput,
+): Promise<SystemTriggerPresetRecord> {
+  const res = await apiRequest<SingleResponse<SystemTriggerPresetRecord>>(
+    '/system/trigger_presets',
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
+  return res.data;
+}
 
 export async function listTriggers(): Promise<SystemTriggerRecord[]> {
   const res = await listRecords<SystemTriggerRecord>('/system/triggers', {

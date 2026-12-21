@@ -47,6 +47,7 @@ export function computeReleasePlan(
     warnings,
     missingEnvVarsSet,
   );
+  diffTriggerPresets(canonicalCurrent, canonicalDesired, changes);
 
   const missingEnvVars = Array.from(missingEnvVarsSet).sort(compareLex);
   const hasChanges = changes.length > 0;
@@ -626,6 +627,50 @@ function diffTriggers(
 
 function triggersEqualForPlan(a: SnapshotTrigger, b: SnapshotTrigger): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function diffTriggerPresets(
+  current: ReleaseSnapshotV1,
+  desired: ReleaseSnapshotV1,
+  changes: ReleaseChange[],
+): void {
+  if (desired.triggerPresets === undefined) {
+    return;
+  }
+
+  const currentPresets = current.triggerPresets ?? [];
+  const currentMap = new Map(currentPresets.map((p) => [p.slug, p]));
+  const desiredMap = new Map(desired.triggerPresets.map((p) => [p.slug, p]));
+
+  for (const desiredPreset of desired.triggerPresets) {
+    const existing = currentMap.get(desiredPreset.slug);
+    if (!existing) {
+      changes.push({
+        kind: 'trigger_preset',
+        action: 'create',
+        target: desiredPreset.slug,
+        destructive: false,
+      });
+    } else if (JSON.stringify(existing) !== JSON.stringify(desiredPreset)) {
+      changes.push({
+        kind: 'trigger_preset',
+        action: 'update',
+        target: desiredPreset.slug,
+        destructive: false,
+      });
+    }
+  }
+
+  for (const currentPreset of currentPresets) {
+    if (!desiredMap.has(currentPreset.slug)) {
+      changes.push({
+        kind: 'trigger_preset',
+        action: 'delete',
+        target: currentPreset.slug,
+        destructive: false,
+      });
+    }
+  }
 }
 
 function collectTriggerEnvRefs(

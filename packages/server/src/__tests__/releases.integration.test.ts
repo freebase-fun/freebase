@@ -1663,5 +1663,151 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         }
       }
     });
+
+    it('exports, plans, and applies system_trigger_presets across Dev -> Prod releases', async () => {
+      // Export current Dev snapshot (should contain the 5 seeded default presets)
+      const devExportRes = await request(devServer.app)
+        .get('/system/releases/snapshot')
+        .set('Authorization', `Bearer ${devAdminToken}`)
+        .expect(200);
+      const devSnapBefore =
+        readBody<ApiItemResponse<ReleaseSnapshotV1>>(devExportRes).data;
+      expect(devSnapBefore.triggerPresets?.map((p) => p.slug)).toEqual([
+        'discord',
+        'hatchet',
+        'lambda',
+        'n8n',
+        'slack',
+      ]);
+
+      // Create a custom preset in Dev and edit one default preset in Dev
+      const createdPresetRes = await request(devServer.app)
+        .post('/system/trigger_presets')
+        .set('Authorization', `Bearer ${devAdminToken}`)
+        .send({
+          slug: 'pagerduty-alert',
+          name: 'PagerDuty Alert',
+          description: 'Escalate critical incidents',
+          kind: 'data',
+          default_trigger_name: 'Page On-Call',
+          target_url_placeholder: '$ENV.PAGERDUTY_URL',
+          custom_headers: { 'X-Routing-Key': '$ENV.PAGERDUTY_KEY' },
+          payload_template: { summary: 'Incident #{{data.record.id}}' },
+          helper_note: 'Set PAGERDUTY_KEY in .env',
+          sort_order: 60,
+        })
+        .expect(201);
+      const createdPresetId =
+        readBody<ApiItemResponse<{ id: string }>>(createdPresetRes).data.id;
+
+      // Export Dev snapshot again and build a Prod-targeted snapshot with the custom preset + edited Slack + removed Lambda
+      const devSnapAfter = readBody<ApiItemResponse<ReleaseSnapshotV1>>(
+        await request(devServer.app)
+          .get('/system/releases/snapshot')
+          .set('Authorization', `Bearer ${devAdminToken}`)
+          .expect(200),
+      ).data;
+      const exportedCustom = devSnapAfter.triggerPresets?.find(
+        (p) => p.slug === 'pagerduty-alert',
+      );
+      if (!exportedCustom) {
+        throw new Error('Expected exported pagerduty-alert preset');
+      }
+
+      const prodSnapBefore = readBody<ApiItemResponse<ReleaseSnapshotV1>>(
+        await request(prodServer.app)
+          .get('/system/releases/snapshot')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .expect(200),
+      ).data;
+
+      const desiredProdSnap: ReleaseSnapshotV1 = {
+        ...prodSnapBefore,
+        triggers: prodSnapBefore.triggers.filter((t) => t.slug !== 'direct-release-hook'),
+        triggerPresets: [
+          ...(prodSnapBefore.triggerPresets ?? [])
+            .filter((p) => p.slug !== 'lambda')
+            .map((p) => (p.slug === 'slack' ? { ...p, name: 'Slack Team Alerts' } : p)),
+          exportedCustom,
+        ],
+      };
+
+      try {
+        const plan = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: desiredProdSnap })
+            .expect(200),
+        ).data;
+
+        expect(plan.hasChanges).toBe(true);
+        expect(plan.hasDestructiveChanges).toBe(false);
+        expect(plan.changes).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'create',
+              target: 'pagerduty-alert',
+            }),
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'update',
+              target: 'slack',
+            }),
+            expect.objectContaining({
+              kind: 'trigger_preset',
+              action: 'delete',
+              target: 'lambda',
+            }),
+          ]),
+        );
+
+        await request(prodServer.app)
+          .post('/system/releases/apply')
+          .set('Authorization', `Bearer ${prodAdminToken}`)
+          .send({
+            snapshot: desiredProdSnap,
+            expectedPlanHash: plan.planHash,
+          })
+          .expect(200);
+
+        // Verify Prod rows match
+        const prodPresets = readBody<
+          ApiListResponse<{ slug: string; name: string; sort_order: number }>
+        >(
+          await request(prodServer.app)
+            .get('/system/trigger_presets')
+            .query({ sort: 'slug' })
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .expect(200),
+        ).data;
+        expect(prodPresets.map((p) => p.slug)).toEqual([
+          'discord',
+          'hatchet',
+          'n8n',
+          'pagerduty-alert',
+          'slack',
+        ]);
+        expect(prodPresets.find((p) => p.slug === 'slack')?.name).toBe(
+          'Slack Team Alerts',
+        );
+
+        // Re-plan is a 0-change no-op
+        const noopPlan = readBody<ApiItemResponse<ReleasePlan>>(
+          await request(prodServer.app)
+            .post('/system/releases/plan')
+            .set('Authorization', `Bearer ${prodAdminToken}`)
+            .send({ snapshot: desiredProdSnap })
+            .expect(200),
+        ).data;
+        expect(noopPlan.hasChanges).toBe(false);
+      } finally {
+        // Clean up Dev custom preset
+        await request(devServer.app)
+          .delete(`/system/trigger_presets/${createdPresetId}`)
+          .set('Authorization', `Bearer ${devAdminToken}`);
+      }
+    });
   });
 });

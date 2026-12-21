@@ -29,7 +29,10 @@ No workflow DSL, no extra containers, no Redis required.
 ### In Admin Studio
 
 - Open **Webhooks** in the sidebar and click **+**.
-- Pick a starter preset (Slack, Discord, Hatchet) or start blank.
+- Pick a starter preset (Slack, Discord, n8n, Hatchet, Lambda) or start blank.
+  - Presets live in `system_trigger_presets` (5 defaults seeded on first boot).
+  - Save any configured webhook as a reusable preset, or edit presets directly in **Tables**.
+  - Sync custom presets via [Dev → Prod release snapshots](./dev-to-prod.md).
 - Pick what fires it, paste your target URL, and add a signing secret.
   - Use `$ENV.MY_WEBHOOK_URL` so Dev and Prod stay separate.
 - Click **Save**, then hit **Send Ping** to verify it works.

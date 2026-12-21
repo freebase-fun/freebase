@@ -28,16 +28,18 @@ import { Chip } from '@ds/components/primitives/Chip';
 import { Dialog } from '@ds/components/primitives/Dialog';
 import { Icon } from '@ds/components/primitives/Icon';
 import { IconButton } from '@ds/components/primitives/IconButton';
+import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Reveal } from '@ds/components/primitives/Reveal';
 import type { SelectOption } from '@ds/components/primitives/Select';
 import { Text } from '@ds/components/primitives/Text';
 import { Tooltip } from '@ds/components/primitives/Tooltip';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { FREEBASE_BASE_URL } from '../../api/client';
 import { queryKeys } from '../../api/query-keys';
 import {
+  createTriggerPreset,
   deleteJob,
   deleteTrigger,
   getTriggerStat,
@@ -85,6 +87,16 @@ type WorkspaceView = 'config' | 'jobs';
 const JOBS_PAGE_LIMIT = 25;
 const IS_DEV = import.meta.env.DEV;
 const STATS_WINDOWS: readonly TriggerStatsWindow[] = ['24h', '7d', '30d'];
+const PRESET_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function toPresetSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
 
 const VIEW_MODE_OPTIONS: readonly ViewModeOption<WorkspaceView>[] = [
   { value: 'config', label: 'Config', icon: 'sliders' },
@@ -333,6 +345,15 @@ export function WebhooksWorkspaceWidget({
   const [pingError, setPingError] = useState<string | null>(null);
   const [pingResult, setPingResult] = useState<PingTriggerResult | null>(null);
 
+  // Save as preset state
+  const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const [presetSlug, setPresetSlug] = useState('');
+  const [presetSlugTouched, setPresetSlugTouched] = useState(false);
+  const [presetDescription, setPresetDescription] = useState('');
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [savePresetError, setSavePresetError] = useState<string | null>(null);
+
   // Deliveries state
   const [jobSearch, setJobSearch] = useState('');
   const [jobFilters, setJobFilters] = useState<FilterGroupValue | null>(null);
@@ -392,6 +413,8 @@ export function WebhooksWorkspaceWidget({
       setPingMode('ping');
       setPingError(null);
       setPingResult(null);
+      setSavePresetModalOpen(false);
+      setSavePresetError(null);
     }
   }, [trigger]);
 
@@ -845,6 +868,79 @@ export function WebhooksWorkspaceWidget({
       setPingError(err instanceof Error ? err.message : 'Failed to send ping.');
     } finally {
       setIsPinging(false);
+    }
+  };
+
+  const handleOpenSavePresetModal = () => {
+    if (!trigger) {
+      return;
+    }
+    const baseName = name.trim() || trigger.name;
+    setPresetName(baseName);
+    setPresetSlug(toPresetSlug(baseName));
+    setPresetSlugTouched(false);
+    setPresetDescription('');
+    setSavePresetError(null);
+    setSavePresetModalOpen(true);
+  };
+
+  const trimmedPresetName = presetName.trim();
+  const trimmedPresetSlug = presetSlug.trim();
+  const presetSlugValid =
+    trimmedPresetSlug.length > 0 &&
+    trimmedPresetSlug.length <= 64 &&
+    PRESET_SLUG_PATTERN.test(trimmedPresetSlug);
+
+  const handleSaveAsPreset = async (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!trigger || isSavingPreset) {
+      return;
+    }
+    if (trimmedPresetName.length === 0) {
+      setSavePresetError('Preset name is required.');
+      return;
+    }
+    if (!presetSlugValid) {
+      setSavePresetError(
+        'Slug must use lowercase letters, numbers, and hyphens (e.g. slack-alerts).',
+      );
+      return;
+    }
+    if (headersError) {
+      setSavePresetError(headersError);
+      return;
+    }
+    if (payloadTemplateError) {
+      setSavePresetError(payloadTemplateError);
+      return;
+    }
+
+    setIsSavingPreset(true);
+    setSavePresetError(null);
+    try {
+      const trimmedUrl = targetUrl.trim();
+      const created = await createTriggerPreset({
+        slug: trimmedPresetSlug,
+        name: trimmedPresetName,
+        description: presetDescription.trim(),
+        kind: trigger.kind,
+        default_trigger_name: name.trim() || trigger.name,
+        target_url_placeholder: trimmedUrl.startsWith('$ENV.') ? trimmedUrl : null,
+        custom_headers: headerEntriesToRecord(customHeaders),
+        payload_template: parsePayloadTemplateJson(payloadTemplateJson),
+        sort_order: 100,
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.triggerPresets });
+      useNotificationsStore.getState().pushNotification({
+        id: `trigger-preset-created-${created.id}`,
+        variant: 'info',
+        message: `Saved preset "${created.name}".`,
+      });
+      setSavePresetModalOpen(false);
+    } catch (err) {
+      setSavePresetError(err instanceof Error ? err.message : 'Failed to save preset.');
+    } finally {
+      setIsSavingPreset(false);
     }
   };
 
@@ -1985,6 +2081,16 @@ export function WebhooksWorkspaceWidget({
         }
         extraActions={
           <>
+            <Tooltip content="Save as preset" side="bottom">
+              <IconButton
+                icon="bookmark"
+                size="sm"
+                variant="ghost"
+                disabled={isSavingPreset}
+                label="Save as preset"
+                onClick={handleOpenSavePresetModal}
+              />
+            </Tooltip>
             <Tooltip content="Send ping" side="bottom">
               <IconButton
                 icon="send"
@@ -2077,6 +2183,105 @@ export function WebhooksWorkspaceWidget({
             </Button>
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={savePresetModalOpen}
+        onOpenChange={isSavingPreset ? undefined : setSavePresetModalOpen}
+        title="Save as preset"
+        maxWidth="460px"
+        portal
+      >
+        <form
+          className={`fb-base ${styles.presetModalBody}`}
+          onSubmit={(e) => void handleSaveAsPreset(e)}
+        >
+          <Text preset="body-sm" color="muted">
+            Save this webhook&apos;s kind, custom headers, and payload template as a
+            reusable starter preset.
+          </Text>
+
+          <div className={styles.presetField}>
+            <label className={styles.presetLabel} htmlFor="save-preset-name">
+              Name
+            </label>
+            <Input
+              id="save-preset-name"
+              value={presetName}
+              placeholder="Slack order alert"
+              disabled={isSavingPreset}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPresetName(next);
+                if (!presetSlugTouched) {
+                  setPresetSlug(toPresetSlug(next));
+                }
+                setSavePresetError(null);
+              }}
+            />
+          </div>
+
+          <div className={styles.presetField}>
+            <label className={styles.presetLabel} htmlFor="save-preset-slug">
+              Slug
+            </label>
+            <Input
+              id="save-preset-slug"
+              value={presetSlug}
+              placeholder="slack-order-alert"
+              spellCheck={false}
+              disabled={isSavingPreset}
+              onChange={(e) => {
+                setPresetSlugTouched(true);
+                setPresetSlug(e.target.value);
+                setSavePresetError(null);
+              }}
+            />
+          </div>
+
+          <div className={styles.presetField}>
+            <label className={styles.presetLabel} htmlFor="save-preset-description">
+              Description (optional)
+            </label>
+            <Input
+              id="save-preset-description"
+              value={presetDescription}
+              placeholder="Posts new orders to #ops"
+              disabled={isSavingPreset}
+              onChange={(e) => {
+                setPresetDescription(e.target.value);
+                setSavePresetError(null);
+              }}
+            />
+          </div>
+
+          {savePresetError ? (
+            <Notice type="danger" title="Could not save preset">
+              <p className={styles.noticeText}>{savePresetError}</p>
+            </Notice>
+          ) : null}
+
+          <div className={styles.pingModalActions}>
+            <Button
+              type="button"
+              kind="info"
+              outlined
+              disabled={isSavingPreset}
+              onClick={() => setSavePresetModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              kind="primary"
+              disabled={
+                isSavingPreset || trimmedPresetName.length === 0 || !presetSlugValid
+              }
+            >
+              {isSavingPreset ? 'Saving…' : 'Save preset'}
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </>
   );

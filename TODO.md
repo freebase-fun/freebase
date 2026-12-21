@@ -94,8 +94,10 @@ AI Instructions:
         - enforce `run_as` read policy before filling placeholders (no column leaks)
         - sign the final rendered body
       - include both fields in Dev-to-Prod release snapshots
-    - [x] Lightweight UI starter templates (Slack, Discord, Hatchet)
-      - pure frontend preset picker in the create-trigger modal
+    - [x] Data-driven webhook presets (`system_trigger_presets`)
+      - seed 5 starter presets (Slack, Discord, n8n, Hatchet, Lambda) on first boot
+      - load presets from DB in the create-trigger modal + "Save as preset" from any webhook
+      - sync presets by slug in Dev-to-Prod release snapshots
     - [x] Retry jitter
       - add small random spread to retry backoff to avoid thundering herds
     - [x] Auto-pause dead endpoints (circuit breaker)
@@ -151,10 +153,6 @@ AI Instructions:
     - optionally pull related rows into the payload (like an order + its line items)
     - expose them as a normal array in fill-in-the-blank templates
     - enforce `run_as` read policies on every linked row before sending
-  - **Data-driven webhook presets**
-    - store starter presets as data instead of hardcoding Slack, Discord, and Hatchet in UI code
-    - let teams create, save, and reuse their own presets for any destination
-    - sync custom presets cleanly in Dev-to-Prod releases
 - [ ] **Payments**
   - Stripe out of the box, easy to plug in other providers later
 - [ ] **Activity log**

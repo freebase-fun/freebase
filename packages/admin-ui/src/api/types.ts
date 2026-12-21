@@ -412,6 +412,22 @@ export interface SystemTriggerRecord extends Record<string, unknown> {
   updated_at: string;
 }
 
+export interface SystemTriggerPresetRecord extends Record<string, unknown> {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  kind: TriggerKind;
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SystemJobRecord extends Record<string, unknown> {
   id: string;
   trigger_id: string;

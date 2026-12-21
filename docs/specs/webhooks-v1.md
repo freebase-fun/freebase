@@ -55,6 +55,32 @@ CREATE INDEX IF NOT EXISTS idx_system_job_attempts_job_id
 
 - Read-only via API (`POST`/`PATCH` return `400 BAD_REQUEST`); cascades on `system_jobs` delete; excluded from Dev → Prod snapshots.
 
+### New Table: `system_trigger_presets`
+
+Stores reusable webhook starter presets shown in Studio's create-trigger modal.
+
+```sql
+CREATE TABLE IF NOT EXISTS system_trigger_presets (
+  id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug                   text NOT NULL UNIQUE,
+  name                   text NOT NULL,
+  description            text NOT NULL DEFAULT '',
+  kind                   text NOT NULL DEFAULT 'data' CHECK (kind IN ('data', 'auth', 'schedule', 'endpoint')),
+  default_trigger_name   text,
+  target_url_placeholder text,
+  custom_headers         jsonb,
+  payload_template       jsonb,
+  helper_note            text,
+  sort_order             integer NOT NULL DEFAULT 0,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  updated_at             timestamptz NOT NULL DEFAULT now()
+);
+```
+
+- **First-boot default seeding:** On boot, if `system_trigger_presets` has zero rows, Freebase seeds 5 starter presets (`slack`, `discord`, `n8n`, `hatchet`, `lambda`). Subsequent boots never overwrite or re-insert rows once the table is non-empty.
+- **API & access:** Exposed at `/system/trigger_presets` through standard system table CRUD and `AccessGate` (admin-only by default).
+- **Dev → Prod sync:** Exported, diffed, and applied in `ReleaseSnapshotV1.triggerPresets` keyed by `slug`.
+
 ### New Columns on `system_triggers`
 
 ```sql
@@ -224,6 +250,7 @@ Two optional fields on `system_triggers`:
 ## 4. Dev → Prod Releases
 
 - **Included in `SnapshotTrigger`:** `custom_headers`, `payload_template` (validated for `$ENV.*` references and warned on literal secrets in `custom_headers`).
+- **Included in `SnapshotTriggerPreset` (`triggerPresets`):** `system_trigger_presets` rows synced by `slug` (creates, updates, and deletes are non-destructive).
 - **Excluded from snapshots:** `system_trigger_stats_hourly`, `system_job_attempts`, `consecutive_failures`, `paused_at`, `disabled_reason`.
 - Applying a release update to an existing trigger preserves its live `paused_at` / `consecutive_failures` state in Prod.
 
@@ -236,7 +263,7 @@ Two optional fields on `system_triggers`:
 - **Attempt History & Replay:** Attempt-by-attempt timeline inside the job detail drawer; enable Replay button on `completed` jobs.
 - **Global Failed Deliveries (pure frontend):** Top-level "Failed Deliveries" view across all webhooks using cursor pagination (`GET /system/jobs?filter={"status":{"_equals":"failed"}}`) with bulk retry/delete.
 - **Visual Filter Builder (pure frontend):** Replace the raw JSON textarea for `trigger.filter` with `@ds/components/inputs/FilterBuilder` bound to the selected table's columns.
-- **Direct Webhooks + Starter Templates:** Key-value editor for `custom_headers`, JSON template editor for `payload_template`, and a pure-frontend preset picker (Slack, Discord, Hatchet) in `CreateTriggerModal`.
+- **Direct Webhooks + Data-Driven Starter Presets:** Key-value editor for `custom_headers`, JSON template editor for `payload_template`, DB-backed preset picker in `CreateTriggerModal` (Custom + `system_trigger_presets` rows), and a "Save as preset" dialog in `WebhooksWorkspaceWidget`.
 - **Circuit Breaker:** Auto-paused status badge + reason + one-click Resume button.
 
 ---

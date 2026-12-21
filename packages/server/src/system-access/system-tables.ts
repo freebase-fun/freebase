@@ -22,6 +22,7 @@ export const SYSTEM_TABLE_NAMES = [
   'system_settings',
   'system_tables',
   'system_triggers',
+  'system_trigger_presets',
   'system_jobs',
   'system_job_attempts',
   'system_trigger_stats_hourly',
@@ -290,6 +291,105 @@ export interface SystemEmailRow {
   sent_at: string | null;
   created_at: string;
 }
+
+export interface SystemTriggerPresetRow {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  kind: 'data' | 'auth' | 'schedule' | 'endpoint';
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface DefaultTriggerPresetSeed {
+  slug: string;
+  name: string;
+  description: string;
+  kind: 'data' | 'auth' | 'schedule' | 'endpoint';
+  default_trigger_name: string | null;
+  target_url_placeholder: string | null;
+  custom_headers: Record<string, string> | null;
+  payload_template: Record<string, unknown> | null;
+  helper_note: string | null;
+  sort_order: number;
+}
+
+const DEFAULT_TRIGGER_PRESETS: readonly DefaultTriggerPresetSeed[] = [
+  {
+    slug: 'slack',
+    name: 'Slack',
+    description: 'Team alerts via Slack Incoming Webhook',
+    kind: 'data',
+    default_trigger_name: 'Notify Slack',
+    target_url_placeholder: '$ENV.SLACK_WEBHOOK_URL',
+    custom_headers: null,
+    payload_template: {
+      text: 'New {{data.table}} event ({{data.action}}): #{{data.record.id}}',
+    },
+    helper_note: null,
+    sort_order: 10,
+  },
+  {
+    slug: 'discord',
+    name: 'Discord',
+    description: 'Channel alerts via Discord Webhook',
+    kind: 'data',
+    default_trigger_name: 'Notify Discord',
+    target_url_placeholder: '$ENV.DISCORD_WEBHOOK_URL',
+    custom_headers: null,
+    payload_template: {
+      content: 'New {{data.table}} event ({{data.action}}): #{{data.record.id}}',
+    },
+    helper_note: null,
+    sort_order: 20,
+  },
+  {
+    slug: 'n8n',
+    name: 'n8n / Zapier / Make',
+    description: 'No-code automation webhook using the default Freebase JSON envelope',
+    kind: 'data',
+    default_trigger_name: 'Send to automation',
+    target_url_placeholder: '$ENV.AUTOMATION_WEBHOOK_URL',
+    custom_headers: null,
+    payload_template: null,
+    helper_note:
+      'Use Authorization: Bearer {{ $json.auth.token }} in HTTP Request steps to call back into Freebase.',
+    sort_order: 30,
+  },
+  {
+    slug: 'hatchet',
+    name: 'Hatchet',
+    description: 'Durable multi-step workflow runner',
+    kind: 'endpoint',
+    default_trigger_name: 'Trigger Hatchet workflow',
+    target_url_placeholder: '$ENV.HATCHET_WEBHOOK_URL',
+    custom_headers: null,
+    payload_template: null,
+    helper_note:
+      'Event key: input.event · Idempotency: input.id · Header: X-Freebase-Signature-256 (HMAC SHA256 HEX)',
+    sort_order: 40,
+  },
+  {
+    slug: 'lambda',
+    name: 'AWS Lambda / Serverless',
+    description: 'Signed serverless function with live callback token',
+    kind: 'data',
+    default_trigger_name: 'Run Lambda function',
+    target_url_placeholder: '$ENV.LAMBDA_FUNCTION_URL',
+    custom_headers: null,
+    payload_template: null,
+    helper_note:
+      'Verify X-Freebase-Signature (t=...,v1=...) with HMAC-SHA256 and use auth.token to write back.',
+    sort_order: 50,
+  },
+];
 
 export interface WebsocketsSystemState {
   globalWebsocketsEnabled: boolean;
@@ -703,6 +803,62 @@ export async function bootstrapSystemTables(
       ON ${sql.id(schema, 'system_triggers')} (table_name)
       WHERE kind = 'data' AND enabled = true
     `.execute(trx);
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS ${sql.id(schema, 'system_trigger_presets')} (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        slug text NOT NULL UNIQUE,
+        name text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        kind text NOT NULL DEFAULT 'data' CHECK (kind IN ('data', 'auth', 'schedule', 'endpoint')),
+        default_trigger_name text,
+        target_url_placeholder text,
+        custom_headers jsonb,
+        payload_template jsonb,
+        helper_note text,
+        sort_order integer NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `.execute(trx);
+
+    const existingPresetsCheck = await sql<{ exists: number }>`
+      SELECT 1 AS exists
+      FROM ${sql.id(schema, 'system_trigger_presets')}
+      LIMIT 1
+    `.execute(trx);
+
+    if (existingPresetsCheck.rows.length === 0) {
+      for (const preset of DEFAULT_TRIGGER_PRESETS) {
+        await sql`
+          INSERT INTO ${sql.id(schema, 'system_trigger_presets')} (
+            slug,
+            name,
+            description,
+            kind,
+            default_trigger_name,
+            target_url_placeholder,
+            custom_headers,
+            payload_template,
+            helper_note,
+            sort_order
+          )
+          VALUES (
+            ${preset.slug},
+            ${preset.name},
+            ${preset.description},
+            ${preset.kind},
+            ${preset.default_trigger_name},
+            ${preset.target_url_placeholder},
+            ${preset.custom_headers !== null ? JSON.stringify(preset.custom_headers) : null}::jsonb,
+            ${preset.payload_template !== null ? JSON.stringify(preset.payload_template) : null}::jsonb,
+            ${preset.helper_note},
+            ${preset.sort_order}
+          )
+          ON CONFLICT (slug) DO NOTHING
+        `.execute(trx);
+      }
+    }
 
     await sql`
       CREATE TABLE IF NOT EXISTS ${sql.id(schema, 'system_jobs')} (

@@ -183,6 +183,25 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.presetModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  color: var(--fg-default);
+}
+
+.presetField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.presetLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-default);
+}
+
 /* ── Config Workspace ── */
 
 .checkboxGroup {

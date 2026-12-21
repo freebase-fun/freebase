@@ -4,14 +4,19 @@ import { Dialog } from '@ds/components/primitives/Dialog';
 import { Input } from '@ds/components/primitives/Input';
 import { Notice } from '@ds/components/primitives/Notice';
 import { Select, type SelectOption } from '@ds/components/primitives/Select';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { queryKeys } from '../../api/query-keys';
-import { createTrigger, type CreateTriggerInput } from '../../api/triggers';
+import {
+  createTrigger,
+  listTriggerPresets,
+  type CreateTriggerInput,
+} from '../../api/triggers';
 import type {
   EndpointAuthMode,
   EndpointMode,
   ManagedTableMetadata,
+  SystemTriggerPresetRecord,
   SystemTriggerRecord,
   SystemUserRecord,
   TriggerKind,
@@ -22,6 +27,7 @@ import {
   DirectWebhookEditor,
   formatPayloadTemplateJson,
   headerEntriesToRecord,
+  headersRecordToEntries,
   parsePayloadTemplateJson,
   validateHeaderEntries,
   validatePayloadTemplateJson,
@@ -40,59 +46,15 @@ export interface CreateTriggerModalProps {
 
 type DataTriggerAction = 'create' | 'update' | 'delete';
 type AuthTriggerAction = 'login' | 'logout' | 'password_reset';
-type TriggerPresetId = 'custom' | 'slack' | 'discord' | 'hatchet';
 
-interface TriggerPreset {
-  id: TriggerPresetId;
-  label: string;
-  description: string;
+const CUSTOM_PRESET_SLUG = '__custom__';
+
+interface PresetCardOption {
+  slug: string;
   name: string;
-  targetUrl: string;
-  signingSecret?: string;
-  payloadTemplate: Record<string, unknown> | null;
-  helperNote?: string;
+  description: string;
+  preset: SystemTriggerPresetRecord | null;
 }
-
-const TRIGGER_PRESETS: readonly TriggerPreset[] = [
-  {
-    id: 'custom',
-    label: 'Custom',
-    description: 'Default Freebase envelope',
-    name: '',
-    targetUrl: '',
-    payloadTemplate: null,
-  },
-  {
-    id: 'slack',
-    label: 'Slack',
-    description: 'Incoming webhook message',
-    name: 'Notify Slack',
-    targetUrl: '$ENV.SLACK_WEBHOOK_URL',
-    payloadTemplate: {
-      text: 'New {{data.action}} on {{data.table}} (#{{data.record.id}})',
-    },
-  },
-  {
-    id: 'discord',
-    label: 'Discord',
-    description: 'Channel webhook message',
-    name: 'Notify Discord',
-    targetUrl: '$ENV.DISCORD_WEBHOOK_URL',
-    payloadTemplate: {
-      content: 'New {{data.action}} on {{data.table}} (#{{data.record.id}})',
-    },
-  },
-  {
-    id: 'hatchet',
-    label: 'Hatchet',
-    description: 'Workflow trigger envelope',
-    name: 'Trigger Hatchet workflow',
-    targetUrl: '$ENV.HATCHET_WEBHOOK_URL',
-    signingSecret: '$ENV.HATCHET_WEBHOOK_SECRET',
-    payloadTemplate: null,
-    helperNote: 'Event Key Expression: input.event',
-  },
-];
 
 const KIND_OPTIONS: SelectOption[] = [
   { value: 'data', label: 'Database event' },
@@ -207,13 +169,39 @@ export function CreateTriggerModal({
     [activeUsers],
   );
 
-  const [preset, setPreset] = useState<TriggerPresetId>('custom');
+  const [preset, setPreset] = useState<string>(CUSTOM_PRESET_SLUG);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<TriggerKind>('data');
   const [targetUrl, setTargetUrl] = useState('');
   const [signingSecret, setSigningSecret] = useState('');
   const [customHeaders, setCustomHeaders] = useState<HeaderEntry[]>([]);
   const [payloadTemplateJson, setPayloadTemplateJson] = useState('');
+
+  const presetsQuery = useQuery({
+    queryKey: queryKeys.triggerPresets,
+    queryFn: listTriggerPresets,
+    enabled: open,
+  });
+
+  const presetOptions = useMemo<PresetCardOption[]>(() => {
+    const dbPresets = [...(presetsQuery.data ?? [])].sort(
+      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+    );
+    return [
+      {
+        slug: CUSTOM_PRESET_SLUG,
+        name: 'Custom',
+        description: 'Start blank with the default envelope',
+        preset: null,
+      },
+      ...dbPresets.map((item) => ({
+        slug: item.slug,
+        name: item.name,
+        description: item.description || 'Saved preset',
+        preset: item,
+      })),
+    ];
+  }, [presetsQuery.data]);
 
   // Kind-specific state
   const [tableName, setTableName] = useState('');
@@ -240,7 +228,7 @@ export function CreateTriggerModal({
 
   useEffect(() => {
     if (open) {
-      setPreset('custom');
+      setPreset(CUSTOM_PRESET_SLUG);
       setName('');
       setKind('data');
       setTargetUrl('');
@@ -275,31 +263,34 @@ export function CreateTriggerModal({
     }
   }, [open, runAsUserId, activeUsers]);
 
-  const handleSelectPreset = (nextPresetId: TriggerPresetId) => {
-    const selected = TRIGGER_PRESETS.find((p) => p.id === nextPresetId);
+  const handleSelectPreset = (nextPresetSlug: string) => {
+    const selected = presetOptions.find((p) => p.slug === nextPresetSlug);
     if (!selected) {
       return;
     }
-    setPreset(selected.id);
-    setName(selected.name);
-    setTargetUrl(selected.targetUrl);
-    if (selected.signingSecret !== undefined) {
-      setSigningSecret(selected.signingSecret);
-    } else if (
-      selected.id === 'custom' ||
-      signingSecret === '$ENV.HATCHET_WEBHOOK_SECRET'
-    ) {
-      setSigningSecret('');
-    }
-    setPayloadTemplateJson(formatPayloadTemplateJson(selected.payloadTemplate));
-    if (selected.id === 'custom') {
+    setPreset(selected.slug);
+    if (!selected.preset) {
+      setName('');
+      setKind('data');
+      setTargetUrl('');
       setCustomHeaders([]);
+      setPayloadTemplateJson('');
+      return;
     }
+    const dbPreset = selected.preset;
+    setName(dbPreset.default_trigger_name ?? '');
+    setKind(dbPreset.kind);
+    if (dbPreset.kind === 'schedule' && runAs === 'actor') {
+      setRunAs('none');
+    }
+    setTargetUrl(dbPreset.target_url_placeholder ?? '');
+    setCustomHeaders(headersRecordToEntries(dbPreset.custom_headers));
+    setPayloadTemplateJson(formatPayloadTemplateJson(dbPreset.payload_template));
   };
 
   const activePreset = useMemo(
-    () => TRIGGER_PRESETS.find((p) => p.id === preset),
-    [preset],
+    () => presetOptions.find((p) => p.slug === preset)?.preset ?? null,
+    [presetOptions, preset],
   );
 
   const handleKindChange = (next: string) => {
@@ -476,33 +467,22 @@ export function CreateTriggerModal({
       <form className={`fb-base ${styles.form}`} onSubmit={(e) => void handleSubmit(e)}>
         <div className={styles.field}>
           <span className={styles.label}>Starter Template</span>
-          <div
-            className={styles.presetGrid}
-            role="radiogroup"
-            aria-label="Starter template"
-          >
-            {TRIGGER_PRESETS.map((item) => {
-              const isSelected = item.id === preset;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  disabled={submitting}
-                  className={isSelected ? styles.presetCardSelected : styles.presetCard}
-                  onClick={() => handleSelectPreset(item.id)}
-                >
-                  <span className={styles.presetLabel}>{item.label}</span>
-                  <span className={styles.presetDesc}>{item.description}</span>
-                </button>
-              );
-            })}
-          </div>
-          {activePreset?.helperNote ? (
+          <Select
+            value={preset}
+            options={presetOptions.map((item) => ({
+              value: item.slug,
+              label: item.name,
+            }))}
+            ariaLabel="Starter template"
+            onChange={handleSelectPreset}
+          />
+          {activePreset?.description ? (
+            <span className={styles.hint}>{activePreset.description}</span>
+          ) : null}
+          {activePreset?.helper_note ? (
             <div className={styles.presetHelperNote}>
-              <span className={styles.presetHelperLabel}>Hatchet setup:</span>{' '}
-              <code className={styles.presetHelperCode}>{activePreset.helperNote}</code>
+              <span className={styles.presetHelperLabel}>{activePreset.name} setup:</span>{' '}
+              <code className={styles.presetHelperCode}>{activePreset.helper_note}</code>
             </div>
           ) : null}
         </div>
