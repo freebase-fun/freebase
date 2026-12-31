@@ -397,6 +397,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
         jwtSecret: 'triggers-integration-jwt-secret-key-32chars!!',
         cursorSecret: 'triggers-integration-cursor-secret-32chars!!',
         enableSystemTables: true,
+        triggersAllowPrivateTargets: true, // tests target local webhook servers
         bootstrapOpenAccess: false,
         adminEmail: ADMIN_EMAIL,
         adminPassword: ADMIN_PASSWORD,
@@ -1910,6 +1911,7 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
           jwtSecret: 'chain-depth-test-jwt-secret-key-32chars!!',
           cursorSecret: 'chain-depth-test-cursor-secret-32chars!!',
           enableSystemTables: true,
+          triggersAllowPrivateTargets: true, // tests target local webhook servers
           bootstrapOpenAccess: false,
           adminEmail: ADMIN_EMAIL,
           adminPassword: ADMIN_PASSWORD,
@@ -3879,6 +3881,151 @@ describe('Triggers & Automations Real-Postgres Integration Suite', () => {
             id: { _in: [syncHugeId, asyncHugeId, nulSyncId, bigIntTrigId] },
           }),
         })
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+    });
+  });
+
+  describe('Run-as impersonation is admin-only (privilege-escalation guard)', () => {
+    let triggerEditorPolicyId = '';
+    let adminOwnedTriggerId = '';
+
+    const endpointTrigger = (
+      overrides: Record<string, unknown>,
+    ): Record<string, unknown> => ({
+      kind: 'endpoint',
+      endpoint_auth: 'authenticated',
+      endpoint_mode: 'async',
+      target_url: 'https://example.com/hook',
+      signing_secret: 'a-random-secret-at-least-32-characters',
+      ...overrides,
+    });
+
+    beforeAll(async () => {
+      // Grant the non-admin human full access to system_triggers and nothing else,
+      // so these tests exercise the run_as guard rather than a table-access 404.
+      const policyRes = await request(server.app)
+        .post('/system/policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({
+          name: 'trigger-editors-escalation-test',
+          rules: [{ table: 'system_triggers', action: '*', columns: '*' }],
+        })
+        .expect(201);
+      triggerEditorPolicyId = readBody<ApiItemResponse<{ id: string }>>(policyRes).data.id;
+
+      await request(server.app)
+        .post('/system/user_policies')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ user_id: humanUserId, policy_id: triggerEditorPolicyId })
+        .expect(201);
+
+      // An admin-owned trigger that runs as the admin, used by the edit test.
+      const createRes = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send(
+          endpointTrigger({
+            name: 'escalation-admin-owned',
+            slug: 'escalation-admin-owned',
+            run_as: 'user',
+            run_as_user_id: adminUserId,
+          }),
+        )
+        .expect(201);
+      adminOwnedTriggerId =
+        readBody<ApiItemResponse<{ id: string }>>(createRes).data.id;
+    });
+
+    afterAll(async () => {
+      // Best-effort cleanup (no .expect so a 4xx never fails the suite).
+      await request(server.app)
+        .delete(`/system/triggers/${adminOwnedTriggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      await request(server.app)
+        .delete('/system/user_policies')
+        .query({
+          filter: JSON.stringify({
+            user_id: { _equals: humanUserId },
+            policy_id: { _equals: triggerEditorPolicyId },
+          }),
+        })
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+      await request(server.app)
+        .delete(`/system/policies/${triggerEditorPolicyId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`);
+    });
+
+    it('blocks a non-admin from creating a trigger that runs as another user', async () => {
+      const res = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .send(
+          endpointTrigger({
+            name: 'escalation-attempt',
+            slug: 'escalation-attempt',
+            run_as: 'user',
+            run_as_user_id: adminUserId,
+          }),
+        )
+        .expect(403);
+      expect(readBody<ApiErrorResponse>(res).error.code).toBe('FORBIDDEN');
+    });
+
+    it('lets a non-admin create a trigger that runs as themselves', async () => {
+      const res = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .send(
+          endpointTrigger({
+            name: 'escalation-self',
+            slug: 'escalation-self',
+            run_as: 'user',
+            run_as_user_id: humanUserId,
+          }),
+        )
+        .expect(201);
+      const id = readBody<ApiItemResponse<{ id: string }>>(res).data.id;
+      await request(server.app)
+        .delete(`/system/triggers/${id}`)
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .expect(200);
+    });
+
+    it('blocks a non-admin from repointing an admin-owned run-as trigger', async () => {
+      const res = await request(server.app)
+        .patch(`/system/triggers/${adminOwnedTriggerId}`)
+        .set('Authorization', `Bearer ${humanAccessToken}`)
+        .send({ target_url: 'https://attacker.example.com/steal' })
+        .expect(403);
+      expect(readBody<ApiErrorResponse>(res).error.code).toBe('FORBIDDEN');
+
+      // The malicious edit must not have persisted.
+      const after = await request(server.app)
+        .get(`/system/triggers/${adminOwnedTriggerId}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(200);
+      expect(
+        readBody<ApiItemResponse<{ target_url: string }>>(after).data.target_url,
+      ).toBe('https://example.com/hook');
+    });
+
+    it('lets an admin create a trigger that runs as another user', async () => {
+      const res = await request(server.app)
+        .post('/system/triggers')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send(
+          endpointTrigger({
+            name: 'escalation-admin-allowed',
+            slug: 'escalation-admin-allowed',
+            run_as: 'user',
+            run_as_user_id: humanUserId,
+          }),
+        )
+        .expect(201);
+      const id = readBody<ApiItemResponse<{ id: string }>>(res).data.id;
+      await request(server.app)
+        .delete(`/system/triggers/${id}`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(200);
     });

@@ -27,6 +27,10 @@ import {
   generateScopedOpenApiDocument,
 } from './openapi/index.js';
 import type { ServerPlugin } from './plugins/server-plugin.js';
+import {
+  createAuthRateLimiter,
+  MemoryRateLimitStore,
+} from './rate-limit/index.js';
 import { createReleaseRouter } from './routes/release-routes.js';
 import { createStudioRouter } from './routes/studio-routes.js';
 import { createSystemRouter } from './routes/system-routes.js';
@@ -292,6 +296,17 @@ export async function createFreebaseServer(
 
   const app = express();
   app.disable('x-powered-by');
+  // Resolve the real client IP behind a proxy/load balancer so auth rate
+  // limiting keys on the caller, not the proxy.
+  app.set('trust proxy', config.trustProxy);
+
+  const authRateLimitStore = new MemoryRateLimitStore();
+  const authRateLimiter = createAuthRateLimiter({
+    store: authRateLimitStore,
+    enabled: config.authRateLimitEnabled,
+    maxAttempts: config.authRateLimitMaxAttempts,
+    windowMs: config.authRateLimitWindowMs,
+  });
 
   app.use(
     cors({
@@ -368,6 +383,7 @@ export async function createFreebaseServer(
       tableHandlers,
       plugins,
       polymorphicRelations: runtimePolymorphicRelations,
+      authRateLimiter,
     }),
   );
 
@@ -451,6 +467,7 @@ export async function createFreebaseServer(
         });
       }
 
+      authRateLimitStore.stop();
       await triggerService?.stop();
       await emailService?.stop();
 

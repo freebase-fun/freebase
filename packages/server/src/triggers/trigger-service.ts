@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import {
   combineFiltersWithOr,
   FilterParseError,
@@ -221,7 +223,60 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
   const schema = deps.config.databaseSchema;
   const fetchFn: typeof fetch =
     deps.fetchImpl ?? ((...args) => globalThis.fetch(...args));
+  const lookupHost: (hostname: string) => Promise<string[]> =
+    deps.lookupImpl ??
+    (async (hostname: string) => {
+      const results = await dnsLookup(hostname, { all: true });
+      return results.map((entry) => entry.address);
+    });
   const getNow = deps.now ?? (() => new Date());
+
+  /**
+   * Delivery-time SSRF guard: re-check the target just before the request goes
+   * out. For a hostname, resolve it and block if any resolved IP is internal —
+   * this closes DNS rebinding, where a name passes write-time validation but
+   * later resolves to a private address. Skipped when private targets are allowed.
+   */
+  const assertTargetResolvesPublic = async (rawUrl: string): Promise<void> => {
+    if (deps.config.triggersAllowPrivateTargets) {
+      return;
+    }
+    let host: string;
+    try {
+      host = new URL(rawUrl).hostname.replace(/^\[/, '').replace(/\]$/, '');
+    } catch {
+      return; // validateTargetUrl already rejects malformed URLs
+    }
+    if (isIP(host) !== 0) {
+      if (isBlockedIpAddress(host)) {
+        throw new AppError(
+          'UPSTREAM_ERROR',
+          'Trigger target_url resolves to an internal address',
+          { field: 'target_url' },
+        );
+      }
+      return;
+    }
+    let addresses: string[];
+    try {
+      addresses = await lookupHost(host);
+    } catch {
+      throw new AppError(
+        'UPSTREAM_ERROR',
+        'Trigger target_url host could not be resolved',
+        { field: 'target_url' },
+      );
+    }
+    for (const address of addresses) {
+      if (isBlockedIpAddress(address)) {
+        throw new AppError(
+          'UPSTREAM_ERROR',
+          'Trigger target_url resolves to an internal address',
+          { field: 'target_url' },
+        );
+      }
+    }
+  };
 
   const pollIntervalMs = Math.max(50, deps.config.triggersPollIntervalMs || 1000);
   const maxConcurrency = Math.max(1, deps.config.triggersConcurrency || 5);
@@ -283,7 +338,10 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     const rawTargetUrl =
       payload.target_url !== undefined ? payload.target_url : prev?.target_url;
-    validateTargetUrl(rawTargetUrl, { allowEnvRef: true });
+    validateTargetUrl(rawTargetUrl, {
+      allowEnvRef: true,
+      allowPrivateTargets: deps.config.triggersAllowPrivateTargets,
+    });
 
     if (mode === 'create') {
       validateSecretBytes(payload.signing_secret, 'signing_secret');
@@ -647,6 +705,34 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     }
   };
 
+  // Authorization gate: a trigger that runs "as a user" mints a login token for
+  // that user at delivery time. Only admins may point run_as at someone else —
+  // otherwise anyone with trigger-edit could impersonate an admin. Non-admins may
+  // still run a trigger as themselves (explicit own user id), or use actor/none.
+  const assertRunAsImpersonationAllowed = (
+    row: SystemTriggerRow,
+    actor: RequestActor,
+  ): void => {
+    if (row.run_as !== 'user') {
+      return;
+    }
+    if (actor.isAdmin) {
+      return;
+    }
+    const usesEnvRef =
+      typeof row.run_as_user_env === 'string' && row.run_as_user_env.length > 0;
+    const selfId = actor.userId ?? null;
+    const targetId = row.run_as_user_id ?? null;
+    if (!usesEnvRef && selfId !== null && targetId === selfId) {
+      return;
+    }
+    throw new AppError(
+      'FORBIDDEN',
+      'Only admins can set a trigger to run as another user; non-admins may only run a trigger as themselves',
+      { table: 'system_triggers', field: 'run_as_user_id' },
+    );
+  };
+
   const handleBeforeCommit = async (
     trx: KyselyExecutor,
     events: WriteLifecycleEvent[],
@@ -660,6 +746,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
       {
         mode: 'create' | 'update';
         previousRecord: Record<string, unknown> | null;
+        actor: RequestActor;
       }
     >();
 
@@ -675,6 +762,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
             triggerValidations.set(id, {
               mode: event.action,
               previousRecord: event.previousRecord ?? null,
+              actor: event.actor,
             });
           }
         }
@@ -702,6 +790,7 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
         if (!savedRow) {
           continue;
         }
+        assertRunAsImpersonationAllowed(savedRow, meta.actor);
         await validateTriggerWritePayload(
           trx,
           meta.mode,
@@ -1272,7 +1361,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
     let resolvedSigningSecret: string;
     try {
       resolvedTargetUrl = resolveEnvRef(triggerLookup.target_url).resolved;
-      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      validateTargetUrl(resolvedTargetUrl, {
+        allowEnvRef: false,
+        allowPrivateTargets: deps.config.triggersAllowPrivateTargets,
+      });
+      await assertTargetResolvesPublic(resolvedTargetUrl);
       resolvedSigningSecret = resolveEnvRef(triggerLookup.signing_secret).resolved;
     } catch (err) {
       const configMsg = truncateErrorMessage(
@@ -1823,7 +1916,11 @@ export function createTriggerService(deps: TriggerServiceDependencies): TriggerS
 
     try {
       const resolvedTargetUrl = resolveEnvRef(trigger.target_url).resolved;
-      validateTargetUrl(resolvedTargetUrl, { allowEnvRef: false });
+      validateTargetUrl(resolvedTargetUrl, {
+        allowEnvRef: false,
+        allowPrivateTargets: deps.config.triggersAllowPrivateTargets,
+      });
+      await assertTargetResolvesPublic(resolvedTargetUrl);
       const resolvedSigningSecret = resolveEnvRef(trigger.signing_secret).resolved;
 
       const headers = buildSignedWebhookHeaders({
@@ -2240,7 +2337,108 @@ function normalizeValueForComparison(value: unknown): unknown {
   return value;
 }
 
-function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean }): void {
+function ipv4ToLong(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) {
+    return null;
+  }
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) {
+      return null;
+    }
+    const octet = Number(part);
+    if (octet < 0 || octet > 255) {
+      return null;
+    }
+    value = value * 256 + octet;
+  }
+  return value >>> 0;
+}
+
+function isBlockedIpv4(ip: string): boolean {
+  const long = ipv4ToLong(ip);
+  if (long === null) {
+    return false;
+  }
+  const inRange = (base: string, bits: number): boolean => {
+    const baseLong = ipv4ToLong(base);
+    if (baseLong === null) {
+      return false;
+    }
+    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+    return (long & mask) === (baseLong & mask);
+  };
+  return (
+    inRange('0.0.0.0', 8) || // "this host"
+    inRange('10.0.0.0', 8) || // private
+    inRange('100.64.0.0', 10) || // CGNAT
+    inRange('127.0.0.0', 8) || // loopback
+    inRange('169.254.0.0', 16) || // link-local (incl. 169.254.169.254 metadata)
+    inRange('172.16.0.0', 12) || // private
+    inRange('192.168.0.0', 16) // private
+  );
+}
+
+/** True for loopback, private, link-local, CGNAT, and cloud-metadata IPs (v4 and v6). */
+export function isBlockedIpAddress(ip: string): boolean {
+  const kind = isIP(ip);
+  if (kind === 4) {
+    return isBlockedIpv4(ip);
+  }
+  if (kind === 6) {
+    const addr = ip.toLowerCase().split('%')[0] ?? ''; // drop any zone id
+    if (addr === '::1' || addr === '::') {
+      return true;
+    }
+    // IPv4-mapped / embedded forms such as ::ffff:169.254.169.254
+    const dottedV4 = /(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(addr);
+    if (dottedV4?.[1] && isBlockedIpv4(dottedV4[1])) {
+      return true;
+    }
+    const firstHextet = addr.split(':')[0] ?? '';
+    if (firstHextet.length > 0) {
+      const value = Number.parseInt(firstHextet, 16);
+      if (!Number.isNaN(value)) {
+        const highByte = value >> 8;
+        if (highByte === 0xfc || highByte === 0xfd) {
+          return true; // fc00::/7 unique-local
+        }
+        if ((value & 0xffc0) === 0xfe80) {
+          return true; // fe80::/10 link-local
+        }
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
+/** Normalize a URL hostname: lowercase and strip IPv6 brackets. */
+function normalizeHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+}
+
+/**
+ * True if a target host must be blocked without resolving DNS: `localhost`,
+ * `*.localhost`, or a literal IP in a private/internal range. Other hostnames
+ * return false here and are re-checked against their resolved IP at delivery.
+ */
+function isBlockedTargetHost(hostname: string): boolean {
+  const host = normalizeHost(hostname);
+  if (host === 'localhost' || host.endsWith('.localhost')) {
+    return true;
+  }
+  if (isIP(host) !== 0) {
+    return isBlockedIpAddress(host);
+  }
+  return false;
+}
+
+export function validateTargetUrl(
+  rawUrl: unknown,
+  options?: { allowEnvRef?: boolean; allowPrivateTargets?: boolean },
+): void {
   if (options?.allowEnvRef === true && typeof rawUrl === 'string' && isEnvRef(rawUrl)) {
     return;
   }
@@ -2280,6 +2478,14 @@ function validateTargetUrl(rawUrl: unknown, options?: { allowEnvRef?: boolean })
     throw new AppError(
       'VALIDATION_ERROR',
       'Trigger "target_url" must not contain embedded credentials',
+      { field: 'target_url' },
+    );
+  }
+
+  if (options?.allowPrivateTargets !== true && isBlockedTargetHost(parsed.hostname)) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Trigger "target_url" may not point at an internal, private, or loopback address',
       { field: 'target_url' },
     );
   }

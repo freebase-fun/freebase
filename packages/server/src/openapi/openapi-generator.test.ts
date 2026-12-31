@@ -2089,6 +2089,12 @@ describe('Self-hosted Scalar API reference (GET /system/docs)', () => {
           refreshSchema: () => Promise.resolve(registry),
           tableHandlers: stubTableHandlers,
           plugins: [],
+          authRateLimiter: {
+            middleware: (_req, _res, next) => {
+              next();
+            },
+            reset: () => Promise.resolve(),
+          },
         }),
       );
       app.use(notFoundHandler);

@@ -25,6 +25,7 @@ export const ERROR_CATALOG = {
   NOT_FOUND: { status: 404, defaultMessage: 'Resource not found' },
   CONFLICT: { status: 409, defaultMessage: 'Record conflicts with an existing value' },
   VALIDATION_ERROR: { status: 422, defaultMessage: 'Data failed validation constraints' },
+  RATE_LIMITED: { status: 429, defaultMessage: 'Too many requests' },
   UPSTREAM_ERROR: { status: 502, defaultMessage: 'Upstream automation target failed' },
   DATABASE_UNAVAILABLE: { status: 503, defaultMessage: 'Database is unavailable' },
   QUERY_TIMEOUT: { status: 504, defaultMessage: 'Database query timed out' },
@@ -69,6 +70,8 @@ const ERROR_WHEN_SEEN: Readonly<Record<ErrorCode, string>> = {
     'Unique constraint violation (`23505`), duplicate table/column/relationship name, non-empty table/column delete without `confirmDelete: true`, dependent DB objects, or lock/serialization contention.',
   VALIDATION_ERROR:
     'Foreign key violation (`23503`), `NOT NULL` violation (`23502`), check constraint failure (`23514`), invalid column value/default format, or post-write `checkFilter` policy failure.',
+  RATE_LIMITED:
+    'Too many attempts on a sensitive auth route (login, password reset, magic link, or open signup) from one IP or email within `AUTH_RATE_LIMIT_WINDOW_MS`; retry after the `Retry-After` header.',
   UPSTREAM_ERROR:
     'Synchronous automation endpoint (`POST /system/automations/:idOrSlug`) received a non-2xx HTTP status or network error from `target_url`.',
   DATABASE_UNAVAILABLE:
