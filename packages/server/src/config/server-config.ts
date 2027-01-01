@@ -484,7 +484,38 @@ export function loadServerConfig(
     triggersMaxChainDepth:
       overrides.triggersMaxChainDepth ??
       parsePositiveInt(env.TRIGGERS_MAX_CHAIN_DEPTH, 3),
+    triggersAllowPrivateTargets:
+      overrides.triggersAllowPrivateTargets ??
+      parseBoolean(env.TRIGGERS_ALLOW_PRIVATE_TARGETS, false),
+    trustProxy: overrides.trustProxy ?? parseTrustProxy(env.TRUST_PROXY),
+    authRateLimitEnabled:
+      overrides.authRateLimitEnabled ?? parseBoolean(env.AUTH_RATE_LIMIT_ENABLED, true),
+    authRateLimitMaxAttempts:
+      overrides.authRateLimitMaxAttempts ??
+      parsePositiveInt(env.AUTH_RATE_LIMIT_MAX_ATTEMPTS, 10),
+    authRateLimitWindowMs:
+      overrides.authRateLimitWindowMs ??
+      parsePositiveInt(env.AUTH_RATE_LIMIT_WINDOW_MS, 900_000),
   };
+}
+
+function parseTrustProxy(raw: string | undefined): boolean | number | string {
+  if (raw === undefined || raw.trim() === '') {
+    return false;
+  }
+  const value = raw.trim();
+  const lower = value.toLowerCase();
+  if (lower === 'true') {
+    return true;
+  }
+  if (lower === 'false') {
+    return false;
+  }
+  if (/^\d+$/.test(value)) {
+    return Number(value);
+  }
+  // A comma-separated subnet/preset list is passed straight to Express.
+  return value;
 }
 
 function parseEmailTransport(raw: string | undefined): EmailTransportMode {
@@ -997,6 +1028,11 @@ export interface ServerConfig {
   triggersConcurrency: number;
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
+  triggersAllowPrivateTargets: boolean;
+  trustProxy: boolean | number | string;
+  authRateLimitEnabled: boolean;
+  authRateLimitMaxAttempts: number;
+  authRateLimitWindowMs: number;
 }
 
 export type ServerConfigCategory =
@@ -1745,6 +1781,52 @@ const SERVER_CONFIG_SPEC_MAP: {
     productionRequirement: 'Optional',
     description:
       'Maximum nested trigger-to-trigger callback depth before suppressing downstream triggers.',
+  },
+  triggersAllowPrivateTargets: {
+    envVar: 'TRIGGERS_ALLOW_PRIVATE_TARGETS',
+    configKey: 'triggersAllowPrivateTargets',
+    category: 'Triggers & Automations',
+    defaultValue: 'false',
+    productionRequirement: 'Keep false in production (SSRF guard)',
+    description:
+      'When true, allows trigger `target_url`s to point at loopback, private, link-local, and cloud-metadata addresses. For local development only; leaving it false blocks server-side request forgery (SSRF) to internal hosts.',
+  },
+  trustProxy: {
+    envVar: 'TRUST_PROXY',
+    configKey: 'trustProxy',
+    category: 'HTTP Server',
+    defaultValue: 'false',
+    productionRequirement:
+      'Set when behind a proxy/load balancer (e.g. `1` or a CIDR list) so client IPs are correct',
+    description:
+      'Value passed to Express `trust proxy` so the real client IP (used for auth rate limiting) is resolved behind Cloudflare, Nginx, or a load balancer. Accepts `true`/`false`, a hop count, or a comma-separated subnet list.',
+  },
+  authRateLimitEnabled: {
+    envVar: 'AUTH_RATE_LIMIT_ENABLED',
+    configKey: 'authRateLimitEnabled',
+    category: 'Auth, JWT & Bootstrap',
+    defaultValue: 'true',
+    productionRequirement: 'Optional (keep enabled)',
+    description:
+      'Enables per-IP and per-email throttling on sensitive auth routes (login, password reset, magic link, open signup).',
+  },
+  authRateLimitMaxAttempts: {
+    envVar: 'AUTH_RATE_LIMIT_MAX_ATTEMPTS',
+    configKey: 'authRateLimitMaxAttempts',
+    category: 'Auth, JWT & Bootstrap',
+    defaultValue: '10',
+    productionRequirement: 'Optional',
+    description:
+      'Maximum auth attempts allowed per IP (and per email) within the window before `429 RATE_LIMITED` is returned.',
+  },
+  authRateLimitWindowMs: {
+    envVar: 'AUTH_RATE_LIMIT_WINDOW_MS',
+    configKey: 'authRateLimitWindowMs',
+    category: 'Auth, JWT & Bootstrap',
+    defaultValue: '900000',
+    productionRequirement: 'Optional',
+    description:
+      'Length of the auth rate-limit window in milliseconds (default 15 minutes).',
   },
 };
 

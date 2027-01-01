@@ -119,8 +119,8 @@ importers:
         specifier: ^4.11.0
         version: 4.11.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       ws:
-        specifier: ^8.23.1
-        version: 8.23.1
+        specifier: ^8.23.4
+        version: 8.23.4
       yjs:
         specifier: ^13.6.33
         version: 13.6.33
@@ -150,27 +150,24 @@ importers:
         specifier: ^5.0.1
         version: 5.3.0
       kysely:
-        specifier: ^0.27.6
-        version: 0.27.6
+        specifier: ^0.29.10
+        version: 0.29.10
       nodemailer:
-        specifier: ^6.10.0
-        version: 6.10.1
+        specifier: ^11.4.1
+        version: 11.4.1
       pg:
         specifier: ^8.13.3
         version: 8.23.1
       ws:
-        specifier: ^8.23.1
-        version: 8.23.1
+        specifier: ^8.23.4
+        version: 8.23.4
     devDependencies:
       '@freebase-fun/test-harness':
         specifier: workspace:*
         version: link:../../testing/postgres
       '@scalar/api-reference':
         specifier: ^1.85.0
-        version: 1.85.0(esbuild@0.28.2)(rollup@4.68.8)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
-      '@types/nodemailer':
-        specifier: ^6.4.17
-        version: 6.4.24
+        version: 1.85.0(esbuild@0.28.2)(rollup@4.68.8)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
@@ -1291,9 +1288,6 @@ packages:
 
   '@types/node@24.19.4':
     resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
-
-  '@types/nodemailer@6.4.24':
-    resolution: {integrity: sha512-Ww4u0rT9wQNXh4JiQaIwx3QWdcOFXzOjQA2zc+jtFYNmQiT4mIUqcDin51bDFdkzKubFnQCZNK7FIHlPKQ/q9w==}
 
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
@@ -2647,9 +2641,9 @@ packages:
   known-css-properties@0.37.0:
     resolution: {integrity: sha512-JCDrsP4Z1Sb9JwG0aJ8Eo2r7k4Ou5MwmThS/6lcIe1ICyb7UBJKGRIUUdqc2ASdE/42lgz6zFUnzAIhtXnBVrQ==}
 
-  kysely@0.27.6:
-    resolution: {integrity: sha512-FIyV/64EkKhJmjgC0g2hygpBv5RNWVPyNCqSAD7eTCv6eFWNIi4PN1UvdSJGicN/o35bnevgis4Y0UDC0qi8jQ==}
-    engines: {node: '>=14.0.0'}
+  kysely@0.29.10:
+    resolution: {integrity: sha512-iA90P/U8gpUd2LNn3rm4Y+aZnOdBkN+AWzHHgBPe8tVNC3BtOvmMY1uYngwFSK/bZ71a9b6EXY8hoEwAt2rgNA==}
+    engines: {node: '>=22.0.0'}
 
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
@@ -2930,9 +2924,9 @@ packages:
     resolution: {integrity: sha512-qgSZT38oj+YV4qyFmdPQEGRFQRP1l8a0wccOECrcrdGl9KldZlCXrEz7uOviThiOWR1KyqiQYeLrf7M9xRi1bg==}
     engines: {node: '>=18'}
 
-  nodemailer@6.10.1:
-    resolution: {integrity: sha512-Z+iLaBGVaSjbIzQ4pX6XV41HrooLsQ10ZWPUehGmuantvzWoDVBnmsdUcOIDM1t+yPor5pDhVlDESgOMEGxhHA==}
-    engines: {node: '>=6.0.0'}
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -3817,8 +3811,8 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -4765,7 +4759,7 @@ snapshots:
       - typescript
       - universal-cookie
 
-  '@scalar/api-reference@1.85.0(esbuild@0.28.2)(rollup@4.68.8)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)':
+  '@scalar/api-reference@1.85.0(esbuild@0.28.2)(rollup@4.68.8)(tailwindcss@4.3.5)(typescript@5.9.3)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)':
     dependencies:
       '@headlessui/vue': 1.7.23(vue@3.5.46(typescript@5.9.3))
       '@scalar/agent-chat': 0.12.60(tailwindcss@4.3.5)(typescript@5.9.3)(zod@4.6.7)
@@ -4788,7 +4782,7 @@ snapshots:
       '@scalar/use-toasts': 0.10.11(typescript@5.9.3)
       '@scalar/validation': 0.6.9
       '@scalar/workspace-store': 0.78.0(typescript@5.9.3)
-      '@unhead/vue': 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))
+      '@unhead/vue': 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))
       '@vueuse/core': 15.0.0(vue@3.5.46(typescript@5.9.3))
       fuse.js: 7.5.0
       microdiff: 1.6.0
@@ -5252,10 +5246,6 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
-  '@types/nodemailer@6.4.24':
-    dependencies:
-      '@types/node': 22.20.7
-
   '@types/pg@8.23.1':
     dependencies:
       '@types/node': 22.20.7
@@ -5402,15 +5392,15 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@unhead/bundler@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))':
+  '@unhead/bundler@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)))(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       magic-string: 1.4.5
       oxc-walker: 1.1.1
-      unhead: 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
-      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
+      unhead: 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
+      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
     optionalDependencies:
       esbuild: 0.28.2
-      vite: 7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@oxc-project/types'
@@ -5420,14 +5410,14 @@ snapshots:
       - rollup
       - unloader
 
-  '@unhead/vue@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))':
+  '@unhead/vue@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.46(typescript@5.9.3))':
     dependencies:
-      '@unhead/bundler': 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
-      unhead: 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
-      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
+      '@unhead/bundler': 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)))(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
+      unhead: 3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
+      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
       vue: 3.5.46(typescript@5.9.3)
     optionalDependencies:
-      vite: 7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@oxc-project/types'
@@ -6724,7 +6714,7 @@ snapshots:
 
   known-css-properties@0.37.0: {}
 
-  kysely@0.27.6: {}
+  kysely@0.29.10: {}
 
   levn@0.4.1:
     dependencies:
@@ -7154,7 +7144,7 @@ snapshots:
 
   node-releases@2.0.67: {}
 
-  nodemailer@6.10.1: {}
+  nodemailer@11.4.1: {}
 
   normalize-path@3.0.0: {}
 
@@ -7820,12 +7810,12 @@ snapshots:
 
   undici@8.14.0: {}
 
-  unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)):
+  unhead@3.5.4(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       hookable: 6.1.2
-      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1))
+      unplugin: 3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
     optionalDependencies:
-      vite: 7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rsbuild/core'
@@ -7872,7 +7862,7 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unplugin@3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)):
+  unplugin@3.7.0(esbuild@0.28.2)(rollup@4.68.8)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.1
@@ -7881,7 +7871,7 @@ snapshots:
     optionalDependencies:
       esbuild: 0.28.2
       rollup: 4.68.8
-      vite: 7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1)
 
   unrs-resolver@1.13.0:
     dependencies:
@@ -8005,21 +7995,6 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.1
 
-  vite@7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1):
-    dependencies:
-      esbuild: 0.28.2
-      fdir: 6.5.0(picomatch@4.0.7)
-      picomatch: 4.0.7
-      postcss: 8.5.33
-      rollup: 4.68.8
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      '@types/node': 24.19.4
-      fsevents: 2.3.3
-      tsx: 4.23.15
-      yaml: 2.9.1
-    optional: true
-
   vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1):
     dependencies:
       '@types/chai': 5.2.3
@@ -8110,7 +8085,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xtend@4.0.2: {}
 

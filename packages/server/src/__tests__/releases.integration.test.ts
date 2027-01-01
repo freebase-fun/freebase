@@ -293,6 +293,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         jwtSecret: 'release-dev-jwt-secret-key-32-chars-minimum!!',
         cursorSecret: 'release-dev-cursor-secret-key-32-chars-min!!',
         enableSystemTables: true,
+        triggersAllowPrivateTargets: true, // tests target local webhook servers
         bootstrapOpenAccess: false,
         adminEmail: ADMIN_EMAIL,
         adminPassword: ADMIN_PASSWORD,
@@ -313,6 +314,7 @@ describe('Dev-to-Prod Releases & Portable Triggers End-to-End Integration', () =
         jwtSecret: 'release-prod-jwt-secret-key-32-chars-minimum!',
         cursorSecret: 'release-prod-cursor-secret-key-32-chars-min!',
         enableSystemTables: true,
+        triggersAllowPrivateTargets: true, // tests target local webhook servers
         bootstrapOpenAccess: false,
         adminEmail: ADMIN_EMAIL,
         adminPassword: ADMIN_PASSWORD,

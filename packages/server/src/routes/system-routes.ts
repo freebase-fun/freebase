@@ -2,6 +2,7 @@ import { Router as createExpressRouter, type Request, type Router } from 'expres
 import type { AccessGate } from '../access/access-gate.js';
 import type { RequestActor } from '../auth/request-actor.js';
 import type { ServerConfig } from '../config/server-config.js';
+import type { AuthRateLimiter } from '../rate-limit/index.js';
 import type { DatabaseClient } from '../db/database-types.js';
 import type { EmailService } from '../email/index.js';
 import { AppError } from '../errors/app-error.js';
@@ -301,7 +302,7 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     });
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', deps.authRateLimiter.middleware, async (req, res) => {
     if (!deps.config.enableSystemTables || !deps.authService) {
       throw new AppError('NOT_FOUND');
     }
@@ -311,6 +312,8 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
         ? body.provider.trim()
         : 'password';
     const result = await deps.authService.login(provider, body);
+    // Clear the caller's throttle budget once they prove valid credentials.
+    await deps.authRateLimiter.reset(req);
     res.status(200).json({ data: result });
   });
 
@@ -338,7 +341,7 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     res.status(200).json({ data: result });
   });
 
-  router.post('/password_reset/request', async (req, res) => {
+  router.post('/password_reset/request', deps.authRateLimiter.middleware, async (req, res) => {
     if (!deps.config.enableSystemTables || !deps.authService) {
       throw new AppError('NOT_FOUND');
     }
@@ -368,7 +371,7 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     res.status(200).json({ data: result });
   });
 
-  router.post('/magic_link/request', async (req, res) => {
+  router.post('/magic_link/request', deps.authRateLimiter.middleware, async (req, res) => {
     if (!deps.config.enableSystemTables || !deps.authService) {
       throw new AppError('NOT_FOUND');
     }
@@ -803,6 +806,14 @@ export function createSystemRouter(deps: SystemRouteDependencies): Router {
     return table;
   };
 
+  // Open signup posts to the users table. Throttle anonymous attempts (the
+  // rate limiter exempts authenticated callers, so admins creating users are
+  // unaffected). Registered before the generic `/:slug` route so it matches first.
+  router.post('/users', deps.authRateLimiter.middleware, async (req, res) => {
+    const table = resolveSystemTable('users');
+    await deps.tableHandlers.create(req, res, table);
+  });
+
   router.get('/:slug', async (req, res) => {
     const table = resolveSystemTable(req.params.slug);
     await deps.tableHandlers.listOrAggregate(req, res, table);
@@ -920,4 +931,5 @@ export interface SystemRouteDependencies {
   tableHandlers: TableHandlers;
   plugins: ServerPlugin[];
   polymorphicRelations?: PolymorphicRelationConfig[];
+  authRateLimiter: AuthRateLimiter;
 }

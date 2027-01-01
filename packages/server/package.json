@@ -24,16 +24,15 @@
     "@freebase-fun/filters": "workspace:*",
     "cors": "^2.8.5",
     "express": "^5.0.1",
-    "kysely": "^0.27.6",
-    "nodemailer": "^6.10.0",
+    "kysely": "^0.29.10",
+    "nodemailer": "^11.4.1",
     "pg": "^8.13.3",
-    "ws": "^8.23.1"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "freebase-mcp": "workspace:*",
     "@freebase-fun/test-harness": "workspace:*",
     "@scalar/api-reference": "^1.85.0",
-    "@types/nodemailer": "^6.4.17",
     "@types/ws": "^8.18.2"
   }
 }

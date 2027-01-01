@@ -146,6 +146,7 @@ export interface TriggerServiceConfig {
   triggersConcurrency: number;
   triggersStaleLockMs: number;
   triggersMaxChainDepth: number;
+  triggersAllowPrivateTargets: boolean;
 }
 
 export interface TriggerServiceDependencies {
@@ -154,6 +155,8 @@ export interface TriggerServiceDependencies {
   config: TriggerServiceConfig;
   getSchemaRegistry: () => SchemaRegistry;
   fetchImpl?: typeof fetch;
+  /** Resolve a hostname to its IP address(es). Injectable for tests; defaults to DNS. */
+  lookupImpl?: (hostname: string) => Promise<string[]>;
   now?: () => Date;
   onError?: (err: unknown) => void;
 }
